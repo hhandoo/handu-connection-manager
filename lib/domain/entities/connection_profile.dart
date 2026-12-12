@@ -10,6 +10,12 @@ enum AuthMethod {
   const AuthMethod(this.label);
   final String label;
 
+  /// The methods to offer in a form.
+  static List<AuthMethod> available({required bool includeAgent}) => [
+    for (final m in values)
+      if (m != agent || includeAgent) m,
+  ];
+
   static AuthMethod parse(String? v) => AuthMethod.values.firstWhereOrNull((e) => e.name == v) ?? AuthMethod.password;
 }
 

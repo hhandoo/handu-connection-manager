@@ -369,6 +369,30 @@ void main() {
     b.dispose();
   });
 
+  test('touch keys: a held Ctrl applies to one typed letter', () async {
+    final session = TerminalSession(
+      id: 'touch',
+      target: target(),
+      manager: env.manager,
+      interaction: ScriptedInteraction(),
+    );
+    await session.start();
+    String screen() => session.terminal.buffer.getText();
+    session.sendText('PS1="ready> "; clear\n');
+    await _waitFor(() => screen().trimRight().endsWith('ready>'));
+    session.sendText('sleep 60\n');
+    await _waitFor(() => screen().contains('sleep 60'));
+    session.stickyCtrl.value = true;
+    session.terminal.textInput('c');
+    expect(session.stickyCtrl.value, isFalse, reason: 'released after one key');
+    await _waitFor(() => screen().contains('^C') && screen().trimRight().endsWith('ready>'));
+    session.terminal.textInput('echo c\$((1+1))');
+    session.terminal.textInput('\r');
+    await _waitFor(() => screen().contains('c2'));
+    await session.close();
+    session.dispose();
+  });
+
   test('jump host: the target is reached through the first connection', () async {
     final jump = target();
     final viaJump = SshTarget(

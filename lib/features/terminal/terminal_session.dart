@@ -8,6 +8,7 @@ import 'package:xterm2/xterm.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/platform/platform_info.dart';
 import '../ssh/connection_manager.dart';
 import '../ssh/ssh_connection.dart';
 import '../ssh/ssh_connector.dart';
@@ -45,9 +46,16 @@ class TerminalSession extends ChangeNotifier {
       }
     };
     terminal.onBell = () => onBell?.call();
-    terminal.onOutput = _sendToRemote;
+    terminal.onOutput = (data) => _sendToRemote(_applySticky(data));
     terminal.onResize = (w, h, pw, ph) {
-      _shell?.resizeTerminal(w, h, pw, ph);
+      // The Android keyboard slides in over many frames. Tell the server the
+      // final size once instead of making it redraw for each.
+      _resizeTimer?.cancel();
+      if (PlatformInfo.isAndroid) {
+        _resizeTimer = Timer(const Duration(milliseconds: 120), () => _shell?.resizeTerminal(w, h, pw, ph));
+      } else {
+        _shell?.resizeTerminal(w, h, pw, ph);
+      }
       _size = (w, h);
       // Resizing happens during layout, when widgets may not be rebuilt.
       scheduleMicrotask(() {
@@ -72,6 +80,11 @@ class TerminalSession extends ChangeNotifier {
   SshConnection? connection;
   VoidCallback? onBell;
 
+  /// Ctrl and Alt held by the touch key bar. They apply to the next key and
+  /// are then released, like sticky keys.
+  final stickyCtrl = ValueNotifier(false);
+  final stickyAlt = ValueNotifier(false);
+
   SSHSession? _shell;
   final _subscriptions = <StreamSubscription<Object?>>[];
   ConnectCancellation? _cancellation;
@@ -80,6 +93,7 @@ class TerminalSession extends ChangeNotifier {
   bool _userClosed = false;
   int _reconnectAttempt = 0;
   Timer? _reconnectTimer;
+  Timer? _resizeTimer;
 
   (int, int) get size => _size;
   bool get isLive => status == TerminalStatus.connected;
@@ -170,8 +184,9 @@ class TerminalSession extends ChangeNotifier {
     terminal.write(
       '\x1b[2mReconnecting in ${delay.inSeconds}s (attempt $_reconnectAttempt of $autoReconnectAttempts)…\x1b[0m\r\n',
     );
-    _setStatus(TerminalStatus.disconnected, 'Reconnecting in ${delay.inSeconds}s…');
+    // Set first: listeners look at [isReconnecting].
     _reconnectTimer = Timer(delay, () => start());
+    _setStatus(TerminalStatus.disconnected, 'Reconnecting in ${delay.inSeconds}s…');
   }
 
   void _cancelReconnect() {
@@ -206,6 +221,45 @@ class TerminalSession extends ChangeNotifier {
     terminal.write('\r\n');
     await start();
   }
+
+  /// Turns a typed letter into Ctrl/Alt + letter. On-screen keyboards send
+  /// text, not keys, so this happens on the way out.
+  String _applySticky(String data) {
+    if (!stickyCtrl.value && !stickyAlt.value) return data;
+    // Longer data is a reply from the terminal or a paste, not a key.
+    if (data.runes.length != 1) return data;
+    var out = data;
+    if (stickyCtrl.value) out = controlCharacter(data) ?? data;
+    if (stickyAlt.value) out = '\x1b$out';
+    releaseSticky();
+    return out;
+  }
+
+  void releaseSticky() {
+    stickyCtrl.value = false;
+    stickyAlt.value = false;
+  }
+
+  /// `c` → Ctrl+C (0x03). Null when the key has no control character.
+  static String? controlCharacter(String key) {
+    if (key == ' ' || key == '@' || key == '2') return '\x00';
+    if (key == '?' || key == '8') return '\x7f';
+    if (key == '/' || key == '-') return '\x1f';
+    final code = key.toUpperCase().codeUnitAt(0);
+    // A–Z [ \ ] ^ _
+    return code >= 0x41 && code <= 0x5f ? String.fromCharCode(code & 0x1f) : null;
+  }
+
+  /// Presses a key that has no character, with any held Ctrl or Alt.
+  void pressKey(TerminalKey key) {
+    final ctrl = stickyCtrl.value;
+    final alt = stickyAlt.value;
+    releaseSticky();
+    terminal.keyInput(key, ctrl: ctrl, alt: alt);
+  }
+
+  /// True while a dropped connection is about to be retried.
+  bool get isReconnecting => _reconnectTimer?.isActive ?? false;
 
   void _sendToRemote(String data) {
     final shell = _shell;
@@ -273,7 +327,10 @@ class TerminalSession extends ChangeNotifier {
     if (_disposed) return;
     unawaited(close());
     _disposed = true;
+    _resizeTimer?.cancel();
     controller.dispose();
+    stickyCtrl.dispose();
+    stickyAlt.dispose();
     super.dispose();
   }
 }

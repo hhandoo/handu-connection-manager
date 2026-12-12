@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -13,7 +12,9 @@ import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/services/known_hosts.dart';
 import '../../shared/dialogs/app_dialogs.dart';
+import '../../shared/files/user_files.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/responsive.dart';
 
 class KnownHostsPage extends ConsumerStatefulWidget {
   const KnownHostsPage({super.key});
@@ -42,16 +43,16 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
       );
       path = useDefault ? defaultFile : null;
     }
-    if (path == null) {
-      final picked = await FilePicker.pickFiles(
-        dialogTitle: 'Select a known_hosts file',
-        initialDirectory: PlatformInfo.defaultSshDirectory,
-      );
-      path = picked.firstOrNull?.path;
-    }
-    if (path == null || !mounted) return;
+    if (!mounted) return;
     try {
-      final content = await File(path).readAsString();
+      final content = path != null
+          ? await File(path).readAsString()
+          : await withPickedFile(
+              title: 'Select a known_hosts file',
+              initialDirectory: PlatformInfo.defaultSshDirectory,
+              read: (picked) => File(picked).readAsString(),
+            );
+      if (content == null || !mounted) return;
       final result = KnownHostsParser.parse(content);
       final existing = await ref.read(knownHostRepositoryProvider).getAll();
       final seen = {for (final e in existing) '${e.hostPattern}|${e.keyType}|${e.fingerprint}'};
@@ -118,7 +119,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
           padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, Space.sm),
           child: TextField(
             controller: _search,
-            placeholder: const Text('Search host, fingerprint or key type (hashed entries match exact host names)'),
+            placeholder: const Text('Search host, fingerprint or key type'),
             features: const [InputFeature.leading(Icon(LucideIcons.search, size: 14))],
             onChanged: (_) => setState(() {}),
           ),
@@ -143,55 +144,8 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                       decoration: BoxDecoration(
                         border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
                       ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            h.revoked ? LucideIcons.shieldOff : LucideIcons.shieldCheck,
-                            size: 15,
-                            color: h.revoked ? theme.colorScheme.destructive : StatusColors.online,
-                          ),
-                          const SizedBox(width: Space.md),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Flexible(
-                                      child: Text(
-                                        hashed ? 'Hashed host entry' : h.hostPattern,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: const TextStyle(
-                                          fontFamily: monoFont,
-                                          package: monoPackage,
-                                          fontSize: 12.5,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: Space.sm),
-                                    Pill(label: h.keyType),
-                                    if (h.revoked) ...[
-                                      const SizedBox(width: 4),
-                                      Pill(label: 'revoked', color: theme.colorScheme.destructive),
-                                    ],
-                                    if (h.source == KnownHostSource.imported) ...[
-                                      const SizedBox(width: 4),
-                                      const Pill(label: 'imported'),
-                                    ],
-                                  ],
-                                ),
-                                SelectableText(
-                                  h.fingerprint,
-                                  style: TextStyle(
-                                    fontFamily: monoFont,
-                                    package: monoPackage,
-                                    fontSize: 11.5,
-                                    color: theme.colorScheme.mutedForeground,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
+                      child: ActionRow(
+                        actions: [
                           Text(
                             h.lastSeenAt == null
                                 ? 'added ${formatRelative(h.createdAt)}'
@@ -221,6 +175,57 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                             },
                           ),
                         ],
+                        child: Row(
+                          children: [
+                            Icon(
+                              h.revoked ? LucideIcons.shieldOff : LucideIcons.shieldCheck,
+                              size: 15,
+                              color: h.revoked ? theme.colorScheme.destructive : StatusColors.online,
+                            ),
+                            const SizedBox(width: Space.md),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Flexible(
+                                        child: Text(
+                                          hashed ? 'Hashed host entry' : h.hostPattern,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontFamily: monoFont,
+                                            package: monoPackage,
+                                            fontSize: 12.5,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: Space.sm),
+                                      Pill(label: h.keyType),
+                                      if (h.revoked) ...[
+                                        const SizedBox(width: 4),
+                                        Pill(label: 'revoked', color: theme.colorScheme.destructive),
+                                      ],
+                                      if (h.source == KnownHostSource.imported) ...[
+                                        const SizedBox(width: 4),
+                                        const Pill(label: 'imported'),
+                                      ],
+                                    ],
+                                  ),
+                                  SelectableText(
+                                    h.fingerprint,
+                                    style: TextStyle(
+                                      fontFamily: monoFont,
+                                      package: monoPackage,
+                                      fontSize: 11.5,
+                                      color: theme.colorScheme.mutedForeground,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     );
                   },

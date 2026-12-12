@@ -80,6 +80,13 @@ void main() {
       for (final s in [64, 128, 256, 512]) {
         File('packaging/linux/icon-$s.png').writeAsBytesSync(await _render(s, macStyle: false));
       }
+      // Android 7 and older. Newer versions use the vector in
+      // android/app/src/main/res/drawable/ic_launcher_foreground.xml.
+      const densities = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192};
+      for (final MapEntry(key: density, value: s) in densities.entries) {
+        File('android/app/src/main/res/mipmap-$density/ic_launcher.png')
+            .writeAsBytesSync(await _render(s, macStyle: false));
+      }
     });
   });
 }

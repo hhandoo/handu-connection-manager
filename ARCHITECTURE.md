@@ -46,6 +46,26 @@ pages, so moving around the app never interrupts a session.
 is read and decrypted only after the host key is accepted and the server asks
 for a signature.
 
+## Android
+
+The code is shared with the desktop apps. `PlatformInfo.isAndroid` covers what
+the system does differently, and `shared/layout.dart` covers screen size:
+`Layout.isPhone` picks the phone layout, `Layout.isTouch` the larger touch
+targets. A tablet gets the desktop layout with touch targets.
+
+- **Sessions in the background.** `BackgroundSessions` runs a foreground service
+  (`SessionService.kt`) exactly while something is connected, connecting or
+  about to reconnect. Its notification can disconnect everything. Swiping the
+  app away ends the sessions.
+- **Files.** The app sees only its own folder, "Phone files". Files come in
+  through the system picker and go out through the system save dialog, so it
+  needs no storage permission. The picker leaves a copy in the app cache, which
+  may be a private key; `withPickedFile` deletes it.
+- **Typing.** On-screen keyboards send text, not keys. The key bar adds the
+  missing keys, and its Ctrl and Alt are applied to the next character in
+  `TerminalSession`.
+- **No ssh-agent and no `~/.ssh`**, so those options are hidden.
+
 ## Data
 
 SQLite through Drift, in WAL mode. Migrations live in
@@ -63,6 +83,7 @@ SQLite through Drift, in WAL mode. Migrations live in
 | Risk | What the app does |
 | --- | --- |
 | Secrets on disk | Passwords, private keys and passphrases go only to the OS credential store. SQLite holds references. A test dumps every table to prove it |
+| Android cloud backup | Switched off, so hosts and settings are not copied to Google. Use the app's own encrypted export |
 | No credential store available | Saving fails with an explanation. There is no plaintext fallback |
 | Man in the middle | Every host key is checked. Unknown keys need a decision. A changed key shows a warning with both fingerprints and offers only "abort" or "replace", never "connect once" |
 | Revoked keys | A key marked `@revoked` is rejected on every host |

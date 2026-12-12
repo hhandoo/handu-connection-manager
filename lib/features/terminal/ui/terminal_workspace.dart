@@ -8,8 +8,10 @@ import 'package:xterm2/xterm.dart' hide CursorStyle, TerminalThemes;
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../domain/entities/app_settings.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
@@ -175,6 +177,26 @@ class _SplitViewState extends State<_SplitView> {
   }
 }
 
+/// Pastes the clipboard, asking first when it holds several lines.
+Future<void> pasteIntoTerminal(BuildContext context, WidgetRef ref, TerminalSession session) async {
+  final data = await Clipboard.getData(Clipboard.kTextPlain);
+  final text = data?.text;
+  if (text == null || text.isEmpty || !context.mounted) return;
+  final lines = '\n'.allMatches(text.trimRight()).length + 1;
+  if (ref.read(settingsProvider).confirmMultilinePaste && lines > 1) {
+    final ok = await confirmDialog(
+      context,
+      title: 'Paste $lines lines?',
+      message:
+          'The clipboard contains $lines lines. Each line may run as a command in the remote shell.\n\n'
+          '${text.length > 600 ? '${text.substring(0, 600)}…' : text}',
+      confirmLabel: 'Paste',
+    );
+    if (!ok) return;
+  }
+  session.terminal.paste(text);
+}
+
 /// One terminal: optional header, find bar, the xterm view and state
 /// overlays (connecting, failed, exited).
 class TerminalPane extends ConsumerStatefulWidget {
@@ -247,24 +269,8 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   }
 
   Future<void> _paste() async {
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
-    final text = data?.text;
-    if (text == null || text.isEmpty || !mounted) return;
-    final settings = ref.read(settingsProvider);
-    final lines = '\n'.allMatches(text.trimRight()).length + 1;
-    if (settings.confirmMultilinePaste && lines > 1) {
-      final ok = await confirmDialog(
-        context,
-        title: 'Paste $lines lines?',
-        message:
-            'The clipboard contains $lines lines. Each line may run as a command in the remote shell.\n\n'
-            '${text.length > 600 ? '${text.substring(0, 600)}…' : text}',
-        confirmLabel: 'Paste',
-      );
-      if (!ok) return;
-    }
-    s.terminal.paste(text);
-    _focusNode.requestFocus();
+    await pasteIntoTerminal(context, ref, s);
+    if (mounted) _focusNode.requestFocus();
   }
 
   void _selectAll() {
@@ -305,6 +311,10 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       cursorBlink: profile.cursorBlink,
       padding: const EdgeInsets.all(6),
       keyboardAppearance: spec.dark ? Brightness.dark : Brightness.light,
+      // On-screen keyboards report deletions as text edits. This type also
+      // switches off suggestions, which would hold back typed letters.
+      deleteDetection: PlatformInfo.isAndroid,
+      keyboardType: PlatformInfo.isAndroid ? TextInputType.visiblePassword : TextInputType.emailAddress,
       onKeyEvent: (_, event) => handleGlobalKey(ref, event, terminalFocused: true),
       onPaste: _paste,
       onSecondaryTapDown: (details, _) {
@@ -323,7 +333,9 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       ],
     );
 
-    final menu = settings.rightClickPaste
+    // On a phone a long press selects text; the key bar has copy and paste
+    // and the top bar has the rest of this menu.
+    final menu = settings.rightClickPaste || Layout.isTouch(context)
         ? body
         : ContextMenu(
             items: [
@@ -524,6 +536,16 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   }
 }
 
+/// Fixed width on a desktop, the remaining width on a phone.
+class _FindFieldBox extends StatelessWidget {
+  const _FindFieldBox({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) =>
+      Layout.isPhone(context) ? Expanded(child: child) : SizedBox(width: 260, child: child);
+}
+
 class _FindBar extends StatefulWidget {
   const _FindBar({required this.session, required this.viewKey, required this.onClose});
   final TerminalSession session;
@@ -620,7 +642,7 @@ class _FindBarState extends State<_FindBar> {
       ),
     );
     return Container(
-      height: 38,
+      height: Layout.isTouch(context) ? 46 : 38,
       padding: const EdgeInsets.symmetric(horizontal: Space.sm),
       decoration: BoxDecoration(
         color: theme.colorScheme.card,
@@ -628,8 +650,7 @@ class _FindBarState extends State<_FindBar> {
       ),
       child: Row(
         children: [
-          SizedBox(
-            width: 260,
+          _FindFieldBox(
             child: Focus(
               onKeyEvent: (_, e) {
                 if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
@@ -658,7 +679,7 @@ class _FindBarState extends State<_FindBar> {
                       ? ''
                       : (_matches.isEmpty ? 'No results' : '${_current + 1} of ${_matches.length}')),
           ).xSmall().muted(),
-          const Spacer(),
+          if (!Layout.isPhone(context)) const Spacer(),
           IconAction(icon: LucideIcons.chevronUp, tooltip: 'Previous (Enter)', onPressed: () => _step(-1)),
           IconAction(icon: LucideIcons.chevronDown, tooltip: 'Next (Shift+Enter)', onPressed: () => _step(1)),
           IconAction(icon: LucideIcons.x, tooltip: 'Close (Esc)', onPressed: widget.onClose),

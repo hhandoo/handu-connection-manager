@@ -6,9 +6,11 @@ import 'package:logging/logging.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../core/logging/app_logger.dart';
+import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
 import '../features/settings/app_lock.dart';
 import '../features/ssh/ssh_connection.dart';
+import '../features/terminal/background_sessions.dart';
 import '../features/terminal/workspace_controller.dart';
 import 'configuration/app_identity.dart';
 import 'providers.dart';
@@ -33,6 +35,7 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
   @override
   void initState() {
     super.initState();
+    ref.read(backgroundSessionsProvider);
     if (widget.restoreWorkspace) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         // Wait for unlock so prompts are not hidden behind the lock screen.
@@ -94,6 +97,9 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
       theme: AppTheme.build(settings, Brightness.light),
       darkTheme: AppTheme.build(settings, Brightness.dark),
       themeMode: mode,
+      // The library enlarges everything by a quarter on phones. Less is
+      // enough here and leaves room for host names and the terminal.
+      scaling: PlatformInfo.isAndroid ? const AdaptiveScaling(1.1) : AdaptiveScaling.desktop,
       builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
     );
   }

@@ -38,6 +38,12 @@ abstract interface class FileSource {
   bool get isRemote;
   p.Context get pathContext;
   Future<String> home();
+
+  /// The folder the user may not go above, or null when anything is allowed.
+  String? get root;
+
+  /// False when changing permissions makes no sense here.
+  bool get hasPermissions;
   Future<List<FileEntry>> list(String dir);
   Future<void> mkdir(String path);
   Future<void> rename(String from, String to);
@@ -48,6 +54,14 @@ abstract interface class FileSource {
 
 class LocalFileSource implements FileSource {
   const LocalFileSource();
+
+  /// On Android the app only shows its own folder: the levels above hold the
+  /// database and settings, and other folders are closed to apps.
+  @override
+  String? get root => PlatformInfo.isAndroid ? PlatformInfo.homeDirectory : null;
+
+  @override
+  bool get hasPermissions => !Platform.isWindows && !PlatformInfo.isAndroid;
 
   @override
   bool get isRemote => false;
@@ -143,6 +157,12 @@ class LocalFileSource implements FileSource {
 class RemoteFileSource implements FileSource {
   RemoteFileSource(this.fs);
   final RemoteFs fs;
+
+  @override
+  String? get root => null;
+
+  @override
+  bool get hasPermissions => true;
 
   @override
   bool get isRemote => true;

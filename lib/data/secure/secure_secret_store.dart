@@ -17,6 +17,8 @@ final _log = Logger('secrets');
 /// * Windows: values encrypted with DPAPI (user-bound) by the plugin.
 /// * Linux: Secret Service API through libsecret (GNOME Keyring, KWallet
 ///   with its Secret Service bridge, KeePassXC, ...).
+/// * Android: values encrypted with AES-GCM; the key is wrapped by a key
+///   that lives in the Android Keystore and cannot be exported.
 ///
 /// Never falls back to plaintext. If the platform store fails, the error is
 /// surfaced as [FailureKind.secureStorageUnavailable].
@@ -25,6 +27,9 @@ class SecureSecretStore implements SecretStore {
     : _storage =
           storage ??
           const FlutterSecureStorage(
+            // The plugin's default wipes every secret when one cannot be
+            // decrypted. Report the failure instead of losing passwords.
+            aOptions: AndroidOptions(resetOnError: false),
             mOptions: MacOsOptions(
               accountName: AppIdentity.secretNamespace,
               // The login keychain works without a provisioning profile; the
@@ -93,6 +98,10 @@ class SecureSecretStore implements SecretStore {
     }
     if (PlatformInfo.isMacOS) {
       return 'The Keychain refused access. Unlock your login keychain and try again. Details: ${e.code}';
+    }
+    if (PlatformInfo.isAndroid) {
+      return 'Android could not open its key store. Restart the phone and try again. If it keeps failing, '
+          'clear the app\'s storage in Android settings; saved passwords and keys are then removed. Details: ${e.code}';
     }
     return 'The system credential store reported: ${e.code}';
   }

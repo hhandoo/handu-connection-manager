@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -12,6 +11,7 @@ import '../../../core/platform/platform_info.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_key_codec.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 
@@ -59,18 +59,20 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
   }
 
   Future<void> _pick() async {
-    final result = await FilePicker.pickFiles(
-      dialogTitle: 'Select a private key',
-      initialDirectory: PlatformInfo.defaultSshDirectory,
-    );
-    final path = result.firstOrNull?.path;
-    if (path == null) return;
     try {
-      final file = File(path);
-      if (await file.length() > 64 * 1024) {
-        throw AppException(FailureKind.validation, 'That file is too large to be a private key.');
-      }
-      final text = await file.readAsString();
+      final picked = await withPickedFile(
+        title: 'Select a private key',
+        initialDirectory: PlatformInfo.defaultSshDirectory,
+        read: (path) async {
+          final file = File(path);
+          if (await file.length() > 64 * 1024) {
+            throw AppException(FailureKind.validation, 'That file is too large to be a private key.');
+          }
+          return (p.basename(path), await file.readAsString());
+        },
+      );
+      if (picked == null || !mounted) return;
+      final (name, text) = picked;
       if (text.contains('ssh-') && !text.contains('PRIVATE KEY')) {
         throw AppException(
           FailureKind.validation,
@@ -78,7 +80,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
         );
       }
       _pem.text = text;
-      if (_label.text.isEmpty) _label.text = p.basename(path);
+      if (_label.text.isEmpty) _label.text = name;
       _inspect();
     } on Object catch (e) {
       setState(() => _error = AppException.from(e).message);
@@ -147,6 +149,9 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                 'OpenSSH, PKCS#1 or PKCS#8 PEM. Ed25519, ECDSA and RSA are supported. The key is stored in ${PlatformInfo.credentialStoreName}.',
             child: TextField(
               controller: _pem,
+              autocorrect: false,
+              enableSuggestions: false,
+              enableIMEPersonalizedLearning: false,
               maxLines: 6,
               minLines: 6,
               style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
@@ -180,13 +185,16 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
               child: TextField(
                 controller: _passphrase,
                 obscureText: true,
+                autocorrect: false,
+                enableSuggestions: false,
+                enableIMEPersonalizedLearning: false,
                 features: const [InputFeature.passwordToggle()],
               ),
             ),
             Checkbox(
               state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
               onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
-              trailing: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small(),
+              trailing: Flexible(child: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small()),
             ),
           ],
           if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],
@@ -204,7 +212,9 @@ class _GenerateKeyDialog extends ConsumerStatefulWidget {
 
 class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
   final _label = TextEditingController(text: 'id_ed25519');
-  late final _comment = TextEditingController(text: '${PlatformInfo.localUserName}@handu-connection-manager');
+  late final _comment = TextEditingController(
+    text: '${PlatformInfo.isAndroid ? 'android' : PlatformInfo.localUserName}@handu-connection-manager',
+  );
   final _passphrase = TextEditingController();
   final _confirm = TextEditingController();
   KeyAlgorithmChoice _algorithm = KeyAlgorithmChoice.ed25519;
@@ -307,6 +317,9 @@ class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
                   child: TextField(
                     controller: _passphrase,
                     obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
                     features: const [InputFeature.passwordToggle()],
                   ),
                 ),
@@ -315,7 +328,13 @@ class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
               Expanded(
                 child: LabeledField(
                   label: 'Confirm',
-                  child: TextField(controller: _confirm, obscureText: true),
+                  child: TextField(
+                    controller: _confirm,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                  ),
                 ),
               ),
             ],
@@ -327,7 +346,7 @@ class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
           Checkbox(
             state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
-            trailing: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small(),
+            trailing: Flexible(child: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small()),
           ),
           if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],
         ],

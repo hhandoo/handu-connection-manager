@@ -10,6 +10,7 @@ import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/responsive.dart';
 import '../../terminal/workspace_controller.dart';
 import '../forwarding_service.dart';
 
@@ -129,31 +130,8 @@ class _RuleRow extends ConsumerWidget {
         border: Border.all(color: theme.colorScheme.border),
         borderRadius: BorderRadius.circular(theme.radiusLg),
       ),
-      child: Row(
-        children: [
-          StatusDot(color: color, size: 8, pulse: starting),
-          const SizedBox(width: Space.md),
-          Pill(label: '-${rule.type.flag}'),
-          const SizedBox(width: Space.md),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(rule.displayName).small().medium(),
-                Text(
-                  rule.summary,
-                  style: TextStyle(
-                    fontFamily: monoFont,
-                    package: monoPackage,
-                    fontSize: 11.5,
-                    color: theme.colorScheme.mutedForeground,
-                  ),
-                ),
-                if (s?.status == ForwardStatus.failed && s?.error != null)
-                  Text(s!.error!, style: const TextStyle(fontSize: 11.5, color: StatusColors.error)),
-              ],
-            ),
-          ),
+      child: ActionRow(
+        actions: [
           if (running)
             Padding(
               padding: const EdgeInsets.only(right: Space.md),
@@ -202,6 +180,33 @@ class _RuleRow extends ConsumerWidget {
             },
           ),
         ],
+        child: Row(
+          children: [
+            StatusDot(color: color, size: 8, pulse: starting),
+            const SizedBox(width: Space.md),
+            Pill(label: '-${rule.type.flag}'),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(rule.displayName).small().medium(),
+                  Text(
+                    rule.summary,
+                    style: TextStyle(
+                      fontFamily: monoFont,
+                      package: monoPackage,
+                      fontSize: 11.5,
+                      color: theme.colorScheme.mutedForeground,
+                    ),
+                  ),
+                  if (s?.status == ForwardStatus.failed && s?.error != null)
+                    Text(s!.error!, style: const TextStyle(fontSize: 11.5, color: StatusColors.error)),
+                ],
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -355,7 +360,12 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
                 flex: 3,
                 child: LabeledField(
                   label: _type == ForwardType.remote ? 'Remote bind address' : 'Local bind address',
-                  child: TextField(controller: _bindHost, onChanged: (_) => _checkPort()),
+                  child: TextField(
+                    controller: _bindHost,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    onChanged: (_) => _checkPort(),
+                  ),
                 ),
               ),
               const SizedBox(width: Space.md),
@@ -366,6 +376,7 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
                   help: _portNote,
                   child: TextField(
                     controller: _bindPort,
+                    keyboardType: TextInputType.number,
                     placeholder: const Text('8080'),
                     onChanged: (_) => _checkPort(),
                   ),
@@ -381,7 +392,7 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
                   flex: 3,
                   child: LabeledField(
                     label: 'Target host',
-                    child: TextField(controller: _targetHost),
+                    child: TextField(controller: _targetHost, autocorrect: false, enableSuggestions: false),
                   ),
                 ),
                 const SizedBox(width: Space.md),
@@ -389,7 +400,11 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
                   flex: 2,
                   child: LabeledField(
                     label: 'Target port',
-                    child: TextField(controller: _targetPort, placeholder: const Text('5432')),
+                    child: TextField(
+                      controller: _targetPort,
+                      keyboardType: TextInputType.number,
+                      placeholder: const Text('5432'),
+                    ),
                   ),
                 ),
               ],
@@ -397,7 +412,9 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
           Checkbox(
             state: _autoStart ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _autoStart = s == CheckboxState.checked),
-            trailing: const Text('Start automatically when a terminal connects to this server').small(),
+            trailing: Flexible(
+              child: const Text('Start automatically when a terminal connects to this server').small(),
+            ),
           ),
           if (_bindHost.text.trim() != '127.0.0.1' &&
               _bindHost.text.trim() != 'localhost' &&

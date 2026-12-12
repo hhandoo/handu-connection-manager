@@ -1,12 +1,14 @@
 # Packaging
 
-Each platform must be built on that platform. CI does all three. Pushing a
+Each desktop platform must be built on that platform; Android builds on any of
+them. CI does all four. Pushing a
 version tag also publishes the results; see [RELEASING.md](RELEASING.md).
 
 | Platform | Commands | Output in `dist/` |
 | --- | --- | --- |
 | Linux | `flutter build linux --release`, then `tool/package_linux.sh` | `.tar.gz`, `.deb`, `.rpm`, `.AppImage` |
 | macOS | `flutter build macos --release`, then `tool/package_macos.sh` | `.dmg` |
+| Android | `flutter build apk --release`, then `tool/package_android.sh` | `.apk` |
 | Windows | `flutter build windows --release`, then `iscc /DAppVersion=0.1.0 packaging\windows\handu_connection_manager.iss` | setup `.exe` |
 
 The Linux script builds the `.rpm` and `.AppImage` only if `rpmbuild` and
@@ -20,8 +22,12 @@ to change the maintainer shown in the `.deb`.
 
 ## Signing
 
-Builds are unsigned unless you provide an identity. Users will then see a
-Gatekeeper or SmartScreen warning.
+Windows and macOS builds are unsigned unless you provide an identity. Users will
+then see a Gatekeeper or SmartScreen warning.
+
+**Android**: `tool/setup_android_signing.sh` creates the key and
+`android/key.properties`, which release builds use. Without that file they get a
+debug key, which is fine for testing but cannot update a released app.
 
 **macOS**: needs an Apple Developer ID certificate.
 

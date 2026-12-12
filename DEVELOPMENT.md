@@ -16,6 +16,9 @@ Keyring, KWallet or KeePassXC.
 **macOS**: Xcode 15 or later. **Windows**: Visual Studio 2022 with "Desktop
 development with C++".
 
+**Android** (from any of them): JDK 17 or later, and the Android SDK with its
+licences accepted. Android Studio installs both. Check with `flutter doctor`.
+
 ```bash
 flutter pub get
 flutter run -d linux
@@ -35,7 +38,7 @@ flutter test
 | --- | --- |
 | `test/unit` | Parsers, known hosts, key codec, redaction, snippets, pane layout |
 | `test/data` | Repositories, vault, backups, migrations, database recovery |
-| `test/widget` | The real app shell: every page at two window sizes, dialogs, app lock |
+| `test/widget` | The real app shell: every page at two window sizes and at phone size (upright and sideways), dialogs, app lock |
 | `test/integration` | A real OpenSSH server: authentication, host keys, shells, SFTP, forwarding, and the whole app driven live |
 
 The integration tests start their own `sshd` as your user, on a random port on
@@ -66,6 +69,15 @@ flutter test integration_test -d linux
 
 Skip integration tests with `flutter test --exclude-tags integration`. Save
 screenshots of the live test with `SHOTS_DIR=/some/folder`.
+
+To see every page at phone size, save pictures of them:
+
+```bash
+flutter test --update-goldens --dart-define=PHONE_SHOTS=/some/folder test/widget/phone_test.dart
+```
+
+Widget tests call `expectNoOverflow`, because shadcn_flutter's own `Row` and
+`Column` draw outside their bounds without reporting an error.
 
 ## Database changes
 

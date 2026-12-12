@@ -191,7 +191,7 @@ class _CredentialDialogState extends ConsumerState<_CredentialDialog> {
         ),
         LabeledField(
           label: 'Username (optional)',
-          child: TextField(controller: _user),
+          child: TextField(controller: _user, autocorrect: false, enableSuggestions: false),
         ),
         LabeledField(
           label: widget.existing == null ? 'Password' : 'New password',
@@ -199,6 +199,9 @@ class _CredentialDialogState extends ConsumerState<_CredentialDialog> {
           child: TextField(
             controller: _password,
             obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            enableIMEPersonalizedLearning: false,
             features: const [InputFeature.passwordToggle()],
             onSubmitted: (_) => _save(),
           ),

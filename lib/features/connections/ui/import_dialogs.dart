@@ -1,7 +1,5 @@
-import 'dart:convert';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -13,6 +11,7 @@ import '../../../core/platform/platform_info.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_config_parser.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../settings/backup_service.dart';
@@ -21,30 +20,41 @@ import '../ssh_config_importer.dart';
 
 // ------------------------------------------------------------ ssh_config
 
-Future<void> showSshConfigImport(BuildContext context, WidgetRef ref, {String? path}) async {
+Future<void> showSshConfigImport(
+  BuildContext context,
+  WidgetRef ref, {
+  bool choose = false,
+  VoidCallback? onLoaded,
+}) async {
   final importer = ref.read(sshConfigImporterProvider);
-  final file = path ?? p.join(PlatformInfo.defaultSshDirectory, 'config');
+  var file = p.join(PlatformInfo.defaultSshDirectory, 'config');
   final SshConfigParseResult parsed;
   try {
-    if (!File(file).existsSync()) {
-      final picked = await FilePicker.pickFiles(
-        dialogTitle: 'Select an OpenSSH config file',
+    if (choose || !File(file).existsSync()) {
+      final result = await withPickedFile(
+        title: 'Select an OpenSSH config file',
         initialDirectory: PlatformInfo.defaultSshDirectory,
+        read: (path) => importer.parseFile(file = path),
       );
-      final chosen = picked.firstOrNull?.path;
-      if (chosen == null || !context.mounted) return;
-      return await showSshConfigImport(context, ref, path: chosen);
+      if (result == null) return;
+      parsed = result;
+    } else {
+      parsed = importer.parseFile(file);
     }
-    parsed = importer.parseFile(file);
   } on Object catch (e) {
     if (context.mounted) showError(context, e, title: 'Could not read $file');
     return;
   }
   final candidates = await importer.candidates(parsed);
   if (!context.mounted) return;
+  onLoaded?.call();
   await showAppDialog<void>(
     context,
-    (_) => _SshConfigImportDialog(path: file, parsed: parsed, candidates: candidates),
+    (_) => _SshConfigImportDialog(
+      path: PlatformInfo.isAndroid ? p.basename(file) : file,
+      parsed: parsed,
+      candidates: candidates,
+    ),
     dismissible: false,
   );
 }
@@ -85,14 +95,9 @@ class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> 
   }
 
   Future<void> _choose() async {
-    final picked = await FilePicker.pickFiles(
-      dialogTitle: 'Select an OpenSSH config file',
-      initialDirectory: PlatformInfo.defaultSshDirectory,
-    );
-    final chosen = picked.firstOrNull?.path;
-    if (chosen == null || !mounted) return;
-    Navigator.of(context).pop();
-    await showSshConfigImport(context, ref, path: chosen);
+    // The new dialog replaces this one, but only once a file was read.
+    final navigator = Navigator.of(context);
+    await showSshConfigImport(navigator.context, ref, choose: true, onLoaded: navigator.pop);
   }
 
   @override
@@ -224,7 +229,9 @@ class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> 
                 child: Checkbox(
                   state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
                   onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
-                  trailing: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
+                  trailing: Flexible(
+                    child: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
+                  ),
                 ),
               ),
               SizedBox(
@@ -301,14 +308,10 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
             .export(ExportOptions(includeSecrets: _secrets, passphrase: _encrypt || _secrets ? _pass.text : null));
         fileName = 'handu-connection-manager-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
       }
-      final uri = await FilePicker.saveFile(
-        fileName: fileName,
-        bytes: utf8.encode(content),
-        dialogTitle: 'Save export',
-      );
-      if (uri == null || !mounted) return;
+      final saved = await saveTextAs(fileName: fileName, content: content, title: 'Save export');
+      if (saved == null || !mounted) return;
       Navigator.of(context).pop();
-      showSuccess(context, 'Exported to ${uri.toFilePath()}');
+      showSuccess(context, 'Exported to $saved');
     } on Object catch (e) {
       setState(() => _error = AppException.from(e).message);
     } finally {
@@ -354,13 +357,13 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
             Checkbox(
               state: _encrypt || _secrets ? CheckboxState.checked : CheckboxState.unchecked,
               onChanged: _secrets ? null : (s) => setState(() => _encrypt = s == CheckboxState.checked),
-              trailing: const Text('Encrypt with a passphrase (AES-256-GCM, Argon2id)').small(),
+              trailing: Flexible(child: const Text('Encrypt with a passphrase (AES-256-GCM, Argon2id)').small()),
             ),
             const SizedBox(height: Space.sm),
             Checkbox(
               state: _secrets ? CheckboxState.checked : CheckboxState.unchecked,
               onChanged: (s) => setState(() => _secrets = s == CheckboxState.checked),
-              trailing: const Text('Include saved passwords and private keys').small(),
+              trailing: Flexible(child: const Text('Include saved passwords and private keys').small()),
             ),
             if (_secrets)
               const Padding(
@@ -377,6 +380,9 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
                       child: TextField(
                         controller: _pass,
                         obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        enableIMEPersonalizedLearning: false,
                         features: const [InputFeature.passwordToggle()],
                       ),
                     ),
@@ -385,7 +391,13 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
                   Expanded(
                     child: LabeledField(
                       label: 'Confirm',
-                      child: TextField(controller: _confirm, obscureText: true),
+                      child: TextField(
+                        controller: _confirm,
+                        obscureText: true,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        enableIMEPersonalizedLearning: false,
+                      ),
                     ),
                   ),
                 ],
@@ -403,24 +415,21 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
 }
 
 Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
-  final picked = await FilePicker.pickFiles(
-    dialogTitle: 'Select a Handu Connection Manager export',
-    type: FileType.custom,
-    allowedExtensions: ['json'],
+  final content = await guarded(
+    context,
+    () => withPickedFile(
+      title: 'Select a Handu Connection Manager export',
+      extensions: const ['json'],
+      read: (path) async {
+        final f = File(path);
+        if (await f.length() > 50 * 1024 * 1024) {
+          throw AppException(FailureKind.validation, 'The file is too large to be an export.');
+        }
+        return f.readAsString();
+      },
+    ),
   );
-  final path = picked.firstOrNull?.path;
-  if (path == null || !context.mounted) return;
-  final String content;
-  try {
-    final f = File(path);
-    if (await f.length() > 50 * 1024 * 1024) {
-      throw AppException(FailureKind.validation, 'The file is too large to be an export.');
-    }
-    content = await f.readAsString();
-  } on Object catch (e) {
-    if (context.mounted) showError(context, e);
-    return;
-  }
+  if (content == null || !context.mounted) return;
   String? passphrase;
   if (BackupService.isEncrypted(content)) {
     if (!context.mounted) return;

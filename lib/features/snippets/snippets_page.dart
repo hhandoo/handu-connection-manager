@@ -9,7 +9,9 @@ import '../../app/theme/app_theme.dart';
 import '../../domain/entities/snippet.dart';
 import '../../domain/services/snippet_template.dart';
 import '../../shared/dialogs/app_dialogs.dart';
+import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/responsive.dart';
 import '../terminal/workspace_controller.dart';
 import 'snippet_runner.dart';
 
@@ -51,6 +53,8 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
               : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
         );
 
+    final phone = Layout.isPhone(context);
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -70,32 +74,43 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SizedBox(
-                width: 200,
-                child: ListView(
-                  padding: const EdgeInsets.all(Space.sm),
-                  children: [
-                    _FolderTile(
-                      label: 'All snippets',
-                      count: all.length,
-                      selected: _folder == null,
-                      onTap: () => setState(() => _folder = null),
-                    ),
-                    for (final f in folders)
+              if (!phone)
+                SizedBox(
+                  width: 200,
+                  child: ListView(
+                    padding: const EdgeInsets.all(Space.sm),
+                    children: [
                       _FolderTile(
-                        label: f.isEmpty ? 'Unfiled' : f,
-                        count: all.where((s) => s.folder == f).length,
-                        selected: _folder == f,
-                        onTap: () => setState(() => _folder = f),
+                        label: 'All snippets',
+                        count: all.length,
+                        selected: _folder == null,
+                        onTap: () => setState(() => _folder = null),
                       ),
-                  ],
+                      for (final f in folders)
+                        _FolderTile(
+                          label: f.isEmpty ? 'Unfiled' : f,
+                          count: all.where((s) => s.folder == f).length,
+                          selected: _folder == f,
+                          onTap: () => setState(() => _folder = f),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
-              Container(width: 1, color: theme.colorScheme.border),
+              if (!phone) Container(width: 1, color: theme.colorScheme.border),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
+                    if (phone && folders.any((f) => f.isNotEmpty))
+                      Padding(
+                        padding: const EdgeInsets.only(top: Space.sm),
+                        child: ChoiceStrip<String?>(
+                          options: [null, ...folders],
+                          selected: _folder,
+                          label: (f) => f == null ? 'All' : (f.isEmpty ? 'Unfiled' : f),
+                          onSelect: (f) => setState(() => _folder = f),
+                        ),
+                      ),
                     Padding(
                       padding: const EdgeInsets.all(Space.md),
                       child: TextField(
@@ -210,24 +225,8 @@ class _SnippetCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis).small().semiBold()),
-                    if (risky) ...[
-                      const SizedBox(width: Space.sm),
-                      const Pill(label: 'destructive', color: StatusColors.error),
-                    ],
-                    if (placeholders.isNotEmpty) ...[
-                      const SizedBox(width: 4),
-                      Pill(label: '${placeholders.length} placeholder${placeholders.length == 1 ? '' : 's'}'),
-                    ],
-                    for (final t in s.tags.take(3)) ...[const SizedBox(width: 4), Pill(label: t)],
-                  ],
-                ),
-              ),
+          ActionRow(
+            actions: [
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy command',
@@ -274,6 +273,20 @@ class _SnippetCard extends ConsumerWidget {
                 child: const Text('Run'),
               ),
             ],
+            child: Row(
+              children: [
+                Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis).small().semiBold()),
+                if (risky) ...[
+                  const SizedBox(width: Space.sm),
+                  const Pill(label: 'destructive', color: StatusColors.error),
+                ],
+                if (placeholders.isNotEmpty) ...[
+                  const SizedBox(width: 4),
+                  Pill(label: '${placeholders.length} placeholder${placeholders.length == 1 ? '' : 's'}'),
+                ],
+                for (final t in s.tags.take(3)) ...[const SizedBox(width: 4), Pill(label: t)],
+              ],
+            ),
           ),
           if (s.description.isNotEmpty) Text(s.description).xSmall().muted(),
           const SizedBox(height: Space.sm),
@@ -366,20 +379,15 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          FieldRow(
             children: [
-              Expanded(
-                child: LabeledField(
-                  label: 'Name',
-                  child: TextField(controller: _name, autofocus: true),
-                ),
+              LabeledField(
+                label: 'Name',
+                child: TextField(controller: _name, autofocus: true),
               ),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: LabeledField(
-                  label: 'Folder',
-                  child: TextField(controller: _folder, placeholder: const Text('e.g. docker')),
-                ),
+              LabeledField(
+                label: 'Folder',
+                child: TextField(controller: _folder, placeholder: const Text('e.g. docker')),
               ),
             ],
           ),
@@ -388,6 +396,8 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
             help: 'Use {{name}} or {{name:default}} for values to fill in when running.',
             child: TextField(
               controller: _command,
+              autocorrect: false,
+              enableSuggestions: false,
               maxLines: 6,
               minLines: 3,
               style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
@@ -420,7 +430,7 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
           Checkbox(
             state: _confirm ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _confirm = s == CheckboxState.checked),
-            trailing: const Text('Always ask for confirmation before running').small(),
+            trailing: Flexible(child: const Text('Always ask for confirmation before running').small()),
           ),
           if (reasons.isNotEmpty) ...[
             const SizedBox(height: Space.xs),

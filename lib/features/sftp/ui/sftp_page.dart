@@ -9,10 +9,12 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../ssh/ssh_connection.dart';
 import '../../terminal/workspace_controller.dart';
@@ -45,6 +47,9 @@ class _SftpPageState extends ConsumerState<SftpPage> {
   final _remoteKey = GlobalKey<FilePaneState>();
   static const _local = LocalFileSource();
   bool _connecting = false;
+
+  /// Phone only: which side is visible.
+  bool _showRemote = true;
   int _refresh = 0;
   int _lastCompleted = 0;
   StreamSubscription<AppException?>? _closedWatch;
@@ -196,6 +201,68 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final profiles = [...(ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[])]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final connected = session.connection?.isConnected ?? false;
+    final localPane = FilePane(
+      key: _localKey,
+      title: 'LOCAL',
+      source: _local,
+      transferLabel: 'Upload',
+      refreshToken: _refresh,
+      onTransfer: _upload,
+    );
+    final remotePane = FilePane(
+      key: _remoteKey,
+      title: 'REMOTE',
+      source: connected ? session.source : null,
+      transferLabel: 'Download',
+      refreshToken: _refresh,
+      onTransfer: _download,
+      onOsDrop: PlatformInfo.isAndroid ? null : _osDrop,
+    );
+    final chooser = AppSelect<String>(
+      value: session.profileId,
+      options: profiles.map((p) => p.id).toList(),
+      placeholder: profiles.isEmpty ? 'No saved connections' : 'Choose a connection',
+      label: (id) {
+        final p = profiles.where((p) => p.id == id).firstOrNull;
+        return p == null ? 'Unknown' : '${p.name} — ${p.displayAddress}';
+      },
+      onChanged: (id) {
+        if (id != null) _connect(id);
+      },
+    );
+
+    if (Layout.isPhone(context)) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.md, Space.sm, Space.sm, Space.sm),
+            child: Row(
+              children: [
+                Expanded(child: chooser),
+                const SizedBox(width: Space.sm),
+                if (_connecting)
+                  const Padding(padding: EdgeInsets.all(Space.sm), child: CircularProgressIndicator(size: 18))
+                else if (connected)
+                  IconAction(icon: LucideIcons.unplug, tooltip: 'Disconnect', onPressed: _disconnect)
+                else if (session.profileId != null)
+                  IconAction(
+                    icon: LucideIcons.refreshCw,
+                    tooltip: 'Reconnect',
+                    onPressed: () => _connect(session.profileId!),
+                  ),
+              ],
+            ),
+          ),
+          _SideSwitch(remote: _showRemote, onChanged: (v) => setState(() => _showRemote = v)),
+          Expanded(
+            // Both sides stay alive: transfers need the folder of each.
+            child: IndexedStack(index: _showRemote ? 1 : 0, sizing: StackFit.expand, children: [localPane, remotePane]),
+          ),
+          const TransferPanel(),
+        ],
+      );
+    }
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -211,21 +278,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
               const SizedBox(width: Space.sm),
               const Text('SFTP').semiBold(),
               const SizedBox(width: Space.lg),
-              SizedBox(
-                width: 320,
-                child: AppSelect<String>(
-                  value: session.profileId,
-                  options: profiles.map((p) => p.id).toList(),
-                  placeholder: profiles.isEmpty ? 'No saved connections' : 'Choose a connection',
-                  label: (id) {
-                    final p = profiles.where((p) => p.id == id).firstOrNull;
-                    return p == null ? 'Unknown' : '${p.name} — ${p.displayAddress}';
-                  },
-                  onChanged: (id) {
-                    if (id != null) _connect(id);
-                  },
-                ),
-              ),
+              SizedBox(width: 320, child: chooser),
               const SizedBox(width: Space.sm),
               if (_connecting)
                 const Row(
@@ -258,31 +311,64 @@ class _SftpPageState extends ConsumerState<SftpPage> {
         Expanded(
           child: ResizablePanel.horizontal(
             children: [
-              ResizablePane.flex(
-                child: FilePane(
-                  key: _localKey,
-                  title: 'LOCAL',
-                  source: _local,
-                  transferLabel: 'Upload',
-                  refreshToken: _refresh,
-                  onTransfer: _upload,
-                ),
-              ),
-              ResizablePane.flex(
-                child: FilePane(
-                  key: _remoteKey,
-                  title: 'REMOTE',
-                  source: connected ? session.source : null,
-                  transferLabel: 'Download',
-                  refreshToken: _refresh,
-                  onTransfer: _download,
-                  onOsDrop: _osDrop,
-                ),
-              ),
+              ResizablePane.flex(child: localPane),
+              ResizablePane.flex(child: remotePane),
             ],
           ),
         ),
         const TransferPanel(),
+      ],
+    );
+  }
+}
+
+/// "This phone | Server" for screens with room for one file list.
+class _SideSwitch extends StatelessWidget {
+  const _SideSwitch({required this.remote, required this.onChanged});
+  final bool remote;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget side(String label, IconData icon, {required bool value}) {
+      final selected = remote == value;
+      final color = selected ? cs.foreground : cs.mutedForeground;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onChanged(value),
+            child: Container(
+              height: 42,
+              decoration: BoxDecoration(
+                border: Border(
+                  bottom: BorderSide(color: selected ? cs.primary : cs.border, width: selected ? 2 : 1),
+                ),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 15, color: color),
+                  const SizedBox(width: Space.sm),
+                  Text(
+                    label,
+                    style: TextStyle(fontSize: 13.5, color: color, fontWeight: selected ? FontWeight.w600 : null),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Row(
+      children: [
+        side(PlatformInfo.isAndroid ? 'This phone' : 'Local', LucideIcons.smartphone, value: false),
+        side('Server', LucideIcons.server, value: true),
       ],
     );
   }
@@ -390,7 +476,10 @@ class _TransferRow extends StatelessWidget {
             color: color,
           ),
           const SizedBox(width: Space.sm),
-          SizedBox(width: 220, child: Text(t.name, overflow: TextOverflow.ellipsis).xSmall().medium()),
+          SizedBox(
+            width: Layout.isPhone(context) ? 120 : 220,
+            child: Text(t.name, overflow: TextOverflow.ellipsis).xSmall().medium(),
+          ),
           const SizedBox(width: Space.sm),
           Expanded(
             child: Column(

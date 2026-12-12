@@ -1,6 +1,6 @@
 # Handu Connection Manager
 
-A desktop SSH manager for Linux, macOS and Windows, built with Flutter. It works
+An SSH manager for Linux, macOS, Windows and Android, built with Flutter. It works
 offline: there is no account, cloud service or telemetry.
 
 - **Connections**: groups, tags, favourites, search, jump hosts, history,
@@ -9,22 +9,24 @@ offline: there is no account, cloud service or telemetry.
 - **SFTP**: two panes, a transfer queue, drag and drop
 - **Port forwarding**: local, remote and SOCKS5
 - **Snippets** with placeholders, and a command palette (Ctrl+K or Cmd+K)
+- **Android**: a phone layout, an extra row of terminal keys (Esc, Tab, Ctrl,
+  Alt, arrows), and sessions that stay connected in the background
 - **Security**: secrets stay in the system keychain, host keys are always
   verified, app lock, encrypted exports
 
 ## Download
 
-Get the installer for Windows, macOS or Linux from the
+Get the app for Windows, macOS, Linux or Android from the
 [releases page](https://github.com/hhandoo/handu-connection-manager/releases).
 
 ## Run it from source
 
 ```bash
 flutter pub get
-flutter run -d linux   # or macos, windows
+flutter run -d linux   # or macos, windows, or a connected Android device
 ```
 
-Linux needs some system packages first; see [DEVELOPMENT.md](DEVELOPMENT.md).
+Linux and Android need some tools first; see [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Documentation
 
