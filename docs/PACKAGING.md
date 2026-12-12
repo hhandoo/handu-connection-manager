@@ -8,7 +8,7 @@ version tag also publishes the results; see [RELEASING.md](RELEASING.md).
 | --- | --- | --- |
 | Linux | `flutter build linux --release`, then `tool/package_linux.sh` | `.tar.gz`, `.deb`, `.rpm`, `.AppImage` |
 | macOS | `flutter build macos --release`, then `tool/package_macos.sh` | `.dmg` |
-| Android | `flutter build apk --release`, then `tool/package_android.sh` | `.apk` |
+| Android | `tool/build_android.sh` (repeats the build when a download fails), then `tool/package_android.sh` | `.apk` |
 | Windows | `flutter build windows --release`, then `iscc /DAppVersion=0.1.0 packaging\windows\handu_connection_manager.iss` | setup `.exe` |
 
 The Linux script builds the `.rpm` and `.AppImage` only if `rpmbuild` and

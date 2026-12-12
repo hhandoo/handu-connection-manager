@@ -140,6 +140,17 @@ jobs:
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
+      # Downloads only, so that a busy Maven Central cannot stop the build.
+      # Releases can use what the main branch saved.
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/modules-2.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-
       # Only releases get the real key. Other builds use a debug key, so they
       # can be installed for testing but cannot replace a released app.
       - name: Set up the release key
@@ -157,7 +168,7 @@ jobs:
             echo "keyPassword=$KEYSTORE_PASSWORD"
           } > android/key.properties
           echo "REQUIRE_RELEASE_KEY=1" >> "$GITHUB_ENV"
-      - run: flutter build apk --release
+      - run: tool/build_android.sh
       - run: tool/package_android.sh
       - name: Remove the release key
         if: always()
