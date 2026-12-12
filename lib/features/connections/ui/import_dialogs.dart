@@ -1,0 +1,462 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
+import '../../../core/platform/platform_info.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../domain/services/ssh_config_parser.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/widgets/app_select.dart';
+import '../../../shared/widgets/common.dart';
+import '../../settings/backup_service.dart';
+import '../ssh_config_exporter.dart';
+import '../ssh_config_importer.dart';
+
+// ------------------------------------------------------------ ssh_config
+
+Future<void> showSshConfigImport(BuildContext context, WidgetRef ref, {String? path}) async {
+  final importer = ref.read(sshConfigImporterProvider);
+  final file = path ?? p.join(PlatformInfo.defaultSshDirectory, 'config');
+  final SshConfigParseResult parsed;
+  try {
+    if (!File(file).existsSync()) {
+      final picked = await FilePicker.pickFiles(
+        dialogTitle: 'Select an OpenSSH config file',
+        initialDirectory: PlatformInfo.defaultSshDirectory,
+      );
+      final chosen = picked.firstOrNull?.path;
+      if (chosen == null || !context.mounted) return;
+      return await showSshConfigImport(context, ref, path: chosen);
+    }
+    parsed = importer.parseFile(file);
+  } on Object catch (e) {
+    if (context.mounted) showError(context, e, title: 'Could not read $file');
+    return;
+  }
+  final candidates = await importer.candidates(parsed);
+  if (!context.mounted) return;
+  await showAppDialog<void>(
+    context,
+    (_) => _SshConfigImportDialog(path: file, parsed: parsed, candidates: candidates),
+    dismissible: false,
+  );
+}
+
+class _SshConfigImportDialog extends ConsumerStatefulWidget {
+  const _SshConfigImportDialog({required this.path, required this.parsed, required this.candidates});
+  final String path;
+  final SshConfigParseResult parsed;
+  final List<ImportCandidate> candidates;
+
+  @override
+  ConsumerState<_SshConfigImportDialog> createState() => _SshConfigImportDialogState();
+}
+
+class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> {
+  bool _identityFiles = true;
+  String? _groupId;
+  bool _busy = false;
+  SshConfigImportResult? _result;
+
+  Future<void> _import() async {
+    setState(() => _busy = true);
+    try {
+      final r = await ref
+          .read(sshConfigImporterProvider)
+          .import(
+            widget.candidates,
+            settings: ref.read(settingsProvider),
+            importIdentityFiles: _identityFiles,
+            groupId: _groupId,
+          );
+      setState(() => _result = r);
+    } on Object catch (e) {
+      if (mounted) showError(context, e, title: 'Import failed');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _choose() async {
+    final picked = await FilePicker.pickFiles(
+      dialogTitle: 'Select an OpenSSH config file',
+      initialDirectory: PlatformInfo.defaultSshDirectory,
+    );
+    final chosen = picked.firstOrNull?.path;
+    if (chosen == null || !mounted) return;
+    Navigator.of(context).pop();
+    await showSshConfigImport(context, ref, path: chosen);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
+    final tree = GroupTree(groups);
+    final r = _result;
+    if (r != null) {
+      return AppDialog(
+        title: 'Import complete',
+        icon: LucideIcons.circleCheck,
+        width: 620,
+        actions: [PrimaryButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('${r.created} connections, ${r.keysImported} keys and ${r.forwardsCreated} forwarding rules created.')
+                .small(),
+            if (r.warnings.isNotEmpty) ...[
+              const SizedBox(height: Space.md),
+              const Text('Review these settings — they were not applied:').small().medium(),
+              const SizedBox(height: Space.xs),
+              for (final w in r.warnings)
+                Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('• $w').xSmall().muted()),
+            ],
+          ],
+        ),
+      );
+    }
+    final selected = widget.candidates.where((c) => c.selected).length;
+    return AppDialog(
+      title: 'Import from OpenSSH config',
+      subtitle: widget.path,
+      icon: LucideIcons.fileCode,
+      width: 760,
+      actions: [
+        GhostButton(onPressed: _choose, child: const Text('Choose another file…')),
+        const Spacer(),
+        OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        PrimaryButton(onPressed: _busy || selected == 0 ? null : _import, child: Text('Import $selected')),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.parsed.warnings.isNotEmpty)
+            Container(
+              margin: const EdgeInsets.only(bottom: Space.md),
+              padding: const EdgeInsets.all(Space.md),
+              decoration: BoxDecoration(
+                color: StatusColors.staging.withValues(alpha: 0.08),
+                border: Border.all(color: StatusColors.staging.withValues(alpha: 0.4)),
+                borderRadius: BorderRadius.circular(theme.radiusMd),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text('File-level notes').small().medium(),
+                  for (final w in widget.parsed.warnings.take(12)) Text('• $w').xSmall().muted(),
+                  if (widget.parsed.warnings.length > 12)
+                    Text('…and ${widget.parsed.warnings.length - 12} more').xSmall().muted(),
+                ],
+              ),
+            ),
+          if (widget.candidates.isEmpty)
+            const Text(
+              'No concrete Host entries were found (wildcard-only patterns such as "Host *" are applied as defaults, not imported).',
+            ).small()
+          else
+            Container(
+              decoration: BoxDecoration(
+                border: Border.all(color: theme.colorScheme.border),
+                borderRadius: BorderRadius.circular(theme.radiusMd),
+              ),
+              child: Column(
+                children: [
+                  for (final c in widget.candidates)
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+                      ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Checkbox(
+                            state: c.selected ? CheckboxState.checked : CheckboxState.unchecked,
+                            onChanged: (s) => setState(() => c.selected = s == CheckboxState.checked),
+                          ),
+                          const SizedBox(width: Space.sm),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  children: [
+                                    Text(c.host.alias).small().medium(),
+                                    if (c.duplicateOf != null) ...[
+                                      const SizedBox(width: Space.sm),
+                                      Pill(label: 'matches "${c.duplicateOf}"', color: StatusColors.staging),
+                                    ],
+                                  ],
+                                ),
+                                Text(
+                                  [
+                                    '${c.host.user ?? '(default user)'}@${c.host.effectiveHost}${c.host.port != null && c.host.port != 22 ? ':${c.host.port}' : ''}',
+                                    if (c.host.proxyJump != null) 'via ${c.host.proxyJump}',
+                                    if (c.host.identityFiles.isNotEmpty)
+                                      'key ${p.basename(c.host.identityFiles.first)}',
+                                    if (c.host.forwards.isNotEmpty) '${c.host.forwards.length} forward(s)',
+                                  ].join('  ·  '),
+                                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                                ),
+                                for (final w in c.host.warnings)
+                                  Text('⚠ $w', style: const TextStyle(fontSize: 11.5, color: StatusColors.staging)),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          const SizedBox(height: Space.md),
+          Row(
+            children: [
+              Expanded(
+                child: Checkbox(
+                  state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
+                  onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
+                  trailing: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
+                ),
+              ),
+              SizedBox(
+                width: 220,
+                child: AppSelect<String?>(
+                  value: _groupId,
+                  options: [null, ...groups.map((g) => g.id)],
+                  label: (id) => id == null ? 'No group' : tree.path(id),
+                  onChanged: (v) => setState(() => _groupId = v),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.xs),
+          const Text(
+            'Encrypted identity files are imported without their passphrase; you will be asked for it on first use.',
+          ).xSmall().muted(),
+        ],
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------- JSON export / import
+
+Future<void> showExportDialog(BuildContext context, WidgetRef ref) =>
+    showAppDialog<void>(context, (_) => const _ExportDialog(), dismissible: false);
+
+enum _ExportFormat { json, sshConfig }
+
+class _ExportDialog extends ConsumerStatefulWidget {
+  const _ExportDialog();
+  @override
+  ConsumerState<_ExportDialog> createState() => _ExportDialogState();
+}
+
+class _ExportDialogState extends ConsumerState<_ExportDialog> {
+  _ExportFormat _format = _ExportFormat.json;
+  late bool _encrypt = ref.read(settingsProvider).encryptBackupsByDefault;
+  bool _secrets = false;
+  final _pass = TextEditingController();
+  final _confirm = TextEditingController();
+  String? _error;
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _pass.clear();
+    _pass.dispose();
+    _confirm.clear();
+    _confirm.dispose();
+    super.dispose();
+  }
+
+  Future<void> _export() async {
+    setState(() => _error = null);
+    final stamp = DateTime.now().toIso8601String().substring(0, 10);
+    try {
+      String content;
+      String fileName;
+      if (_format == _ExportFormat.sshConfig) {
+        final profiles = await ref.read(connectionRepositoryProvider).getAll();
+        final keys = await ref.read(sshKeyRepositoryProvider).getAll();
+        content = SshConfigExporter.export(profiles, keys);
+        fileName = 'ssh_config-$stamp';
+      } else {
+        if (_encrypt || _secrets) {
+          if (_pass.text.length < 8) return setState(() => _error = 'Use a passphrase of at least 8 characters.');
+          if (_pass.text != _confirm.text) return setState(() => _error = 'Passphrases do not match.');
+        }
+        setState(() => _busy = true);
+        content = await ref
+            .read(backupServiceProvider)
+            .export(ExportOptions(includeSecrets: _secrets, passphrase: _encrypt || _secrets ? _pass.text : null));
+        fileName = 'handu-connection-manager-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
+      }
+      final uri = await FilePicker.saveFile(
+        fileName: fileName,
+        bytes: utf8.encode(content),
+        dialogTitle: 'Save export',
+      );
+      if (uri == null || !mounted) return;
+      Navigator.of(context).pop();
+      showSuccess(context, 'Exported to ${uri.toFilePath()}');
+    } on Object catch (e) {
+      setState(() => _error = AppException.from(e).message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final needsPass = _format == _ExportFormat.json && (_encrypt || _secrets);
+    return AppDialog(
+      title: 'Export connections',
+      icon: LucideIcons.upload,
+      width: 520,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        PrimaryButton(onPressed: _busy ? null : _export, child: Text(_busy ? 'Encrypting…' : 'Export…')),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LabeledField(
+            label: 'Format',
+            child: AppSelect<_ExportFormat>(
+              value: _format,
+              options: _ExportFormat.values,
+              label: (f) => f == _ExportFormat.json
+                  ? 'Handu Connection Manager (JSON) — re-importable'
+                  : 'OpenSSH config — hosts only',
+              onChanged: (v) => setState(() => _format = v ?? _ExportFormat.json),
+            ),
+          ),
+          if (_format == _ExportFormat.sshConfig)
+            const Text(
+              'Writes Host blocks for every connection. Keys stored in the credential store are not written to disk; '
+              'IdentityFile lines are left as comments for you to point at your own key files.',
+            ).xSmall().muted()
+          else ...[
+            const Text(
+              'Includes connections, groups, snippets, port-forwarding rules, known hosts, terminal profiles and credential/key metadata.',
+            ).xSmall().muted(),
+            const SizedBox(height: Space.md),
+            Checkbox(
+              state: _encrypt || _secrets ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: _secrets ? null : (s) => setState(() => _encrypt = s == CheckboxState.checked),
+              trailing: const Text('Encrypt with a passphrase (AES-256-GCM, Argon2id)').small(),
+            ),
+            const SizedBox(height: Space.sm),
+            Checkbox(
+              state: _secrets ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _secrets = s == CheckboxState.checked),
+              trailing: const Text('Include saved passwords and private keys').small(),
+            ),
+            if (_secrets)
+              const Padding(
+                padding: EdgeInsets.only(top: Space.xs, left: 28),
+                child: Text('Anyone with the file and the passphrase can use these credentials. Keep both safe.'),
+              ),
+            if (needsPass) ...[
+              const SizedBox(height: Space.md),
+              Row(
+                children: [
+                  Expanded(
+                    child: LabeledField(
+                      label: 'Passphrase',
+                      child: TextField(
+                        controller: _pass,
+                        obscureText: true,
+                        features: const [InputFeature.passwordToggle()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: Space.md),
+                  Expanded(
+                    child: LabeledField(
+                      label: 'Confirm',
+                      child: TextField(controller: _confirm, obscureText: true),
+                    ),
+                  ),
+                ],
+              ),
+              const Text('The passphrase cannot be recovered. Without it the export cannot be opened.')
+                  .xSmall()
+                  .muted(),
+            ],
+          ],
+          if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],
+        ],
+      ),
+    );
+  }
+}
+
+Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
+  final picked = await FilePicker.pickFiles(
+    dialogTitle: 'Select a Handu Connection Manager export',
+    type: FileType.custom,
+    allowedExtensions: ['json'],
+  );
+  final path = picked.firstOrNull?.path;
+  if (path == null || !context.mounted) return;
+  final String content;
+  try {
+    final f = File(path);
+    if (await f.length() > 50 * 1024 * 1024) {
+      throw AppException(FailureKind.validation, 'The file is too large to be an export.');
+    }
+    content = await f.readAsString();
+  } on Object catch (e) {
+    if (context.mounted) showError(context, e);
+    return;
+  }
+  String? passphrase;
+  if (BackupService.isEncrypted(content)) {
+    if (!context.mounted) return;
+    passphrase = await promptText(
+      context,
+      title: 'Encrypted export',
+      label: 'Passphrase',
+      obscure: true,
+      confirmLabel: 'Decrypt',
+    );
+    if (passphrase == null) return;
+  }
+  if (!context.mounted) return;
+  final summary = await guarded(
+    context,
+    () => ref.read(backupServiceProvider).import(content, passphrase: passphrase),
+    errorTitle: 'Import failed',
+  );
+  if (summary == null || !context.mounted) return;
+  await showAppDialog<void>(
+    context,
+    (ctx) => AppDialog(
+      title: 'Import complete',
+      icon: LucideIcons.circleCheck,
+      width: 560,
+      actions: [PrimaryButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Done'))],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text('Imported $summary.').small(),
+          if (summary.warnings.isNotEmpty) ...[
+            const SizedBox(height: Space.md),
+            for (final w in summary.warnings.take(30)) Text('• $w').xSmall().muted(),
+          ],
+        ],
+      ),
+    ),
+  );
+}

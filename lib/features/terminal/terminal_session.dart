@@ -1,0 +1,279 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/foundation.dart';
+import 'package:logging/logging.dart';
+import 'package:xterm2/xterm.dart';
+
+import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
+import '../ssh/connection_manager.dart';
+import '../ssh/ssh_connection.dart';
+import '../ssh/ssh_connector.dart';
+import '../ssh/ssh_interaction.dart';
+import '../ssh/ssh_target.dart';
+
+final _log = Logger('terminal');
+
+enum TerminalStatus { connecting, connected, exited, disconnected, failed }
+
+/// Bridges one xterm [Terminal] to one remote shell channel.
+///
+/// Lives outside the widget tree so tabs, splits and re-layouts never tear
+/// down a session. The widget only renders [terminal] and forwards focus.
+///
+/// Data path: keyboard → xterm `onOutput` → UTF-8 → SSH channel stdin;
+/// SSH stdout/stderr → chunked UTF-8 decoder (multi-byte sequences split
+/// across packets are reassembled) → `terminal.write`. PTY size follows the
+/// view: xterm `onResize` → `window-change` request.
+class TerminalSession extends ChangeNotifier {
+  TerminalSession({
+    required this.id,
+    required this.target,
+    required this._manager,
+    required this._interaction,
+    int scrollback = 10000,
+    this.autoReconnectAttempts = 0,
+  }) : terminal = Terminal(maxLines: scrollback),
+       controller = TerminalController() {
+    title = target.label;
+    terminal.onTitleChange = (t) {
+      if (t.trim().isNotEmpty) {
+        remoteTitle = t;
+        notifyListeners();
+      }
+    };
+    terminal.onBell = () => onBell?.call();
+    terminal.onOutput = _sendToRemote;
+    terminal.onResize = (w, h, pw, ph) {
+      _shell?.resizeTerminal(w, h, pw, ph);
+      _size = (w, h);
+      // Resizing happens during layout, when widgets may not be rebuilt.
+      scheduleMicrotask(() {
+        if (!_disposed) notifyListeners();
+      });
+    };
+  }
+
+  final String id;
+  final SshTarget target;
+  final Terminal terminal;
+  final TerminalController controller;
+  final int autoReconnectAttempts;
+  final ConnectionManager _manager;
+  final SshInteraction _interaction;
+
+  late String title;
+  String? remoteTitle;
+  TerminalStatus status = TerminalStatus.connecting;
+  String? statusMessage;
+  AppException? error;
+  SshConnection? connection;
+  VoidCallback? onBell;
+
+  SSHSession? _shell;
+  final _subscriptions = <StreamSubscription<Object?>>[];
+  ConnectCancellation? _cancellation;
+  (int, int) _size = (80, 24);
+  bool _disposed = false;
+  bool _userClosed = false;
+  int _reconnectAttempt = 0;
+  Timer? _reconnectTimer;
+
+  (int, int) get size => _size;
+  bool get isLive => status == TerminalStatus.connected;
+  String get displayTitle => remoteTitle ?? title;
+
+  /// Connects (or reuses [reuse]) and opens a shell.
+  Future<void> start({SshConnection? reuse}) async {
+    if (_disposed) return;
+    _cancelReconnect();
+    _setStatus(TerminalStatus.connecting, 'Connecting to ${target.address}…');
+    terminal.write('\x1b[2m${_stamp()} Connecting to ${target.address}…\x1b[0m\r\n');
+    error = null;
+    try {
+      final conn = reuse != null && reuse.isConnected
+          ? reuse
+          : await _manager.connect(
+              target,
+              _interaction,
+              cancellation: _cancellation = ConnectCancellation(),
+              onProgress: (m) => _setStatus(TerminalStatus.connecting, m),
+            );
+      if (_disposed || _userClosed) {
+        if (conn.users == 0) await conn.close();
+        return;
+      }
+      conn.retain();
+      connection = conn;
+      final cols = terminal.viewWidth > 0 ? terminal.viewWidth : 80;
+      final rows = terminal.viewHeight > 0 ? terminal.viewHeight : 24;
+      final shell = await conn.openShell(columns: cols, rows: rows);
+      if (_disposed || _userClosed) {
+        // Closed while the shell was opening; close() released the connection.
+        shell.close();
+        return;
+      }
+      _shell = shell;
+      _attach(shell, conn);
+      _reconnectAttempt = 0;
+      _setStatus(TerminalStatus.connected, null);
+      if (target.startupCommand.trim().isNotEmpty) {
+        shell.write(Uint8List.fromList(utf8.encode('${target.startupCommand.trim()}\n')));
+      }
+    } on AppException catch (e) {
+      _fail(e);
+    } on Object catch (e) {
+      _fail(AppException.from(e));
+    }
+  }
+
+  void _attach(SSHSession shell, SshConnection conn) {
+    final decoder = const Utf8Decoder(allowMalformed: true);
+    _subscriptions
+      ..add(shell.stdout.cast<List<int>>().transform(decoder).listen(terminal.write))
+      ..add(shell.stderr.cast<List<int>>().transform(decoder).listen(terminal.write));
+    shell.done.then((_) => _onShellDone(shell, conn), onError: (Object _) => _onShellDone(shell, conn)).ignore();
+  }
+
+  Future<void> _onShellDone(SSHSession shell, SshConnection conn) async {
+    if (_shell != shell || _disposed) return;
+    _shell = null;
+    await _cancelSubscriptions();
+    final connectionLost = !conn.isConnected && !conn.closedByUser;
+    final exitCode = shell.exitCode;
+    final signal = shell.exitSignal;
+    connection = null;
+    unawaited(conn.release());
+    if (_userClosed) return;
+
+    if (connectionLost) {
+      final failure =
+          await conn.closed.timeout(const Duration(seconds: 1), onTimeout: () => null) ??
+          AppException(FailureKind.disconnected, 'Connection lost.');
+      terminal.write('\r\n\x1b[31m${_stamp()} ${failure.message}\x1b[0m\r\n');
+      error = failure;
+      _setStatus(TerminalStatus.disconnected, failure.message);
+      _scheduleReconnect();
+    } else {
+      final detail = signal != null ? 'killed by signal ${signal.signalName}' : 'exited with code ${exitCode ?? 0}';
+      terminal.write('\r\n\x1b[2m${_stamp()} Session $detail.\x1b[0m\r\n');
+      _setStatus(TerminalStatus.exited, 'Session $detail');
+    }
+  }
+
+  void _scheduleReconnect() {
+    if (_disposed || _reconnectAttempt >= autoReconnectAttempts) return;
+    _reconnectAttempt++;
+    final delay = Duration(seconds: 2 << (_reconnectAttempt - 1));
+    terminal.write(
+      '\x1b[2mReconnecting in ${delay.inSeconds}s (attempt $_reconnectAttempt of $autoReconnectAttempts)…\x1b[0m\r\n',
+    );
+    _setStatus(TerminalStatus.disconnected, 'Reconnecting in ${delay.inSeconds}s…');
+    _reconnectTimer = Timer(delay, () => start());
+  }
+
+  void _cancelReconnect() {
+    _reconnectTimer?.cancel();
+    _reconnectTimer = null;
+  }
+
+  void _fail(AppException e) {
+    if (_disposed) return;
+    error = e;
+    // The shell could not be opened on a live connection: give up our share.
+    final conn = connection;
+    connection = null;
+    if (conn != null) unawaited(conn.release());
+    if (e.kind == FailureKind.cancelled) {
+      terminal.write('\x1b[2mCancelled.\x1b[0m\r\n');
+      _setStatus(TerminalStatus.failed, e.message);
+      return;
+    }
+    terminal.write('\x1b[31m${_stamp()} ${e.message}\x1b[0m\r\n');
+    if (e.hint != null) terminal.write('\x1b[2m${e.hint}\x1b[0m\r\n');
+    _log.warn('Terminal session failed', error: e.message, context: {'host': target.host, 'kind': e.kind.name});
+    _setStatus(TerminalStatus.failed, e.message);
+    if (e.isRetryable && _reconnectAttempt > 0) _scheduleReconnect();
+  }
+
+  /// Manual reconnect from the UI: keeps the scrollback.
+  Future<void> reconnect() async {
+    _reconnectAttempt = 0;
+    _userClosed = false;
+    await _closeShell();
+    terminal.write('\r\n');
+    await start();
+  }
+
+  void _sendToRemote(String data) {
+    final shell = _shell;
+    if (shell == null) return;
+    shell.write(Uint8List.fromList(utf8.encode(data)));
+  }
+
+  /// Sends text as if typed (used by snippets). Uses bracketed paste when
+  /// the remote application enabled it, so editors do not auto-indent.
+  void sendText(String text, {bool paste = false}) {
+    if (paste) {
+      terminal.paste(text);
+    } else {
+      _sendToRemote(text);
+    }
+  }
+
+  void clear() {
+    terminal.buffer.clear();
+    terminal.buffer.setCursor(0, 0);
+    terminal.notifyListeners();
+    notifyListeners();
+  }
+
+  Future<void> _closeShell() async {
+    final shell = _shell;
+    _shell = null;
+    await _cancelSubscriptions();
+    shell?.close();
+    final conn = connection;
+    connection = null;
+    if (conn != null) await conn.release();
+  }
+
+  Future<void> _cancelSubscriptions() async {
+    final subs = List.of(_subscriptions);
+    _subscriptions.clear();
+    for (final s in subs) {
+      await s.cancel();
+    }
+  }
+
+  void _setStatus(TerminalStatus s, String? message) {
+    status = s;
+    statusMessage = message;
+    if (!_disposed) notifyListeners();
+  }
+
+  static String _stamp() {
+    final t = DateTime.now();
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '[${two(t.hour)}:${two(t.minute)}:${two(t.second)}]';
+  }
+
+  /// Ends the session and releases the connection.
+  Future<void> close() async {
+    _userClosed = true;
+    _cancelReconnect();
+    _cancellation?.cancel();
+    await _closeShell();
+  }
+
+  @override
+  void dispose() {
+    if (_disposed) return;
+    unawaited(close());
+    _disposed = true;
+    controller.dispose();
+    super.dispose();
+  }
+}

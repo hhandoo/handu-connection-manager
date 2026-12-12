@@ -1,0 +1,589 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:logging/logging.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../app/configuration/app_identity.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
+import '../../core/security/redaction.dart';
+import '../../domain/entities/connection_profile.dart';
+import '../../domain/entities/session_history.dart';
+import '../../domain/interfaces/repositories.dart';
+import '../../domain/services/known_hosts.dart';
+import '../../domain/services/ssh_key_codec.dart';
+import '../credentials/credential_vault.dart';
+import 'host_key_verifier.dart';
+import 'ssh_agent_client.dart';
+import 'ssh_connection.dart';
+import 'ssh_interaction.dart';
+import 'ssh_target.dart';
+
+final _log = Logger('ssh.connector');
+
+typedef SocketFactory = Future<SSHSocket> Function(String host, int port, Duration timeout);
+
+/// Lets the caller abort a connection attempt (e.g. closing the tab).
+class ConnectCancellation {
+  bool _cancelled = false;
+  bool _finished = false;
+  final _listeners = <void Function()>[];
+  bool get isCancelled => _cancelled;
+
+  /// Disarms the token once connecting has finished. Without this a later
+  /// [cancel] (closing a tab) would force-close a connection that other
+  /// tabs, SFTP or forwards share.
+  void _finish() {
+    _finished = true;
+    _listeners.clear();
+  }
+
+  void cancel() {
+    if (_cancelled || _finished) return;
+    _cancelled = true;
+    for (final l in List.of(_listeners)) {
+      l();
+    }
+  }
+
+  void _onCancel(void Function() l) => _listeners.add(l);
+}
+
+/// Progress messages for the UI ("Connecting to bastion…").
+typedef ConnectProgress = void Function(String message);
+
+/// Establishes authenticated SSH connections.
+///
+/// Responsibilities: TCP connect with timeout, host-key verification via
+/// [HostKeyVerifier], building authentication from stored credentials,
+/// prompting through [SshInteraction] when something is missing or wrong,
+/// tunnelling through jump hosts, and recording session history.
+class SshConnector {
+  SshConnector({
+    required this.vault,
+    required this.verifier,
+    required this.history,
+    required this.keys,
+    SshAgentClient? agent,
+    SocketFactory? socketFactory,
+  }) : _agent = agent ?? SshAgentClient(),
+       _socketFactory = socketFactory ?? ((h, p, t) => SSHSocket.connect(h, p, timeout: t));
+
+  final CredentialVault vault;
+  final HostKeyVerifier verifier;
+  final SessionHistoryRepository history;
+  final SshKeyRepository keys;
+  final SshAgentClient _agent;
+  final SocketFactory _socketFactory;
+  static const _uuid = Uuid();
+  static const _maxPasswordAttempts = 3;
+
+  Future<SshConnection> connect(
+    SshTarget target,
+    SshInteraction interaction, {
+    ConnectCancellation? cancellation,
+    ConnectProgress? onProgress,
+  }) async {
+    final started = DateTime.now();
+    final sw = Stopwatch()..start();
+    final ui = _GuardedInteraction(interaction, _PromptGuard(sw.stop, sw.start));
+    final jumpClients = <SSHClient>[];
+    final historyId = _uuid.v4();
+    try {
+      for (final hop in target.jumpChain) {
+        onProgress?.call('Connecting to jump host ${hop.label}…');
+        final hopClient = await _openAuthenticated(hop, ui, cancellation, previous: jumpClients.lastOrNull);
+        jumpClients.add(hopClient);
+      }
+      onProgress?.call('Connecting to ${target.label}…');
+      final client = await _openAuthenticated(target, ui, cancellation, previous: jumpClients.lastOrNull);
+      sw.stop();
+      cancellation?._finish();
+      if (target.profileId != null) {
+        await _record(
+          SessionHistoryEntry(
+            id: historyId,
+            connectionId: target.profileId,
+            host: target.host,
+            port: target.port,
+            username: target.username,
+            startedAt: started,
+            outcome: SessionOutcome.connected,
+            latencyMs: sw.elapsedMilliseconds,
+          ),
+        );
+      }
+      _log.event('Connected', {
+        'host': target.host,
+        'port': target.port,
+        'hops': target.jumpChain.length,
+        'ms': sw.elapsedMilliseconds,
+      });
+      return SshConnection(
+        id: _uuid.v4(),
+        target: target,
+        client: client,
+        jumpClients: jumpClients,
+        handshakeLatency: sw.elapsed,
+        historyId: target.profileId == null ? null : historyId,
+      );
+    } on Object catch (e, st) {
+      for (final c in jumpClients.reversed) {
+        unawaited(c.close());
+      }
+      final failure = cancellation?.isCancelled == true
+          ? AppException(FailureKind.cancelled, 'Connection cancelled.')
+          : AppException.from(e, action: 'Connecting to ${target.label}');
+      if (failure.kind != FailureKind.cancelled) {
+        _log.warn(
+          'Connection failed',
+          error: failure.message,
+          context: {'host': target.host, 'port': target.port, 'kind': failure.kind.name},
+        );
+        if (failure.kind == FailureKind.unknown) _log.failure('Unexpected connection error', error: e, stackTrace: st);
+      }
+      if (target.profileId != null && failure.kind != FailureKind.cancelled) {
+        await _record(
+          SessionHistoryEntry(
+            id: historyId,
+            connectionId: target.profileId,
+            host: target.host,
+            port: target.port,
+            username: target.username,
+            startedAt: started,
+            endedAt: DateTime.now(),
+            outcome: SessionOutcome.failed,
+            errorMessage: failure.message,
+          ),
+        );
+      }
+      throw failure;
+    }
+  }
+
+  /// History is best effort: a failed write (for example because the profile
+  /// was deleted meanwhile) must neither leak a live connection nor replace
+  /// the real connection error.
+  Future<void> _record(SessionHistoryEntry entry) async {
+    try {
+      await history.add(entry);
+    } on Object catch (e) {
+      _log.warn('Could not record session history', error: e);
+    }
+  }
+
+  /// Opens one hop, retrying password prompts on authentication failure.
+  Future<SSHClient> _openAuthenticated(
+    SshTarget target,
+    SshInteraction interaction,
+    ConnectCancellation? cancellation, {
+    SSHClient? previous,
+  }) async {
+    var attempt = 0;
+    while (true) {
+      attempt++;
+      final auth = _AuthState(target, attempt > 1);
+      try {
+        return await _openOnce(target, interaction, cancellation, auth, previous);
+      } on AppException catch (e) {
+        final passwordWasTried = auth.passwordOffered;
+        if (e.kind == FailureKind.authentication &&
+            passwordWasTried &&
+            attempt < _maxPasswordAttempts &&
+            cancellation?.isCancelled != true) {
+          // Wrong password: forget any session cache and ask again.
+          await vault.clearSessionPassword(target.cacheKey);
+          _log.event('Password rejected; prompting again', {'host': target.host, 'attempt': attempt});
+          continue;
+        }
+        rethrow;
+      }
+    }
+  }
+
+  Future<SSHClient> _openOnce(
+    SshTarget target,
+    SshInteraction interaction,
+    ConnectCancellation? cancellation,
+    _AuthState auth,
+    SSHClient? previous,
+  ) async {
+    if (cancellation?.isCancelled == true) throw AppException(FailureKind.cancelled, 'Connection cancelled.');
+    final watchdog = _Watchdog(target.connectTimeout);
+    final prompting = _PromptGuard(watchdog.pause, watchdog.resume);
+    final guardedUi = _GuardedInteraction(interaction, prompting);
+
+    final SSHSocket socket;
+    try {
+      socket = previous == null
+          ? await _socketFactory(target.host, target.port, target.connectTimeout)
+          : await previous.forwardLocal(target.host, target.port).timeout(target.connectTimeout);
+    } on TimeoutException {
+      throw AppException(
+        FailureKind.timeout,
+        'Timed out connecting to ${target.host}:${target.port}.',
+        hint: 'Check the address and port, firewalls, and your network.',
+      );
+    } on SSHChannelOpenError catch (e) {
+      throw AppException(
+        FailureKind.network,
+        'The jump host could not reach ${target.host}:${target.port} (${e.description}).',
+      );
+    }
+
+    HostKeyRejection? rejection;
+    var hostKeySeen = false;
+    final identities = await _identities(target, guardedUi, auth);
+
+    late final SSHClient client;
+    client = SSHClient(
+      socket,
+      username: target.username,
+      ident: AppIdentity.sshIdent,
+      keepAliveInterval: target.keepAlive == null || target.keepAlive == Duration.zero ? null : target.keepAlive,
+      identities: identities,
+      onVerifyHostKey: (type, fingerprintBytes) async {
+        hostKeySeen = true;
+        final fingerprint = utf8.decode(fingerprintBytes);
+        final (ok, why) = await verifier.verify(
+          host: target.host,
+          port: target.port,
+          algorithm: type,
+          fingerprint: fingerprint,
+          interaction: guardedUi,
+        );
+        rejection = why;
+        return ok;
+      },
+      onPasswordRequest: _usesPassword(target) ? () => _password(target, guardedUi, auth) : null,
+      onUserInfoRequest: _usesKeyboardInteractive(target)
+          ? (req) => _keyboardInteractive(target, guardedUi, auth, req)
+          : null,
+      onUserauthBanner: (banner) =>
+          _log.event('Server banner received', {'host': target.host, 'length': banner.length}),
+    );
+
+    cancellation?._onCancel(client.close);
+    watchdog.start(client.close);
+    try {
+      await client.authenticated;
+      watchdog.stop();
+      if (auth.passwordOffered && auth.passwordToRemember != null) {
+        await _rememberPassword(target, auth.passwordToRemember!);
+      }
+      await _markUsed(target, auth);
+      return client;
+    } on Object catch (e) {
+      watchdog.stop();
+      unawaited(client.close());
+      if (cancellation?.isCancelled == true) throw AppException(FailureKind.cancelled, 'Connection cancelled.');
+      if (watchdog.fired) {
+        throw AppException(
+          FailureKind.timeout,
+          'Timed out while negotiating with ${target.host}.',
+          hint: 'The server accepted the TCP connection but did not complete the SSH handshake in time.',
+        );
+      }
+      if (rejection != null) {
+        throw AppException(
+          rejection!.status == HostKeyStatus.changed ? FailureKind.hostKeyChanged : FailureKind.hostKeyRejected,
+          rejection!.message,
+        );
+      }
+      if (auth.keyError != null) throw auth.keyError!;
+      // dartssh2 reports any early close as an "auth abort". Without a host
+      // key exchange no credential was ever offered, so blaming the username
+      // or password would be wrong.
+      if (e is SSHAuthAbortError && !hostKeySeen) {
+        throw AppException(
+          FailureKind.network,
+          '${target.host} closed the connection before the SSH handshake completed.',
+          cause: e,
+          hint:
+              'The server may be blocking this address temporarily after failed logins (fail2ban, PerSourcePenalties), '
+              'be overloaded, or not be an SSH server.',
+        );
+      }
+      throw AppException.from(e, action: 'Connecting to ${target.label}');
+    }
+  }
+
+  bool _usesPassword(SshTarget t) => t.authMethod == AuthMethod.password || t.tryAgentAndPassword;
+
+  bool _usesKeyboardInteractive(SshTarget t) =>
+      t.authMethod == AuthMethod.password || t.authMethod == AuthMethod.keyboardInteractive || t.tryAgentAndPassword;
+
+  Future<List<SSHIdentity>> _identities(SshTarget target, SshInteraction ui, _AuthState auth) async {
+    final result = <SSHIdentity>[];
+    if (target.authMethod == AuthMethod.publicKey) {
+      if (target.keyId == null) {
+        throw AppException(FailureKind.validation, 'No SSH key is selected for ${target.label}.');
+      }
+      result.add(await _lazyKeyIdentity(target.keyId!, ui, auth));
+    }
+    if (target.authMethod == AuthMethod.agent || target.tryAgentAndPassword) {
+      if (_agent.isConfigured) {
+        try {
+          result.addAll(await _agent.identities());
+        } on AppException catch (e) {
+          if (target.authMethod == AuthMethod.agent) rethrow;
+          _log.event('SSH agent unavailable for jump hop', {'reason': e.message});
+        }
+      } else if (target.authMethod == AuthMethod.agent) {
+        throw AppException(
+          FailureKind.authentication,
+          'No SSH agent is available.',
+          hint: 'Start ssh-agent (or the OpenSSH Authentication Agent service on Windows) and add a key with ssh-add.',
+        );
+      }
+    }
+    return result;
+  }
+
+  /// Builds an identity from the stored public key. The private key is
+  /// read and decrypted only when the server has accepted the public key
+  /// (probe) and asks for a signature, i.e. after host-key verification.
+  Future<SSHIdentity> _lazyKeyIdentity(String keyId, SshInteraction ui, _AuthState auth) async {
+    final key = await keys.getById(keyId);
+    if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
+    final parts = key.publicKey.trim().split(RegExp(r'\s+'));
+    if (parts.length < 2) {
+      throw AppException(FailureKind.keyDecode, 'The stored public key for "${key.label}" is malformed.');
+    }
+    final blob = base64.decode(parts[1]);
+    auth.usedKeyId = keyId;
+    List<SSHKeyPair>? decoded;
+    return SSHIdentity.custom(
+      type: key.algorithm == 'ssh-rsa' ? 'rsa-sha2-256' : key.algorithm,
+      publicKey: SSHRawHostKey(blob),
+      comment: key.label,
+      shouldProbe: true,
+      signer: (data) async {
+        try {
+          decoded ??= await _keyPairs(keyId, ui);
+          return decoded!.first.sign(data);
+        } on AppException catch (e) {
+          auth.keyError = e;
+          rethrow;
+        }
+      },
+    );
+  }
+
+  Future<List<SSHKeyPair>> _keyPairs(String keyId, SshInteraction ui) async {
+    var key = await keys.getById(keyId);
+    if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
+    final pem = await vault.readPrivateKey(keyId);
+    if (pem == null) {
+      throw AppException(
+        FailureKind.notFound,
+        'The private key for "${key.label}" is missing from the credential store.',
+        hint: 'Re-import the key in SSH Keys.',
+      );
+    }
+    if (!key.encrypted) return SshKeyCodec.decode(pem);
+
+    var passphrase = await vault.readSavedPassphrase(key);
+    var retry = false;
+    for (var i = 0; i < 4; i++) {
+      if (passphrase == null) {
+        final answer = await ui.requestPassphrase(key!.label, retry: retry);
+        if (answer == null) throw AppException(FailureKind.cancelled, 'Passphrase entry was cancelled.');
+        try {
+          final pairs = await _decode(pem, answer.value);
+          await vault.storePassphrase(key, answer.value, persist: answer.remember);
+          return pairs;
+        } on AppException catch (e) {
+          if (e.kind != FailureKind.keyPassphrase) rethrow;
+          retry = true;
+          continue;
+        }
+      }
+      try {
+        return await _decode(pem, passphrase);
+      } on AppException catch (e) {
+        if (e.kind != FailureKind.keyPassphrase) rethrow;
+        // A remembered passphrase no longer works: forget it and ask.
+        key = await vault.forgetPassphrase(key!);
+        passphrase = null;
+        retry = true;
+      }
+    }
+    throw AppException(FailureKind.keyPassphrase, 'The private key passphrase is incorrect.');
+  }
+
+  /// bcrypt-pbkdf for encrypted OpenSSH keys is CPU heavy. Decoded key
+  /// pairs cannot cross isolates, so yield first to let the UI paint the
+  /// "authenticating" state, then decode.
+  Future<List<SSHKeyPair>> _decode(String pem, String passphrase) async {
+    await Future<void>.delayed(Duration.zero);
+    return SshKeyCodec.decode(pem, passphrase: passphrase);
+  }
+
+  Future<String?> _password(SshTarget target, SshInteraction ui, _AuthState auth) async {
+    final stored = await _storedPassword(target, auth);
+    if (stored != null) {
+      auth.passwordOffered = true;
+      return stored;
+    }
+    final answer = await ui.requestPassword(
+      PromptTarget(host: target.host, port: target.port, username: target.username, label: target.label),
+      retry: auth.isRetry,
+    );
+    if (answer == null) return null;
+    auth.passwordOffered = true;
+    auth.passwordToRemember = answer.remember ? answer.value : null;
+    auth.sessionPassword = answer.value;
+    await vault.cacheSessionPassword(target.cacheKey, answer.value);
+    return answer.value;
+  }
+
+  Future<String?> _storedPassword(SshTarget target, _AuthState auth) async {
+    if (auth.isRetry) return null; // the stored one was just rejected
+    if (auth.sessionPassword != null) return auth.sessionPassword;
+    if (target.credentialId != null) {
+      final p = await vault.readPassword(target.credentialId!);
+      if (p != null) {
+        auth.usedCredentialId = target.credentialId;
+        return p;
+      }
+    }
+    return vault.sessionPassword(target.cacheKey);
+  }
+
+  Future<List<String>?> _keyboardInteractive(
+    SshTarget target,
+    SshInteraction ui,
+    _AuthState auth,
+    SSHUserInfoRequest req,
+  ) async {
+    if (req.prompts.isEmpty) return const [];
+    final single = req.prompts.length == 1 ? req.prompts.first : null;
+    if (single != null &&
+        !single.echo &&
+        single.promptText.toLowerCase().contains('password') &&
+        !auth.kbdPasswordUsed) {
+      final pw =
+          await _storedPassword(target, auth) ??
+          (target.authMethod == AuthMethod.password ? await _password(target, ui, auth) : null);
+      if (pw != null) {
+        auth.kbdPasswordUsed = true;
+        auth.passwordOffered = true;
+        return [pw];
+      }
+    }
+    return ui.keyboardInteractive(
+      PromptTarget(host: target.host, port: target.port, username: target.username, label: target.label),
+      req,
+    );
+  }
+
+  Future<void> _rememberPassword(SshTarget target, String password) async {
+    if (target.profileId == null) return;
+    try {
+      if (target.credentialId != null) {
+        await vault.savePassword(
+          existingId: target.credentialId,
+          label: target.label,
+          username: target.username,
+          password: password,
+        );
+      }
+    } on AppException catch (e) {
+      _log.warn('Could not remember password', error: redact(e.message));
+    }
+  }
+
+  Future<void> _markUsed(SshTarget target, _AuthState auth) async {
+    final now = DateTime.now();
+    if (auth.usedKeyId != null) await keys.markUsed(auth.usedKeyId!, now);
+    if (auth.usedCredentialId != null) await vault.credentials.markUsed(auth.usedCredentialId!, now);
+  }
+}
+
+class _AuthState {
+  _AuthState(this.target, this.isRetry);
+  final SshTarget target;
+  final bool isRetry;
+  bool passwordOffered = false;
+  bool kbdPasswordUsed = false;
+  String? passwordToRemember;
+  String? sessionPassword;
+  String? usedKeyId;
+  String? usedCredentialId;
+  AppException? keyError;
+}
+
+/// Connection timeout that does not count time spent waiting for the user
+/// (host-key confirmation, password prompts).
+class _Watchdog {
+  _Watchdog(this.timeout);
+  final Duration timeout;
+  Timer? _timer;
+  void Function()? _onFire;
+  bool fired = false;
+  bool _stopped = false;
+
+  void start(void Function() onFire) {
+    _onFire = onFire;
+    _arm();
+  }
+
+  void _arm() {
+    _timer?.cancel();
+    if (_stopped) return;
+    _timer = Timer(timeout, () {
+      fired = true;
+      _onFire?.call();
+    });
+  }
+
+  void pause() => _timer?.cancel();
+  void resume() => _arm();
+
+  void stop() {
+    _stopped = true;
+    _timer?.cancel();
+  }
+}
+
+/// Stops a clock while the user is answering a prompt: thinking time is
+/// neither a connection timeout nor handshake latency.
+class _PromptGuard {
+  _PromptGuard(this._pause, this._resume);
+  final void Function() _pause;
+  final void Function() _resume;
+
+  Future<T> run<T>(Future<T> Function() body) async {
+    _pause();
+    try {
+      return await body();
+    } finally {
+      _resume();
+    }
+  }
+}
+
+class _GuardedInteraction implements SshInteraction {
+  _GuardedInteraction(this._inner, this._guard);
+  final SshInteraction _inner;
+  final _PromptGuard _guard;
+
+  @override
+  Future<HostKeyDecision> confirmHostKey(HostKeyPromptRequest request) =>
+      _guard.run(() => _inner.confirmHostKey(request));
+
+  @override
+  Future<List<String>?> keyboardInteractive(PromptTarget target, SSHUserInfoRequest request) =>
+      _guard.run(() => _inner.keyboardInteractive(target, request));
+
+  @override
+  Future<SecretAnswer?> requestPassphrase(String keyLabel, {bool retry = false}) =>
+      _guard.run(() => _inner.requestPassphrase(keyLabel, retry: retry));
+
+  @override
+  Future<SecretAnswer?> requestPassword(PromptTarget target, {bool retry = false}) =>
+      _guard.run(() => _inner.requestPassword(target, retry: retry));
+}

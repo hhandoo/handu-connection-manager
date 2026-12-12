@@ -1,0 +1,755 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../app/configuration/app_identity.dart';
+import '../../app/providers.dart';
+import '../../app/router.dart';
+import '../../app/theme/app_theme.dart';
+import '../../core/platform/app_window.dart';
+import '../../core/utilities/format.dart';
+import '../../domain/entities/entities.dart';
+import '../../domain/interfaces/secret_store.dart';
+import '../../features/connections/ui/connection_editor.dart';
+import '../../features/connections/ui/quick_connect.dart';
+import '../../features/settings/app_lock.dart';
+import '../../features/terminal/terminal_session.dart';
+import '../../features/terminal/ui/terminal_workspace.dart';
+import '../../features/terminal/workspace_controller.dart';
+import '../../features/terminal/workspace_model.dart';
+import '../widgets/common.dart';
+import 'app_shortcuts.dart';
+import 'command_palette.dart';
+
+/// Window chrome: top bar, sidebar, content, status bar.
+///
+/// The terminal workspace is built once here and kept mounted (offstage
+/// when another page is shown) so terminal views keep their state and
+/// scroll position while the user navigates.
+class AppShell extends ConsumerStatefulWidget {
+  const AppShell({super.key, required this.location, required this.child});
+  final String location;
+  final Widget child;
+
+  @override
+  ConsumerState<AppShell> createState() => _AppShellState();
+}
+
+class _AppShellState extends ConsumerState<AppShell> {
+  bool _sidebarCollapsed = false;
+  bool _paletteOpen = false;
+  final _focus = FocusNode(debugLabel: 'shell');
+
+  bool get _onTerminal => widget.location == '/terminal';
+
+  @override
+  void initState() {
+    super.initState();
+    ref.read(commandDispatcherProvider).handler = _run;
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _go(String path) => context.go(path);
+
+  Future<void> _run(AppCommand command) async {
+    final ws = ref.read(workspaceProvider.notifier);
+    final view = ref.read(terminalViewStateProvider.notifier);
+    switch (command) {
+      case AppCommand.commandPalette:
+        if (_paletteOpen) return;
+        _paletteOpen = true;
+        await showCommandPalette(context, ref);
+        _paletteOpen = false;
+      case AppCommand.quickConnect:
+        await showQuickConnectDialog(context, ref);
+      case AppCommand.newConnection:
+        await showConnectionEditor(context, ref);
+      case AppCommand.duplicateTab:
+        ws.duplicateFocused();
+      case AppCommand.closePane:
+        ws.closeFocused();
+      case AppCommand.splitRight:
+        ws.splitFocused(SplitAxis.horizontal);
+      case AppCommand.splitDown:
+        ws.splitFocused(SplitAxis.vertical);
+      case AppCommand.nextTab:
+        ws.cycleTab();
+      case AppCommand.previousTab:
+        ws.cycleTab(forward: false);
+      case AppCommand.nextPane:
+        ws.focusNeighbour();
+      case AppCommand.previousPane:
+        ws.focusNeighbour(forward: false);
+      case AppCommand.find:
+        final s = ws.focusedSession;
+        if (s != null) view.toggleFind(s.id);
+      case AppCommand.zoomIn:
+        view.zoom(1);
+      case AppCommand.zoomOut:
+        view.zoom(-1);
+      case AppCommand.zoomReset:
+        view.zoom(0, reset: true);
+      case AppCommand.clearTerminal:
+        ws.focusedSession?.clear();
+      case AppCommand.reconnect:
+        unawaited(ws.focusedSession?.reconnect());
+      case AppCommand.toggleFullscreen:
+        await AppWindow.toggleFullScreen();
+      case AppCommand.toggleSidebar:
+        setState(() => _sidebarCollapsed = !_sidebarCollapsed);
+      case AppCommand.lockApp:
+        ref.read(appLockProvider.notifier).lock();
+      case AppCommand.openSettings:
+        _go(AppDestination.settings.path);
+    }
+    if (command.index >= AppCommand.duplicateTab.index &&
+        command.index <= AppCommand.previousPane.index &&
+        !_onTerminal) {
+      if (ref.read(workspaceProvider).tabs.isNotEmpty) _go(AppDestination.terminal.path);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    // Navigate to the workspace whenever a new tab is opened elsewhere.
+    ref.listen<int>(workspaceProvider.select((s) => s.tabs.length), (prev, next) {
+      if (next > (prev ?? 0) && !_onTerminal) _go(AppDestination.terminal.path);
+      if (next == 0 && _onTerminal) _go(AppDestination.dashboard.path);
+    });
+    final compact = ref.watch(settingsProvider.select((s) => s.sidebarDensity == SidebarDensity.compact));
+    final collapsed = _sidebarCollapsed || compact;
+
+    return Focus(
+      focusNode: _focus,
+      autofocus: true,
+      onKeyEvent: (_, event) => handleGlobalKey(ref, event),
+      child: ColoredBox(
+        color: theme.colorScheme.background,
+        child: Column(
+          children: [
+            TopBar(location: widget.location, onNavigate: _go),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Sidebar(location: widget.location, collapsed: collapsed, onNavigate: _go),
+                  Container(width: 1, color: theme.colorScheme.border),
+                  Expanded(
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        Offstage(
+                          offstage: !_onTerminal,
+                          child: TickerMode(enabled: _onTerminal, child: const TerminalWorkspace()),
+                        ),
+                        if (!_onTerminal) widget.child,
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const StatusBar(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- sidebar
+
+class Sidebar extends ConsumerWidget {
+  const Sidebar({super.key, required this.location, required this.collapsed, required this.onNavigate});
+  final String location;
+  final bool collapsed;
+  final ValueChanged<String> onNavigate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final current = AppDestination.fromLocation(location);
+    final connections = ref.watch(connectionsProvider).value ?? const [];
+    final groups = ref.watch(groupsProvider).value ?? const [];
+    final keys = ref.watch(sshKeysProvider).value ?? const [];
+    final creds = ref.watch(credentialsProvider).value ?? const [];
+    final hosts = ref.watch(knownHostsProvider).value ?? const [];
+    final snippets = ref.watch(snippetsProvider).value ?? const [];
+    final tabs = ref.watch(workspaceProvider.select((s) => s.tabs.length));
+    final forwards = ref.watch(forwardingServiceProvider).activeCount;
+    final transfers = ref.watch(transferQueueProvider).activeCount;
+
+    int? count(AppDestination d) => switch (d) {
+      AppDestination.connections => connections.length,
+      AppDestination.favorites => connections.where((c) => c.favorite).length,
+      AppDestination.groups => groups.length,
+      AppDestination.terminal => tabs,
+      AppDestination.keys => keys.length,
+      AppDestination.credentials => creds.length,
+      AppDestination.knownHosts => hosts.length,
+      AppDestination.snippets => snippets.length,
+      AppDestination.forwarding => forwards,
+      AppDestination.sftp => transfers,
+      _ => null,
+    };
+
+    Widget item(AppDestination d) {
+      final selected = d == current;
+      final n = count(d);
+      final highlight =
+          (d == AppDestination.forwarding || d == AppDestination.sftp || d == AppDestination.terminal) && (n ?? 0) > 0;
+      final tile = _SidebarTile(
+        icon: d.icon,
+        label: d.label,
+        selected: selected,
+        collapsed: collapsed,
+        badge: n == null || n == 0 ? null : '$n',
+        badgeHighlight: highlight,
+        onTap: () => onNavigate(d.path),
+      );
+      if (!collapsed) return tile;
+      return Tooltip(
+        tooltip: (_) => TooltipContainer(child: Text(d.label)),
+        child: tile,
+      );
+    }
+
+    Widget section(String label) => collapsed
+        ? const SizedBox(height: Space.md)
+        : Padding(
+            padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.md, Space.xs),
+            child: Text(
+              label.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10.5,
+                letterSpacing: 0.6,
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.mutedForeground,
+              ),
+            ),
+          );
+
+    return AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      width: collapsed ? Chrome.sidebarCompactWidth : Chrome.sidebarWidth,
+      color: theme.colorScheme.card,
+      child: ListView(
+        padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.sm),
+        children: [
+          item(AppDestination.dashboard),
+          item(AppDestination.terminal),
+          section('Connections'),
+          item(AppDestination.connections),
+          item(AppDestination.favorites),
+          item(AppDestination.recent),
+          item(AppDestination.groups),
+          section('Security'),
+          item(AppDestination.credentials),
+          item(AppDestination.keys),
+          item(AppDestination.knownHosts),
+          section('Tools'),
+          item(AppDestination.sftp),
+          item(AppDestination.forwarding),
+          item(AppDestination.snippets),
+          const SizedBox(height: Space.md),
+          item(AppDestination.settings),
+        ],
+      ),
+    );
+  }
+}
+
+class _SidebarTile extends StatefulWidget {
+  const _SidebarTile({
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.collapsed,
+    required this.onTap,
+    this.badge,
+    this.badgeHighlight = false,
+  });
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final bool collapsed;
+  final VoidCallback onTap;
+  final String? badge;
+  final bool badgeHighlight;
+
+  @override
+  State<_SidebarTile> createState() => _SidebarTileState();
+}
+
+class _SidebarTileState extends State<_SidebarTile> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final fg = widget.selected ? cs.foreground : cs.mutedForeground;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: Container(
+          height: 30,
+          margin: const EdgeInsets.only(bottom: 1),
+          padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
+          decoration: BoxDecoration(
+            color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
+            borderRadius: BorderRadius.circular(theme.radiusMd),
+          ),
+          child: Row(
+            mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+            children: [
+              Icon(widget.icon, size: 15, color: widget.selected ? cs.primary : fg),
+              if (!widget.collapsed) ...[
+                const SizedBox(width: Space.sm + 2),
+                Expanded(
+                  child: Text(
+                    widget.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: fg,
+                      fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
+                    ),
+                  ),
+                ),
+                if (widget.badge != null)
+                  Text(
+                    widget.badge!,
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: widget.badgeHighlight ? StatusColors.online : cs.mutedForeground,
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------- top bar
+
+class TopBar extends ConsumerWidget {
+  const TopBar({super.key, required this.location, required this.onNavigate});
+  final String location;
+  final ValueChanged<String> onNavigate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final keymap = ref.watch(keymapProvider);
+    final dispatcher = ref.read(commandDispatcherProvider);
+    return Container(
+      height: Chrome.topBarHeight,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.card,
+        border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Row(
+        children: [
+          // Brand: at least as wide as the expanded sidebar; the name is never cut.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: Chrome.sidebarWidth),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 22,
+                    height: 22,
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.primary,
+                      borderRadius: BorderRadius.circular(theme.radiusSm),
+                    ),
+                    child: Icon(LucideIcons.terminal, size: 13, color: theme.colorScheme.primaryForeground),
+                  ),
+                  const SizedBox(width: Space.sm),
+                  const Text(AppIdentity.name).small().semiBold(),
+                ],
+              ),
+            ),
+          ),
+          Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path))),
+          const SizedBox(width: Space.sm),
+          // Command palette launcher styled as a search box.
+          GestureDetector(
+            onTap: () => dispatcher.run(AppCommand.commandPalette),
+            child: MouseRegion(
+              cursor: SystemMouseCursors.click,
+              child: Container(
+                width: 270,
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.muted.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(theme.radiusMd),
+                  border: Border.all(color: theme.colorScheme.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.search, size: 13, color: theme.colorScheme.mutedForeground),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: const Text(
+                        'Search or run a command…',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ).xSmall().muted(),
+                    ),
+                    KeyHint(keymap.labelFor(AppCommand.commandPalette)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          IconAction(
+            icon: LucideIcons.zap,
+            tooltip: 'Quick connect (${keymap.labelFor(AppCommand.quickConnect)})',
+            onPressed: () => dispatcher.run(AppCommand.quickConnect),
+          ),
+          IconAction(
+            icon: LucideIcons.plus,
+            tooltip: 'New connection (${keymap.labelFor(AppCommand.newConnection)})',
+            onPressed: () => dispatcher.run(AppCommand.newConnection),
+          ),
+          const SizedBox(width: Space.sm),
+        ],
+      ),
+    );
+  }
+}
+
+/// Terminal tabs in the top bar.
+class WorkspaceTabStrip extends ConsumerWidget {
+  const WorkspaceTabStrip({super.key, required this.onActivate});
+  final VoidCallback onActivate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(workspaceProvider);
+    final ws = ref.read(workspaceProvider.notifier);
+    if (state.tabs.isEmpty) return const SizedBox.shrink();
+    return ReorderableList(
+      scrollDirection: Axis.horizontal,
+      itemCount: state.tabs.length,
+      onReorderItem: ws.moveTab,
+      proxyDecorator: (child, _, _) => child,
+      itemBuilder: (context, i) {
+        final tab = state.tabs[i];
+        return ReorderableDragStartListener(
+          key: ValueKey(tab.id),
+          index: i,
+          child: _WorkspaceTabChip(
+            tab: tab,
+            active: tab.id == state.activeTabId,
+            index: i,
+            onTap: () {
+              ws.activateTab(tab.id);
+              onActivate();
+            },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _WorkspaceTabChip extends ConsumerStatefulWidget {
+  const _WorkspaceTabChip({required this.tab, required this.active, required this.index, required this.onTap});
+  final WorkspaceTab tab;
+  final bool active;
+  final int index;
+  final VoidCallback onTap;
+
+  @override
+  ConsumerState<_WorkspaceTabChip> createState() => _WorkspaceTabChipState();
+}
+
+class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final ws = ref.read(workspaceProvider.notifier);
+    final session = ws.session(widget.tab.focusedSessionId);
+    final paneCount = widget.tab.leaves.length;
+    final content = session == null
+        ? const SizedBox.shrink()
+        : ListenableBuilder(
+            listenable: session,
+            builder: (context, _) {
+              final title = widget.tab.customTitle ?? session.target.label;
+              return Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  StatusDot(
+                    color: sessionColor(session.status),
+                    size: 7,
+                    pulse: session.status == TerminalStatus.connecting,
+                  ),
+                  const SizedBox(width: Space.sm),
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 160),
+                    child: Text(
+                      title,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: widget.active ? cs.foreground : cs.mutedForeground),
+                    ),
+                  ),
+                  if (paneCount > 1) ...[const SizedBox(width: Space.xs), Text('×$paneCount').xSmall().muted()],
+                ],
+              );
+            },
+          );
+    return ContextMenu(
+      items: [
+        MenuButton(
+          leading: const Icon(LucideIcons.pencil, size: 14),
+          onPressed: (ctx) async {
+            final name = await _rename(context, widget.tab.customTitle ?? session?.target.label ?? '');
+            if (name != null) ws.renameTab(widget.tab.id, name);
+          },
+          child: const Text('Rename tab'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.copy, size: 14),
+          onPressed: (ctx) {
+            ws.activateTab(widget.tab.id);
+            ws.duplicateFocused();
+          },
+          child: const Text('Duplicate'),
+        ),
+        const MenuDivider(),
+        MenuButton(
+          leading: const Icon(LucideIcons.x, size: 14),
+          onPressed: (ctx) => ws.closeTab(widget.tab.id),
+          child: const Text('Close tab'),
+        ),
+        MenuButton(
+          onPressed: (ctx) {
+            for (final t in List.of(ref.read(workspaceProvider).tabs)) {
+              if (t.id != widget.tab.id) ws.closeTab(t.id);
+            }
+          },
+          child: const Text('Close other tabs'),
+        ),
+      ],
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          onTertiaryTapUp: (_) => ws.closeTab(widget.tab.id),
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
+            padding: const EdgeInsets.only(left: Space.md, right: Space.xs),
+            decoration: BoxDecoration(
+              color: widget.active ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.4) : null),
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+              border: Border.all(color: widget.active ? cs.border : const Color(0x00000000)),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                content,
+                const SizedBox(width: Space.xs),
+                Opacity(
+                  opacity: widget.active || _hover ? 1 : 0,
+                  child: GestureDetector(
+                    onTap: () => ws.closeTab(widget.tab.id),
+                    child: Padding(
+                      padding: const EdgeInsets.all(3),
+                      child: Icon(LucideIcons.x, size: 12, color: cs.mutedForeground),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<String?> _rename(BuildContext context, String current) async {
+    final controller = TextEditingController(text: current);
+    final result = await showOverlay<String>(
+      context,
+      const DialogConfiguration(),
+      builder: (ctx) => AlertDialog(
+        title: const Text('Rename tab'),
+        content: SizedBox(
+          width: 320,
+          child: TextField(controller: controller, autofocus: true, onSubmitted: (v) => Navigator.of(ctx).pop(v)),
+        ),
+        actions: [
+          OutlineButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+          PrimaryButton(onPressed: () => Navigator.of(ctx).pop(controller.text), child: const Text('Rename')),
+        ],
+      ),
+    ).future;
+    controller.dispose();
+    return result;
+  }
+}
+
+Color sessionColor(TerminalStatus status) => switch (status) {
+  TerminalStatus.connected => StatusColors.online,
+  TerminalStatus.connecting => StatusColors.connecting,
+  TerminalStatus.failed => StatusColors.error,
+  TerminalStatus.disconnected => StatusColors.error,
+  TerminalStatus.exited => StatusColors.offline,
+};
+
+// -------------------------------------------------------------- status bar
+
+class StatusBar extends ConsumerWidget {
+  const StatusBar({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    ref.watch(workspaceProvider);
+    final session = ref.read(workspaceProvider.notifier).focusedSession;
+    final transfers = ref.watch(transferQueueProvider);
+    final forwards = ref.watch(forwardingServiceProvider).activeCount;
+    final connections = ref.watch(activeConnectionsProvider).value?.length ?? 0;
+    final storage = ref.watch(secretStoreStatusProvider);
+
+    Widget seg(Widget child) => Padding(
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+      child: child,
+    );
+    TextStyle style([Color? c]) => TextStyle(fontSize: 11.5, color: c ?? theme.colorScheme.mutedForeground);
+
+    return Container(
+      height: Chrome.statusBarHeight,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.card,
+        border: Border(top: BorderSide(color: theme.colorScheme.border)),
+      ),
+      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+      child: Row(
+        children: [
+          if (session != null)
+            Expanded(
+              child: ListenableBuilder(
+                listenable: session,
+                builder: (context, _) {
+                  final conn = session.connection;
+                  return Row(
+                    children: [
+                      seg(
+                        Row(
+                          children: [
+                            StatusDot(color: sessionColor(session.status), size: 7),
+                            const SizedBox(width: 6),
+                            Text(_statusLabel(session.status), style: style(theme.colorScheme.foreground)),
+                          ],
+                        ),
+                      ),
+                      seg(Text('${session.target.username}@${session.target.host}', style: style())),
+                      if (session.target.port != 22) seg(Text('port ${session.target.port}', style: style())),
+                      if (session.target.jumpChain.isNotEmpty)
+                        seg(Text('via ${session.target.jumpChain.map((j) => j.host).join(' → ')}', style: style())),
+                      if (conn != null)
+                        StreamBuilder<Duration?>(
+                          stream: conn.latencyChanges,
+                          initialData: conn.latency,
+                          builder: (context, snap) => seg(
+                            Text(snap.data == null ? 'latency —' : '${snap.data!.inMilliseconds} ms', style: style()),
+                          ),
+                        ),
+                      seg(Text('${session.size.$1}×${session.size.$2}', style: style())),
+                      if (session.statusMessage != null && session.status != TerminalStatus.connected)
+                        Flexible(
+                          child: seg(Text(session.statusMessage!, overflow: TextOverflow.ellipsis, style: style())),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            )
+          else
+            Expanded(
+              child: seg(
+                Text(
+                  connections == 0 ? 'Not connected' : '$connections active connection${connections == 1 ? '' : 's'}',
+                  style: style(),
+                ),
+              ),
+            ),
+          if (transfers.activeCount > 0)
+            seg(
+              Row(
+                children: [
+                  const Icon(LucideIcons.arrowUpDown, size: 12),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${transfers.activeCount} transfer${transfers.activeCount == 1 ? '' : 's'} · ${formatRate(transfers.totalRate)}',
+                    style: style(),
+                  ),
+                ],
+              ),
+            ),
+          if (forwards > 0)
+            seg(
+              Row(
+                children: [
+                  const Icon(LucideIcons.arrowLeftRight, size: 12, color: StatusColors.online),
+                  const SizedBox(width: 4),
+                  Text('$forwards forward${forwards == 1 ? '' : 's'}', style: style()),
+                ],
+              ),
+            ),
+          if (storage.state != SecretStoreState.available)
+            seg(
+              Tooltip(
+                tooltip: (_) => TooltipContainer(child: Text(storage.detail ?? 'Credential store unavailable')),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.triangleAlert, size: 12, color: theme.colorScheme.destructive),
+                    const SizedBox(width: 4),
+                    Text('Keychain unavailable', style: style(theme.colorScheme.destructive)),
+                  ],
+                ),
+              ),
+            ),
+          seg(Text('UTF-8', style: style())),
+        ],
+      ),
+    );
+  }
+
+  static String _statusLabel(TerminalStatus s) => switch (s) {
+    TerminalStatus.connecting => 'Connecting',
+    TerminalStatus.connected => 'Connected',
+    TerminalStatus.exited => 'Exited',
+    TerminalStatus.disconnected => 'Disconnected',
+    TerminalStatus.failed => 'Failed',
+  };
+}

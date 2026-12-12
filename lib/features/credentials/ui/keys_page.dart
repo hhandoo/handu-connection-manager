@@ -1,0 +1,220 @@
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../core/platform/platform_info.dart';
+import '../../../core/utilities/format.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/widgets/common.dart';
+import 'key_dialogs.dart';
+
+class KeysPage extends ConsumerWidget {
+  const KeysPage({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final async = ref.watch(sshKeysProvider);
+    final keys = async.value ?? const <SshKeyMetadata>[];
+    final connections = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
+    final storage = ref.watch(secretStoreStatusProvider);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        PageHeader(
+          title: 'SSH keys',
+          subtitle:
+              'Private keys are kept in ${PlatformInfo.credentialStoreName}; only public keys and fingerprints are in the database.',
+          actions: [
+            OutlineButton(
+              size: ButtonSize.small,
+              leading: const Icon(LucideIcons.download, size: 14),
+              onPressed: storage.isAvailable ? () => showImportKeyDialog(context, ref) : null,
+              child: const Text('Import'),
+            ),
+            PrimaryButton(
+              size: ButtonSize.small,
+              leading: const Icon(LucideIcons.plus, size: 14),
+              onPressed: storage.isAvailable ? () => showGenerateKeyDialog(context, ref) : null,
+              child: const Text('Generate'),
+            ),
+          ],
+        ),
+        if (!storage.isAvailable)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, 0),
+            child: ErrorPanel(
+              message: 'The system credential store is unavailable, so keys cannot be stored.',
+              hint: storage.detail,
+            ),
+          ),
+        Expanded(
+          child: async.isLoading && keys.isEmpty
+              ? const LoadingState()
+              : keys.isEmpty
+              ? EmptyState(
+                  icon: LucideIcons.key,
+                  title: 'No SSH keys',
+                  message: 'Import an existing private key (for example ~/.ssh/id_ed25519) or generate a new one.',
+                  action: PrimaryButton(
+                    onPressed: () => showGenerateKeyDialog(context, ref),
+                    child: const Text('Generate a key'),
+                  ),
+                )
+              : ListView.separated(
+                  padding: const EdgeInsets.all(Space.xl),
+                  itemCount: keys.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: Space.sm),
+                  itemBuilder: (context, i) =>
+                      _KeyCard(sshKey: keys[i], usedBy: connections.where((c) => c.keyId == keys[i].id).toList()),
+                ),
+        ),
+      ],
+    );
+  }
+}
+
+class _KeyCard extends ConsumerWidget {
+  const _KeyCard({required this.sshKey, required this.usedBy});
+  final SshKeyMetadata sshKey;
+  final List<ConnectionProfile> usedBy;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final k = sshKey;
+    final theme = Theme.of(context);
+    final vault = ref.read(credentialVaultProvider);
+    return Container(
+      padding: const EdgeInsets.all(Space.lg),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.card,
+        border: Border.all(color: theme.colorScheme.border),
+        borderRadius: BorderRadius.circular(theme.radiusLg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(LucideIcons.key, size: 16, color: theme.colorScheme.primary),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(child: Text(k.label, overflow: TextOverflow.ellipsis).small().semiBold()),
+                    const SizedBox(width: Space.sm),
+                    Pill(label: k.algorithm),
+                    if (k.encrypted) ...[
+                      const SizedBox(width: 4),
+                      Pill(
+                        label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
+                        color: StatusColors.staging,
+                      ),
+                    ],
+                    const SizedBox(width: 4),
+                    Pill(label: k.source.name),
+                  ],
+                ),
+              ),
+              IconAction(
+                icon: LucideIcons.copy,
+                tooltip: 'Copy public key',
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: k.publicKey));
+                  if (context.mounted) showSuccess(context, 'Public key copied');
+                },
+              ),
+              IconAction(
+                icon: LucideIcons.fileDown,
+                tooltip: 'Save public key…',
+                onPressed: () async {
+                  final name = k.label.endsWith('.pub') ? k.label : '${k.label}.pub';
+                  final uri = await FilePicker.saveFile(fileName: name, bytes: utf8.encode('${k.publicKey}\n'));
+                  if (uri != null && context.mounted) showSuccess(context, 'Saved ${uri.toFilePath()}');
+                },
+              ),
+              IconAction(
+                icon: LucideIcons.pencil,
+                tooltip: 'Rename',
+                onPressed: () async {
+                  final name = await promptText(
+                    context,
+                    title: 'Rename key',
+                    label: 'Label',
+                    initial: k.label,
+                    confirmLabel: 'Rename',
+                  );
+                  if (name != null && name.trim().isNotEmpty && context.mounted) {
+                    await guarded(context, () => vault.renameKey(k, name.trim()));
+                  }
+                },
+              ),
+              if (k.passphraseRef != null)
+                IconAction(
+                  icon: LucideIcons.lockOpen,
+                  tooltip: 'Forget saved passphrase',
+                  onPressed: () => guarded(context, () => vault.forgetPassphrase(k)),
+                ),
+              IconAction(
+                icon: LucideIcons.trash2,
+                tooltip: 'Delete',
+                onPressed: () async {
+                  final ok = await confirmDialog(
+                    context,
+                    title: 'Delete key "${k.label}"?',
+                    message:
+                        '${usedBy.isEmpty ? 'No connection uses this key.' : '${usedBy.length} connection(s) use this key and will need another key.'} '
+                        'The private key is removed from ${PlatformInfo.credentialStoreName}. Make sure you have another copy if you still need it — this cannot be undone.',
+                    confirmLabel: 'Delete key',
+                    destructive: true,
+                  );
+                  if (ok && context.mounted) await guarded(context, () => vault.deleteKey(k.id));
+                },
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.sm),
+          SelectableText(
+            k.fingerprint,
+            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+          ),
+          const SizedBox(height: Space.xs),
+          Container(
+            padding: const EdgeInsets.all(Space.sm),
+            decoration: BoxDecoration(
+              color: theme.colorScheme.muted,
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+            ),
+            child: SelectableText(
+              k.publicKey,
+              maxLines: 2,
+              style: TextStyle(
+                fontFamily: monoFont,
+                package: monoPackage,
+                fontSize: 11,
+                color: theme.colorScheme.mutedForeground,
+              ),
+            ),
+          ),
+          const SizedBox(height: Space.sm),
+          Text(
+            [
+              if (k.comment.isNotEmpty) k.comment,
+              usedBy.isEmpty
+                  ? 'not used by any connection'
+                  : 'used by ${usedBy.map((u) => u.name).take(4).join(', ')}${usedBy.length > 4 ? ' +${usedBy.length - 4}' : ''}',
+              'added ${formatRelative(k.createdAt)}',
+              if (k.lastUsedAt != null) 'last used ${formatRelative(k.lastUsedAt!)}',
+            ].join('  ·  '),
+          ).xSmall().muted(),
+        ],
+      ),
+    );
+  }
+}

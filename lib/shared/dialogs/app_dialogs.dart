@@ -1,0 +1,232 @@
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
+
+/// Shows a modal dialog and resolves with the value passed to
+/// `Navigator.pop`.
+Future<T?> showAppDialog<T>(BuildContext context, WidgetBuilder builder, {bool dismissible = true}) {
+  return showOverlay<T>(context, DialogConfiguration(barrierDismissible: dismissible), builder: builder).future;
+}
+
+/// Dialog frame with title, scrollable body and action row. Wider and
+/// denser than the stock alert dialog, for forms.
+class AppDialog extends StatelessWidget {
+  const AppDialog({
+    super.key,
+    required this.title,
+    this.subtitle,
+    required this.child,
+    this.actions = const [],
+    this.width = 520,
+    this.icon,
+    this.iconColor,
+  });
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+  final List<Widget> actions;
+  final double width;
+  final IconData? icon;
+  final Color? iconColor;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final size = MediaQuery.sizeOf(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxWidth: width.clamp(280, size.width - 48), maxHeight: size.height - 64),
+        child: Container(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.popover,
+            border: Border.all(color: theme.colorScheme.border),
+            borderRadius: BorderRadius.circular(theme.radiusXl),
+            boxShadow: [
+              BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 32, offset: const Offset(0, 12)),
+            ],
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.lg, Space.md),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (icon != null) ...[
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2, right: Space.md),
+                        child: Icon(icon, size: 18, color: iconColor ?? theme.colorScheme.foreground),
+                      ),
+                    ],
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(title).semiBold(),
+                          if (subtitle != null) ...[const SizedBox(height: 2), Text(subtitle!).small().muted()],
+                        ],
+                      ),
+                    ),
+                    IconButton.ghost(
+                      icon: const Icon(LucideIcons.x, size: 15),
+                      size: ButtonSize.small,
+                      density: ButtonDensity.iconDense,
+                      onPressed: () => Navigator.of(context).pop(),
+                    ),
+                  ],
+                ),
+              ),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.md),
+                  child: child,
+                ),
+              ),
+              if (actions.isNotEmpty)
+                Container(
+                  padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, Space.md),
+                  decoration: BoxDecoration(
+                    border: Border(top: BorderSide(color: theme.colorScheme.border)),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      for (var i = 0; i < actions.length; i++) ...[
+                        if (i > 0) const SizedBox(width: Space.sm),
+                        actions[i],
+                      ],
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+Future<bool> confirmDialog(
+  BuildContext context, {
+  required String title,
+  required String message,
+  String confirmLabel = 'Confirm',
+  bool destructive = false,
+}) async {
+  final result = await showAppDialog<bool>(
+    context,
+    (ctx) => AppDialog(
+      title: title,
+      width: 440,
+      icon: destructive ? LucideIcons.triangleAlert : null,
+      iconColor: destructive ? Theme.of(ctx).colorScheme.destructive : null,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+        destructive
+            ? DestructiveButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(confirmLabel))
+            : PrimaryButton(onPressed: () => Navigator.of(ctx).pop(true), child: Text(confirmLabel)),
+      ],
+      child: Text(message).small(),
+    ),
+  );
+  return result ?? false;
+}
+
+Future<String?> promptText(
+  BuildContext context, {
+  required String title,
+  String label = '',
+  String initial = '',
+  String confirmLabel = 'Save',
+  bool obscure = false,
+  String? help,
+}) {
+  final controller = TextEditingController(text: initial);
+  return showAppDialog<String>(context, (ctx) {
+    void submit() => Navigator.of(ctx).pop(controller.text);
+    return AppDialog(
+      title: title,
+      width: 420,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+        PrimaryButton(onPressed: submit, child: Text(confirmLabel)),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (label.isNotEmpty) ...[Text(label).small().medium(), const SizedBox(height: Space.xs + 2)],
+          TextField(
+            controller: controller,
+            autofocus: true,
+            obscureText: obscure,
+            onSubmitted: (_) => submit(),
+            features: [if (obscure) const InputFeature.passwordToggle()],
+          ),
+          if (help != null) ...[const SizedBox(height: Space.xs), Text(help).xSmall().muted()],
+        ],
+      ),
+    );
+  }).whenComplete(controller.dispose);
+}
+
+// ------------------------------------------------------------------ toasts
+
+void showSuccess(BuildContext context, String message) => _toast(context, message, LucideIcons.circleCheck, null);
+
+void showInfo(BuildContext context, String message) => _toast(context, message, LucideIcons.info, null);
+
+void showError(BuildContext context, Object error, {String? title}) {
+  final e = error is AppException ? error : AppException.from(error);
+  _toast(context, title == null ? e.message : '$title: ${e.message}', LucideIcons.circleAlert, e.hint, isError: true);
+}
+
+void _toast(BuildContext context, String message, IconData icon, String? detail, {bool isError = false}) {
+  if (!context.mounted) return;
+  showToast(
+    context: context,
+    location: ToastLocation.bottomRight,
+    showDuration: Duration(seconds: isError ? 7 : 4),
+    builder: (ctx, overlay) {
+      final theme = Theme.of(ctx);
+      return ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(icon, size: 16, color: isError ? theme.colorScheme.destructive : StatusColors.online),
+              const SizedBox(width: Space.sm),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [Text(message).small(), if (detail != null) Text(detail).xSmall().muted()],
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              GestureDetector(
+                onTap: overlay.close,
+                child: Icon(LucideIcons.x, size: 13, color: theme.colorScheme.mutedForeground),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+/// Runs [action], showing a toast on failure. Returns null on failure.
+Future<T?> guarded<T>(BuildContext context, Future<T> Function() action, {String? errorTitle}) async {
+  try {
+    return await action();
+  } on Object catch (e) {
+    if (context.mounted) showError(context, e, title: errorTitle);
+    return null;
+  }
+}

@@ -1,0 +1,337 @@
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../app/theme/app_theme.dart';
+
+/// Small filled circle used for connection state.
+class StatusDot extends StatelessWidget {
+  const StatusDot({super.key, required this.color, this.size = 8, this.pulse = false});
+  final Color color;
+  final double size;
+  final bool pulse;
+
+  @override
+  Widget build(BuildContext context) {
+    final dot = Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: color,
+        shape: BoxShape.circle,
+        boxShadow: [BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: size)],
+      ),
+    );
+    if (!pulse) return dot;
+    return _Pulse(child: dot);
+  }
+}
+
+class _Pulse extends StatefulWidget {
+  const _Pulse({required this.child});
+  final Widget child;
+  @override
+  State<_Pulse> createState() => _PulseState();
+}
+
+class _PulseState extends State<_Pulse> with SingleTickerProviderStateMixin {
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 900))
+    ..repeat(reverse: true);
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: Tween(begin: 0.35, end: 1.0).animate(_c), child: widget.child);
+}
+
+/// Page title row with optional actions, used at the top of every screen.
+class PageHeader extends StatelessWidget {
+  const PageHeader({super.key, required this.title, this.subtitle, this.actions = const [], this.icon});
+  final String title;
+  final String? subtitle;
+  final List<Widget> actions;
+  final IconData? icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.md),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Row(
+        children: [
+          if (icon != null) ...[
+            Icon(icon, size: 18, color: theme.colorScheme.mutedForeground),
+            const SizedBox(width: Space.sm),
+          ],
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [Text(title).large().semiBold(), if (subtitle != null) Text(subtitle!).small().muted()],
+            ),
+          ),
+          for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: Space.sm), actions[i]],
+        ],
+      ),
+    );
+  }
+}
+
+/// Friendly empty state with an optional call to action.
+class EmptyState extends StatelessWidget {
+  const EmptyState({super.key, required this.icon, required this.title, this.message, this.action});
+  final IconData icon;
+  final String title;
+  final String? message;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Padding(
+          padding: const EdgeInsets.all(Space.xl),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.muted,
+                  borderRadius: BorderRadius.circular(theme.radiusLg),
+                  border: Border.all(color: theme.colorScheme.border),
+                ),
+                child: Icon(icon, size: 22, color: theme.colorScheme.mutedForeground),
+              ),
+              const SizedBox(height: Space.lg),
+              Text(title, textAlign: TextAlign.center).semiBold(),
+              if (message != null) ...[
+                const SizedBox(height: Space.xs),
+                Text(message!, textAlign: TextAlign.center).small().muted(),
+              ],
+              if (action != null) ...[const SizedBox(height: Space.lg), action!],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Centered spinner with an optional label.
+class LoadingState extends StatelessWidget {
+  const LoadingState({super.key, this.label});
+  final String? label;
+
+  @override
+  Widget build(BuildContext context) => Center(
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const CircularProgressIndicator(),
+        if (label != null) ...[const SizedBox(height: Space.md), Text(label!).small().muted()],
+      ],
+    ),
+  );
+}
+
+/// Inline error panel for failed loads.
+class ErrorPanel extends StatelessWidget {
+  const ErrorPanel({super.key, required this.message, this.hint, this.onRetry});
+  final String message;
+  final String? hint;
+  final VoidCallback? onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.all(Space.md),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.destructive.withValues(alpha: 0.08),
+        border: Border.all(color: theme.colorScheme.destructive.withValues(alpha: 0.4)),
+        borderRadius: BorderRadius.circular(theme.radiusMd),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(LucideIcons.circleAlert, size: 16, color: theme.colorScheme.destructive),
+          const SizedBox(width: Space.sm),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(message).small().medium(), if (hint != null) Text(hint!).xSmall().muted()],
+            ),
+          ),
+          if (onRetry != null) GhostButton(size: ButtonSize.small, onPressed: onRetry, child: const Text('Retry')),
+        ],
+      ),
+    );
+  }
+}
+
+/// A form row: label above the control, optional help text below.
+class LabeledField extends StatelessWidget {
+  const LabeledField({super.key, required this.label, required this.child, this.help, this.trailing});
+  final String label;
+  final Widget child;
+  final String? help;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.md),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(label).small().medium()),
+            ?trailing,
+          ],
+        ),
+        const SizedBox(height: Space.xs + 2),
+        child,
+        if (help != null) ...[const SizedBox(height: Space.xs), Text(help!).xSmall().muted()],
+      ],
+    ),
+  );
+}
+
+/// A settings-style row: title and description left, control right.
+class SettingRow extends StatelessWidget {
+  const SettingRow({super.key, required this.title, this.description, required this.control});
+  final String title;
+  final String? description;
+  final Widget control;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: Space.sm + 2),
+    child: Row(
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [Text(title).small().medium(), if (description != null) Text(description!).xSmall().muted()],
+          ),
+        ),
+        const SizedBox(width: Space.lg),
+        control,
+      ],
+    ),
+  );
+}
+
+/// Bordered section card used in settings, dashboard and detail panes.
+class SectionCard extends StatelessWidget {
+  const SectionCard({super.key, this.title, this.trailing, required this.child, this.padding});
+  final String? title;
+  final Widget? trailing;
+  final Widget child;
+  final EdgeInsets? padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.colorScheme.card,
+        border: Border.all(color: theme.colorScheme.border),
+        borderRadius: BorderRadius.circular(theme.radiusLg),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.md, Space.xs),
+              child: Row(
+                children: [
+                  Expanded(child: Text(title!).small().semiBold()),
+                  ?trailing,
+                ],
+              ),
+            ),
+          Padding(padding: padding ?? const EdgeInsets.fromLTRB(Space.lg, Space.xs, Space.lg, Space.md), child: child),
+        ],
+      ),
+    );
+  }
+}
+
+/// Small ghost icon button with tooltip.
+class IconAction extends StatelessWidget {
+  const IconAction({super.key, required this.icon, required this.tooltip, this.onPressed, this.size = 15, this.color});
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final double size;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    tooltip: (_) => TooltipContainer(child: Text(tooltip)),
+    child: IconButton.ghost(
+      icon: Icon(icon, size: size, color: color),
+      size: ButtonSize.small,
+      density: ButtonDensity.iconDense,
+      onPressed: onPressed,
+    ),
+  );
+}
+
+/// Compact coloured label (environment, tags).
+class Pill extends StatelessWidget {
+  const Pill({super.key, required this.label, this.color});
+  final String label;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = color ?? theme.colorScheme.mutedForeground;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+      decoration: BoxDecoration(
+        color: c.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(theme.radiusSm),
+        border: Border.all(color: c.withValues(alpha: 0.3)),
+      ),
+      child: Text(
+        label,
+        style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w500, height: 1.4),
+      ),
+    );
+  }
+}
+
+/// Keyboard shortcut hint ("⌘K").
+class KeyHint extends StatelessWidget {
+  const KeyHint(this.label, {super.key});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.muted,
+        borderRadius: BorderRadius.circular(theme.radiusXs + 1),
+        border: Border.all(color: theme.colorScheme.border),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 10.5, color: theme.colorScheme.mutedForeground)),
+    );
+  }
+}

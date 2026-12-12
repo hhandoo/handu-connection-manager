@@ -1,0 +1,588 @@
+import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/services.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
+import '../../../core/utilities/format.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/widgets/common.dart';
+import '../file_source.dart';
+
+/// Payload for drags between the two panes.
+class FileDragData {
+  const FileDragData({required this.remote, required this.entries});
+  final bool remote;
+  final List<FileEntry> entries;
+}
+
+/// A browsable file list with path bar, selection, context menu and
+/// drag-and-drop. Transfers are delegated to [onTransfer].
+class FilePane extends StatefulWidget {
+  const FilePane({
+    super.key,
+    required this.title,
+    required this.source,
+    required this.onTransfer,
+    this.onOsDrop,
+    this.transferLabel,
+    this.refreshToken = 0,
+  });
+
+  final String title;
+  final FileSource? source;
+
+  /// Sends [entries] to the other pane. [targetDir] is null when invoked
+  /// from a menu (use the other pane's current folder).
+  final Future<void> Function(List<FileEntry> entries) onTransfer;
+
+  /// Files dropped from the operating system (remote pane only).
+  final Future<void> Function(List<String> paths, String targetDir)? onOsDrop;
+  final String? transferLabel;
+
+  /// Bump to force a reload (after transfers complete).
+  final int refreshToken;
+
+  @override
+  State<FilePane> createState() => FilePaneState();
+}
+
+class FilePaneState extends State<FilePane> {
+  String? _dir;
+  List<FileEntry> _entries = const [];
+  final _selected = <String>{};
+  int? _anchor;
+  bool _loading = false;
+  AppException? _error;
+  bool _showHidden = false;
+  bool _dropHover = false;
+  final _pathField = TextEditingController();
+  final _focus = FocusNode(debugLabel: 'file-pane');
+
+  String? get currentDir => _dir;
+
+  @override
+  void initState() {
+    super.initState();
+    _init();
+  }
+
+  @override
+  void didUpdateWidget(FilePane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final old = oldWidget;
+    if (old.source != widget.source) {
+      _dir = null;
+      _entries = const [];
+      _selected.clear();
+      _init();
+    } else if (old.refreshToken != widget.refreshToken && _dir != null) {
+      _load(_dir!, keepSelection: true);
+    }
+  }
+
+  @override
+  void dispose() {
+    _pathField.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _init() async {
+    final src = widget.source;
+    if (src == null) return;
+    try {
+      await _load(await src.home());
+    } on Object catch (e) {
+      setState(() => _error = AppException.from(e));
+    }
+  }
+
+  Future<void> _load(String dir, {bool keepSelection = false}) async {
+    final src = widget.source;
+    if (src == null) return;
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final entries = await src.list(dir);
+      if (!mounted || src != widget.source) return;
+      setState(() {
+        _dir = dir;
+        _pathField.text = dir;
+        _entries = entries;
+        if (!keepSelection) {
+          _selected.clear();
+          _anchor = null;
+        } else {
+          _selected.retainAll(entries.map((e) => e.path));
+        }
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = AppException.from(e));
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  void refresh() {
+    if (_dir != null) _load(_dir!, keepSelection: true);
+  }
+
+  List<FileEntry> get _visible => _showHidden ? _entries : _entries.where((e) => !e.isHidden).toList();
+
+  List<FileEntry> get selection => _visible.where((e) => _selected.contains(e.path)).toList();
+
+  void _up() {
+    final src = widget.source;
+    if (src == null || _dir == null) return;
+    final parent = src.pathContext.dirname(_dir!);
+    if (parent != _dir) _load(parent);
+  }
+
+  void _open(FileEntry e) {
+    if (e.isDirectory) _load(e.path);
+  }
+
+  void _tap(int index, FileEntry e) {
+    final keyboard = HardwareKeyboard.instance;
+    setState(() {
+      if (keyboard.isShiftPressed && _anchor != null) {
+        final visible = _visible;
+        final a = _anchor!.clamp(0, visible.length - 1);
+        final lo = a < index ? a : index;
+        final hi = a < index ? index : a;
+        _selected
+          ..clear()
+          ..addAll(visible.sublist(lo, hi + 1).map((e) => e.path));
+      } else if (keyboard.isControlPressed || keyboard.isMetaPressed) {
+        if (!_selected.remove(e.path)) _selected.add(e.path);
+        _anchor = index;
+      } else {
+        _selected
+          ..clear()
+          ..add(e.path);
+        _anchor = index;
+      }
+    });
+    _focus.requestFocus();
+  }
+
+  Future<void> _mkdir() async {
+    final src = widget.source;
+    if (src == null || _dir == null) return;
+    final name = await promptText(context, title: 'New folder', label: 'Name', confirmLabel: 'Create');
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    if (name.contains('/') || (!src.isRemote && name.contains(src.pathContext.separator))) {
+      return showError(context, AppException(FailureKind.validation, 'Folder names cannot contain path separators.'));
+    }
+    await guarded(context, () => src.mkdir(src.pathContext.join(_dir!, name.trim())));
+    refresh();
+  }
+
+  Future<void> _rename(FileEntry e) async {
+    final src = widget.source;
+    if (src == null) return;
+    final name = await promptText(context, title: 'Rename', label: 'New name', initial: e.name, confirmLabel: 'Rename');
+    if (name == null || name.trim().isEmpty || name == e.name || !mounted) return;
+    await guarded(
+      context,
+      () => src.rename(e.path, src.pathContext.join(src.pathContext.dirname(e.path), name.trim())),
+    );
+    refresh();
+  }
+
+  Future<void> _move(List<FileEntry> entries) async {
+    final src = widget.source;
+    if (src == null || _dir == null) return;
+    final target = await promptText(
+      context,
+      title: 'Move ${entries.length} item(s) to',
+      label: 'Destination folder',
+      initial: _dir!,
+      confirmLabel: 'Move',
+    );
+    if (target == null || target.trim().isEmpty || !mounted) return;
+    for (final e in entries) {
+      final ok = await guarded(context, () async {
+        await src.rename(e.path, src.pathContext.join(target.trim(), e.name));
+        return true;
+      });
+      if (ok == null) break;
+    }
+    refresh();
+  }
+
+  Future<void> _delete(List<FileEntry> entries) async {
+    final src = widget.source;
+    if (src == null || entries.isEmpty) return;
+    final folders = entries.where((e) => e.isDirectory && !e.isSymlink).length;
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete ${entries.length == 1 ? '"${entries.first.name}"' : '${entries.length} items'}?',
+      message:
+          '${folders > 0 ? 'Folders are deleted with everything inside them. ' : ''}'
+          '${src.isRemote ? 'Files are removed from the server permanently.' : 'Files are deleted permanently (not moved to the trash).'}',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    for (final e in entries) {
+      final done = await guarded(context, () async {
+        await src.delete(e);
+        return true;
+      });
+      if (done == null) break;
+    }
+    refresh();
+  }
+
+  Future<void> _chmod(FileEntry e) async {
+    final src = widget.source;
+    if (src == null) return;
+    final value = await promptText(
+      context,
+      title: 'Permissions for ${e.name}',
+      label: 'Octal mode',
+      initial: e.mode == null ? '644' : formatOctal(e.mode!),
+      help: 'For example 644 (rw-r--r--), 755 (rwxr-xr-x) or 600 (rw-------).',
+      confirmLabel: 'Apply',
+    );
+    if (value == null || !mounted) return;
+    final mode = int.tryParse(value.trim(), radix: 8);
+    if (mode == null || mode < 0 || mode > 0xFFF) {
+      return showError(context, AppException(FailureKind.validation, 'Enter an octal mode such as 644.'));
+    }
+    await guarded(context, () => src.chmod(e.path, mode));
+    refresh();
+  }
+
+  List<MenuItem> _menu(FileEntry? e) {
+    final sel = selection;
+    final targets = e != null && !_selected.contains(e.path) ? [e] : sel;
+    return [
+      if (e != null && e.isDirectory) MenuButton(onPressed: (_) => _open(e), child: const Text('Open')),
+      if (targets.isNotEmpty)
+        MenuButton(
+          leading: Icon(widget.source?.isRemote == true ? LucideIcons.download : LucideIcons.upload, size: 14),
+          onPressed: (_) => widget.onTransfer(targets),
+          child: Text(widget.transferLabel ?? 'Transfer'),
+        ),
+      if (e != null) ...[
+        MenuButton(
+          leading: const Icon(LucideIcons.pencil, size: 14),
+          onPressed: (_) => _rename(e),
+          child: const Text('Rename…'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.folderInput, size: 14),
+          onPressed: (_) => _move(targets),
+          child: const Text('Move to…'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.lock, size: 14),
+          onPressed: (_) => _chmod(e),
+          child: const Text('Permissions…'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.clipboard, size: 14),
+          onPressed: (_) => Clipboard.setData(ClipboardData(text: e.path)),
+          child: const Text('Copy path'),
+        ),
+        const MenuDivider(),
+        MenuButton(
+          leading: const Icon(LucideIcons.trash2, size: 14),
+          onPressed: (_) => _delete(targets),
+          child: const Text('Delete'),
+        ),
+        const MenuDivider(),
+      ],
+      MenuButton(
+        leading: const Icon(LucideIcons.folderPlus, size: 14),
+        onPressed: (_) => _mkdir(),
+        child: const Text('New folder…'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.refreshCw, size: 14),
+        onPressed: (_) => refresh(),
+        child: const Text('Refresh'),
+      ),
+    ];
+  }
+
+  KeyEventResult _onKey(FocusNode node, KeyEvent event) {
+    if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    final visible = _visible;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.delete) {
+      _delete(selection);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.f2 && selection.length == 1) {
+      _rename(selection.first);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.backspace) {
+      _up();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter && selection.length == 1) {
+      _open(selection.first);
+      return KeyEventResult.handled;
+    }
+    if ((key == LogicalKeyboardKey.arrowDown || key == LogicalKeyboardKey.arrowUp) && visible.isNotEmpty) {
+      final current = _anchor ?? -1;
+      final next = (current + (key == LogicalKeyboardKey.arrowDown ? 1 : -1)).clamp(0, visible.length - 1);
+      setState(() {
+        _selected
+          ..clear()
+          ..add(visible[next].path);
+        _anchor = next;
+      });
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.keyA &&
+        (HardwareKeyboard.instance.isControlPressed || HardwareKeyboard.instance.isMetaPressed)) {
+      setState(() => _selected.addAll(visible.map((e) => e.path)));
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final src = widget.source;
+    final visible = _visible;
+    final remote = src?.isRemote ?? false;
+
+    final toolbar = Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: cs.border)),
+      ),
+      child: Row(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+            child: Text(widget.title).xSmall().semiBold(),
+          ),
+          IconAction(
+            icon: LucideIcons.arrowUp,
+            tooltip: 'Parent folder (Backspace)',
+            onPressed: src == null ? null : _up,
+          ),
+          IconAction(icon: LucideIcons.house, tooltip: 'Home', onPressed: src == null ? null : _init),
+          Expanded(
+            child: SizedBox(
+              height: 28,
+              child: TextField(
+                controller: _pathField,
+                enabled: src != null,
+                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                onSubmitted: (v) => _load(v.trim()),
+              ),
+            ),
+          ),
+          IconAction(icon: LucideIcons.refreshCw, tooltip: 'Refresh', onPressed: src == null ? null : refresh),
+          IconAction(icon: LucideIcons.folderPlus, tooltip: 'New folder', onPressed: src == null ? null : _mkdir),
+          IconAction(
+            icon: _showHidden ? LucideIcons.eye : LucideIcons.eyeOff,
+            tooltip: _showHidden ? 'Hide hidden files' : 'Show hidden files',
+            onPressed: () => setState(() => _showHidden = !_showHidden),
+          ),
+        ],
+      ),
+    );
+
+    final header = Container(
+      height: 26,
+      padding: const EdgeInsets.symmetric(horizontal: Space.md),
+      decoration: BoxDecoration(
+        color: cs.card,
+        border: Border(bottom: BorderSide(color: cs.border)),
+      ),
+      child: DefaultTextStyle.merge(
+        style: TextStyle(fontSize: 11, color: cs.mutedForeground, fontWeight: FontWeight.w500),
+        child: Row(
+          children: [
+            const Expanded(child: Text('Name')),
+            const SizedBox(width: 80, child: Text('Size', textAlign: TextAlign.right)),
+            const SizedBox(width: Space.md),
+            const SizedBox(width: 120, child: Text('Modified')),
+            const SizedBox(width: 82, child: Text('Mode')),
+            if (remote) const SizedBox(width: 90, child: Text('Owner')),
+          ],
+        ),
+      ),
+    );
+
+    Widget body;
+    if (src == null) {
+      body = const EmptyState(
+        icon: LucideIcons.cloudOff,
+        title: 'Not connected',
+        message: 'Choose a connection above to browse remote files.',
+      );
+    } else if (_error != null && _entries.isEmpty) {
+      body = Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: ErrorPanel(
+          message: _error!.message,
+          hint: _error!.hint,
+          onRetry: () => _dir == null ? _init() : _load(_dir!),
+        ),
+      );
+    } else if (_loading && _entries.isEmpty) {
+      body = const LoadingState();
+    } else {
+      body = ListView.builder(
+        itemExtent: 26,
+        itemCount: visible.length,
+        itemBuilder: (context, i) {
+          final e = visible[i];
+          final sel = _selected.contains(e.path);
+          final row = GestureDetector(
+            onTap: () => _tap(i, e),
+            onDoubleTap: () => e.isDirectory ? _open(e) : widget.onTransfer([e]),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: Space.md),
+              color: sel ? cs.primary.withValues(alpha: 0.18) : (i.isOdd ? cs.muted.withValues(alpha: 0.18) : null),
+              child: Row(
+                children: [
+                  Icon(
+                    e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file),
+                    size: 13,
+                    color: e.isDirectory ? StatusColors.development : cs.mutedForeground,
+                  ),
+                  const SizedBox(width: Space.sm),
+                  Expanded(
+                    child: Text(
+                      e.name,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12.5, color: e.isHidden ? cs.mutedForeground : null),
+                    ),
+                  ),
+                  SizedBox(
+                    width: 80,
+                    child: Text(
+                      e.size == null ? '' : formatBytes(e.size!),
+                      textAlign: TextAlign.right,
+                    ).xSmall().muted(),
+                  ),
+                  const SizedBox(width: Space.md),
+                  SizedBox(
+                    width: 120,
+                    child: Text(
+                      e.modified == null ? '' : formatDateTime(e.modified!),
+                      overflow: TextOverflow.ellipsis,
+                    ).xSmall().muted(),
+                  ),
+                  SizedBox(
+                    width: 82,
+                    child: Text(
+                      e.mode == null ? '' : '${e.isDirectory ? 'd' : '-'}${formatPermissions(e.mode)}',
+                      style: TextStyle(
+                        fontFamily: monoFont,
+                        package: monoPackage,
+                        fontSize: 11,
+                        color: cs.mutedForeground,
+                      ),
+                    ),
+                  ),
+                  if (remote)
+                    SizedBox(
+                      width: 90,
+                      child: Text(
+                        [e.owner, e.group].whereType<String>().join(':'),
+                        overflow: TextOverflow.ellipsis,
+                      ).xSmall().muted(),
+                    ),
+                ],
+              ),
+            ),
+          );
+          final dragEntries = sel ? selection : [e];
+          return ContextMenu(
+            items: _menu(e),
+            child: Draggable<FileDragData>(
+              data: FileDragData(remote: remote, entries: dragEntries),
+              dragAnchorStrategy: pointerDragAnchorStrategy,
+              feedback: Container(
+                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.xs),
+                decoration: BoxDecoration(
+                  color: cs.popover,
+                  border: Border.all(color: cs.border),
+                  borderRadius: BorderRadius.circular(theme.radiusMd),
+                ),
+                child: Text(
+                  dragEntries.length == 1 ? dragEntries.first.name : '${dragEntries.length} items',
+                  style: TextStyle(fontSize: 12, color: cs.foreground),
+                ),
+              ),
+              child: row,
+            ),
+          );
+        },
+      );
+    }
+
+    Widget pane = DragTarget<FileDragData>(
+      onWillAcceptWithDetails: (d) => src != null && d.data.remote != remote,
+      onAcceptWithDetails: (d) => widget.onTransfer(d.data.entries),
+      builder: (context, candidates, _) => Container(
+        decoration: BoxDecoration(
+          border: Border.all(
+            color: candidates.isNotEmpty || _dropHover ? cs.primary : const Color(0x00000000),
+            width: 1.5,
+          ),
+        ),
+        child: ContextMenu(items: src == null ? const [] : _menu(null), child: body),
+      ),
+    );
+
+    if (widget.onOsDrop != null) {
+      pane = DropTarget(
+        enable: src != null,
+        onDragEntered: (_) => setState(() => _dropHover = true),
+        onDragExited: (_) => setState(() => _dropHover = false),
+        onDragDone: (d) {
+          setState(() => _dropHover = false);
+          if (_dir != null) widget.onOsDrop!(d.files.map((f) => f.path).toList(), _dir!);
+        },
+        child: pane,
+      );
+    }
+
+    return Focus(
+      focusNode: _focus,
+      onKeyEvent: _onKey,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          toolbar,
+          header,
+          if (_loading && _entries.isNotEmpty) const LinearProgressIndicator(minHeight: 1),
+          Expanded(child: pane),
+          Container(
+            height: 22,
+            padding: const EdgeInsets.symmetric(horizontal: Space.md),
+            decoration: BoxDecoration(
+              border: Border(top: BorderSide(color: cs.border)),
+            ),
+            alignment: Alignment.centerLeft,
+            child: Text(
+              src == null
+                  ? ''
+                  : '${visible.length} items${_selected.isEmpty ? '' : ' · ${_selected.length} selected'}'
+                        '${_selected.isEmpty ? '' : ' · ${formatBytes(selection.fold<int>(0, (s, e) => s + (e.size ?? 0)))}'}',
+            ).xSmall().muted(),
+          ),
+        ],
+      ),
+    );
+  }
+}

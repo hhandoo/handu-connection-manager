@@ -1,0 +1,201 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
+
+import '../../core/errors/app_exception.dart';
+import '../../core/platform/platform_info.dart';
+import 'remote_fs.dart';
+
+/// One row in a file pane, local or remote.
+class FileEntry {
+  const FileEntry({
+    required this.name,
+    required this.path,
+    required this.isDirectory,
+    this.isSymlink = false,
+    this.size,
+    this.modified,
+    this.mode,
+    this.owner,
+    this.group,
+  });
+
+  final String name;
+  final String path;
+  final bool isDirectory;
+  final bool isSymlink;
+  final int? size;
+  final DateTime? modified;
+  final int? mode;
+  final String? owner;
+  final String? group;
+
+  bool get isHidden => name.startsWith('.');
+}
+
+/// What a file pane can browse.
+abstract interface class FileSource {
+  bool get isRemote;
+  p.Context get pathContext;
+  Future<String> home();
+  Future<List<FileEntry>> list(String dir);
+  Future<void> mkdir(String path);
+  Future<void> rename(String from, String to);
+  Future<void> delete(FileEntry entry);
+  Future<void> chmod(String path, int mode);
+  Future<bool> exists(String path);
+}
+
+class LocalFileSource implements FileSource {
+  const LocalFileSource();
+
+  @override
+  bool get isRemote => false;
+
+  @override
+  p.Context get pathContext => p.context;
+
+  @override
+  Future<String> home() async => PlatformInfo.homeDirectory;
+
+  @override
+  Future<List<FileEntry>> list(String dir) async {
+    final d = Directory(dir);
+    if (!await d.exists()) throw AppException(FailureKind.notFound, 'Folder not found: $dir');
+    final result = <FileEntry>[];
+    try {
+      await for (final e in d.list(followLinks: false)) {
+        final isLink = e is Link;
+        FileStat stat;
+        try {
+          stat = isLink ? await FileStat.stat(e.path) : await e.stat();
+        } on FileSystemException {
+          stat = await e.stat();
+        }
+        final isDir = stat.type == FileSystemEntityType.directory;
+        result.add(
+          FileEntry(
+            name: p.basename(e.path),
+            path: e.path,
+            isDirectory: isDir,
+            isSymlink: isLink,
+            size: isDir ? null : stat.size,
+            modified: stat.modified,
+            mode: Platform.isWindows ? null : stat.mode & 0x1FF,
+          ),
+        );
+      }
+    } on FileSystemException catch (e) {
+      throw AppException.from(e, action: 'Listing $dir');
+    }
+    result.sort(_compare);
+    return result;
+  }
+
+  @override
+  Future<void> mkdir(String path) => _wrap('Creating folder', () => Directory(path).create());
+
+  @override
+  Future<void> rename(String from, String to) async {
+    if (await exists(to)) throw AppException(FailureKind.validation, '${p.basename(to)} already exists.');
+    final type = await FileSystemEntity.type(from, followLinks: false);
+    await _wrap(
+      'Renaming',
+      () => switch (type) {
+        FileSystemEntityType.directory => Directory(from).rename(to),
+        FileSystemEntityType.link => Link(from).rename(to),
+        _ => File(from).rename(to),
+      },
+    );
+  }
+
+  @override
+  Future<void> delete(FileEntry entry) => _wrap('Deleting ${entry.name}', () async {
+    if (entry.isSymlink) {
+      await Link(entry.path).delete();
+    } else if (entry.isDirectory) {
+      await Directory(entry.path).delete(recursive: true);
+    } else {
+      await File(entry.path).delete();
+    }
+  });
+
+  @override
+  Future<void> chmod(String path, int mode) async {
+    if (Platform.isWindows) throw AppException(FailureKind.unsupported, 'Permissions are not supported on Windows.');
+    final r = await Process.run('chmod', [mode.toRadixString(8), path]);
+    if (r.exitCode != 0) throw AppException(FailureKind.storage, 'chmod failed: ${r.stderr}'.trim());
+  }
+
+  @override
+  Future<bool> exists(String path) async =>
+      await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
+
+  static Future<T> _wrap<T>(String action, Future<T> Function() body) async {
+    try {
+      return await body();
+    } on Object catch (e) {
+      throw AppException.from(e, action: action);
+    }
+  }
+}
+
+class RemoteFileSource implements FileSource {
+  RemoteFileSource(this.fs);
+  final RemoteFs fs;
+
+  @override
+  bool get isRemote => true;
+
+  @override
+  p.Context get pathContext => posix;
+
+  @override
+  Future<String> home() => fs.home();
+
+  @override
+  Future<List<FileEntry>> list(String dir) async {
+    final entries = await fs.list(dir);
+    return [
+      for (final e in entries)
+        FileEntry(
+          name: e.name,
+          path: e.path,
+          isDirectory: e.isDirectory,
+          isSymlink: e.isSymlink,
+          size: e.isDirectory ? null : e.size,
+          modified: e.modified,
+          mode: e.mode == null ? null : e.mode! & 0x1FF,
+          owner: e.owner ?? e.uid?.toString(),
+          group: e.group ?? e.gid?.toString(),
+        ),
+    ];
+  }
+
+  @override
+  Future<void> mkdir(String path) => fs.mkdir(path);
+
+  @override
+  Future<void> rename(String from, String to) async {
+    if (await exists(to)) throw AppException(FailureKind.validation, '${posix.basename(to)} already exists.');
+    await fs.rename(from, to);
+  }
+
+  @override
+  Future<void> delete(FileEntry entry) async {
+    await fs.delete(
+      RemoteEntry(name: entry.name, path: entry.path, isDirectory: entry.isDirectory, isSymlink: entry.isSymlink),
+    );
+  }
+
+  @override
+  Future<void> chmod(String path, int mode) => fs.chmod(path, mode);
+
+  @override
+  Future<bool> exists(String path) async => await fs.statOrNull(path) != null;
+}
+
+int _compare(FileEntry a, FileEntry b) {
+  if (a.isDirectory != b.isDirectory) return a.isDirectory ? -1 : 1;
+  return a.name.toLowerCase().compareTo(b.name.toLowerCase());
+}

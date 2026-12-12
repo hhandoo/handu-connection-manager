@@ -1,0 +1,342 @@
+import 'dart:async';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:flutter/services.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
+import '../../../core/utilities/format.dart';
+import '../../../domain/services/known_hosts.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../ssh_interaction.dart';
+
+/// [SshInteraction] implemented with modal dialogs on the root navigator.
+/// Prompts are serialised so concurrent connections never stack dialogs.
+class DialogSshInteraction implements SshInteraction {
+  DialogSshInteraction(this._navigatorKey);
+  final GlobalKey<NavigatorState> _navigatorKey;
+  Future<void> _queue = Future.value();
+
+  Future<T> _serial<T>(Future<T> Function(BuildContext context) body) {
+    final completer = Completer<T>();
+    _queue = _queue.then((_) async {
+      final context = _navigatorKey.currentContext;
+      if (context == null || !context.mounted) {
+        completer.completeError(AppException(FailureKind.cancelled, 'No window available for the prompt.'));
+        return;
+      }
+      try {
+        completer.complete(await body(context));
+      } on Object catch (e, st) {
+        completer.completeError(e, st);
+      }
+    });
+    return completer.future;
+  }
+
+  @override
+  Future<HostKeyDecision> confirmHostKey(HostKeyPromptRequest request) => _serial((context) async {
+    final result = await showAppDialog<HostKeyDecision>(
+      context,
+      (ctx) => _HostKeyDialog(request: request),
+      dismissible: false,
+    );
+    return result ?? HostKeyDecision.reject;
+  });
+
+  @override
+  Future<SecretAnswer?> requestPassword(PromptTarget target, {bool retry = false}) => _serial(
+    (context) => showAppDialog<SecretAnswer>(
+      context,
+      (ctx) => _SecretDialog(
+        title: retry ? 'Password rejected' : 'Password required',
+        message: retry
+            ? 'The server rejected the password for ${target.display}. Try again.'
+            : 'Enter the password for ${target.display}.',
+        label: 'Password',
+        rememberLabel: 'Save in ${_storeName()}',
+        error: retry,
+      ),
+      dismissible: false,
+    ),
+  );
+
+  @override
+  Future<SecretAnswer?> requestPassphrase(String keyLabel, {bool retry = false}) => _serial(
+    (context) => showAppDialog<SecretAnswer>(
+      context,
+      (ctx) => _SecretDialog(
+        title: retry ? 'Incorrect passphrase' : 'Key passphrase',
+        message: retry
+            ? 'That passphrase did not unlock "$keyLabel". Try again.'
+            : 'The private key "$keyLabel" is encrypted. Enter its passphrase.',
+        label: 'Passphrase',
+        rememberLabel: 'Remember passphrase in ${_storeName()}',
+        error: retry,
+      ),
+      dismissible: false,
+    ),
+  );
+
+  @override
+  Future<List<String>?> keyboardInteractive(PromptTarget target, SSHUserInfoRequest request) => _serial(
+    (context) => showAppDialog<List<String>>(
+      context,
+      (ctx) => _KeyboardInteractiveDialog(target: target, request: request),
+      dismissible: false,
+    ),
+  );
+
+  static String _storeName() => 'the system keychain';
+}
+
+class _HostKeyDialog extends StatelessWidget {
+  const _HostKeyDialog({required this.request});
+  final HostKeyPromptRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final changed = request.status == HostKeyStatus.changed;
+    final name = KnownHostsMatcher.canonicalName(request.host, request.port);
+    final danger = theme.colorScheme.destructive;
+
+    Widget fingerprintBox(String label, String type, String fp, {Color? accent}) => Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(Space.md),
+      margin: const EdgeInsets.only(top: Space.sm),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.muted,
+        borderRadius: BorderRadius.circular(theme.radiusMd),
+        border: Border.all(color: accent ?? theme.colorScheme.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label).xSmall().muted(),
+          const SizedBox(height: 2),
+          Text(type).small().medium(),
+          const SizedBox(height: 2),
+          SelectableText(
+            fp,
+            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+
+    return AppDialog(
+      title: changed ? 'WARNING: host key has changed' : 'Verify host identity',
+      subtitle: name,
+      icon: changed ? LucideIcons.shieldAlert : LucideIcons.shield,
+      iconColor: changed ? danger : null,
+      width: 560,
+      actions: changed
+          ? [
+              // No "connect once" for a changed key: the user must either
+              // abort or explicitly replace the stored key.
+              PrimaryButton(
+                onPressed: () => Navigator.of(context).pop(HostKeyDecision.reject),
+                child: const Text('Abort connection'),
+              ),
+              DestructiveButton(
+                onPressed: () => Navigator.of(context).pop(HostKeyDecision.trust),
+                child: const Text('Replace key & connect'),
+              ),
+            ]
+          : [
+              OutlineButton(
+                onPressed: () => Navigator.of(context).pop(HostKeyDecision.reject),
+                child: const Text('Cancel'),
+              ),
+              OutlineButton(
+                onPressed: () => Navigator.of(context).pop(HostKeyDecision.acceptOnce),
+                child: const Text('Connect once'),
+              ),
+              PrimaryButton(
+                onPressed: () => Navigator.of(context).pop(HostKeyDecision.trust),
+                child: const Text('Trust & connect'),
+              ),
+            ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (changed)
+            Container(
+              padding: const EdgeInsets.all(Space.md),
+              decoration: BoxDecoration(
+                color: danger.withValues(alpha: 0.1),
+                border: Border.all(color: danger.withValues(alpha: 0.6)),
+                borderRadius: BorderRadius.circular(theme.radiusMd),
+              ),
+              child: const Text(
+                'The server presented a different host key than the one you trusted before. '
+                'Someone could be intercepting this connection (man-in-the-middle attack), '
+                'or the server may have been reinstalled or had its keys rotated. '
+                'Do not continue unless you have verified the new fingerprint with the server administrator.',
+              ).small(),
+            )
+          else
+            Text(
+              request.status == HostKeyStatus.newKeyType
+                  ? 'This host is known, but it now offers a ${request.keyType} key that has not been trusted yet. '
+                        'Compare the fingerprint with one obtained from the server (for example `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub`).'
+                  : 'This is the first connection to this host. Compare the fingerprint with one obtained from the server '
+                        '(for example `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub`) before trusting it.',
+            ).small(),
+          const SizedBox(height: Space.sm),
+          fingerprintBox(
+            changed ? 'New key (presented now)' : 'Key fingerprint',
+            request.keyType,
+            request.fingerprint,
+            accent: changed ? danger : null,
+          ),
+          for (final old in request.previous)
+            fingerprintBox(changed ? 'Previously trusted key' : 'Already trusted key', old.keyType, old.fingerprint),
+          if (request.previous.isNotEmpty && request.previous.first.lastSeenAt != null) ...[
+            const SizedBox(height: Space.xs),
+            Text('Last seen ${formatDateTime(request.previous.first.lastSeenAt!)}').xSmall().muted(),
+          ],
+          const SizedBox(height: Space.sm),
+          Row(
+            children: [
+              GhostButton(
+                size: ButtonSize.small,
+                leading: const Icon(LucideIcons.copy, size: 13),
+                onPressed: () => Clipboard.setData(ClipboardData(text: request.fingerprint)),
+                child: const Text('Copy fingerprint'),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SecretDialog extends StatefulWidget {
+  const _SecretDialog({
+    required this.title,
+    required this.message,
+    required this.label,
+    required this.rememberLabel,
+    this.error = false,
+  });
+  final String title;
+  final String message;
+  final String label;
+  final String rememberLabel;
+  final bool error;
+
+  @override
+  State<_SecretDialog> createState() => _SecretDialogState();
+}
+
+class _SecretDialogState extends State<_SecretDialog> {
+  final _controller = TextEditingController();
+  bool _remember = false;
+
+  @override
+  void dispose() {
+    _controller.clear();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    if (_controller.text.isEmpty) return;
+    Navigator.of(context).pop(SecretAnswer(_controller.text, remember: _remember));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppDialog(
+      title: widget.title,
+      width: 440,
+      icon: LucideIcons.keyRound,
+      iconColor: widget.error ? theme.colorScheme.destructive : null,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        PrimaryButton(onPressed: _submit, child: const Text('Continue')),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(widget.message).small(),
+          const SizedBox(height: Space.md),
+          TextField(
+            controller: _controller,
+            autofocus: true,
+            obscureText: true,
+            placeholder: Text(widget.label),
+            onSubmitted: (_) => _submit(),
+            features: const [InputFeature.passwordToggle()],
+          ),
+          const SizedBox(height: Space.md),
+          Checkbox(
+            state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
+            onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
+            trailing: Text(widget.rememberLabel).small(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _KeyboardInteractiveDialog extends StatefulWidget {
+  const _KeyboardInteractiveDialog({required this.target, required this.request});
+  final PromptTarget target;
+  final SSHUserInfoRequest request;
+
+  @override
+  State<_KeyboardInteractiveDialog> createState() => _KeyboardInteractiveDialogState();
+}
+
+class _KeyboardInteractiveDialogState extends State<_KeyboardInteractiveDialog> {
+  late final _controllers = [for (final _ in widget.request.prompts) TextEditingController()];
+
+  @override
+  void dispose() {
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _submit() => Navigator.of(context).pop([for (final c in _controllers) c.text]);
+
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.request;
+    return AppDialog(
+      title: r.name.isNotEmpty ? r.name : 'Authentication',
+      subtitle: widget.target.display,
+      width: 460,
+      icon: LucideIcons.lock,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        PrimaryButton(onPressed: _submit, child: const Text('Continue')),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (r.instruction.isNotEmpty) ...[Text(r.instruction).small(), const SizedBox(height: Space.md)],
+          for (var i = 0; i < r.prompts.length; i++) ...[
+            Text(r.prompts[i].promptText.trim()).small().medium(),
+            const SizedBox(height: Space.xs),
+            TextField(
+              controller: _controllers[i],
+              autofocus: i == 0,
+              obscureText: !r.prompts[i].echo,
+              onSubmitted: (_) => i == r.prompts.length - 1 ? _submit() : null,
+            ),
+            const SizedBox(height: Space.md),
+          ],
+        ],
+      ),
+    );
+  }
+}
