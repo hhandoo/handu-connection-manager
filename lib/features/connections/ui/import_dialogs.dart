@@ -299,7 +299,7 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
         content = await ref
             .read(backupServiceProvider)
             .export(ExportOptions(includeSecrets: _secrets, passphrase: _encrypt || _secrets ? _pass.text : null));
-        fileName = 'handu-ssh-manager-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
+        fileName = 'handu-connection-manager-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
       }
       final uri = await FilePicker.saveFile(
         fileName: fileName,
@@ -335,8 +335,9 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
             child: AppSelect<_ExportFormat>(
               value: _format,
               options: _ExportFormat.values,
-              label: (f) =>
-                  f == _ExportFormat.json ? 'Handu SSH Manager (JSON) — re-importable' : 'OpenSSH config — hosts only',
+              label: (f) => f == _ExportFormat.json
+                  ? 'Handu Connection Manager (JSON) — re-importable'
+                  : 'OpenSSH config — hosts only',
               onChanged: (v) => setState(() => _format = v ?? _ExportFormat.json),
             ),
           ),
@@ -403,7 +404,7 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
 
 Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
   final picked = await FilePicker.pickFiles(
-    dialogTitle: 'Select a Handu SSH Manager export',
+    dialogTitle: 'Select a Handu Connection Manager export',
     type: FileType.custom,
     allowedExtensions: ['json'],
   );

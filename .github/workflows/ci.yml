@@ -86,6 +86,8 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
+      - name: Install unzip (the Flutter action needs it; the image lacks it)
+        run: choco install unzip --no-progress -y
       - uses: subosito/flutter-action@v2
         with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
       - run: flutter pub get
@@ -102,7 +104,7 @@ jobs:
         run: |
           choco install innosetup --no-progress -y
           $version = (Select-String -Path pubspec.yaml -Pattern '^version: *([^+ ]+)').Matches[0].Groups[1].Value
-          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\handu_ssh_manager.iss
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\handu_connection_manager.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - uses: actions/upload-artifact@v7
         with: { name: windows, path: dist/, if-no-files-found: error }
@@ -118,7 +120,7 @@ jobs:
       - run: flutter test --exclude-tags integration
       - run: flutter build macos --release
       - name: Check that the app runs on Intel and Apple Silicon
-        run: lipo build/macos/Build/Products/Release/handu_ssh_manager.app/Contents/MacOS/handu_ssh_manager -verify_arch x86_64 arm64
+        run: lipo build/macos/Build/Products/Release/handu_connection_manager.app/Contents/MacOS/handu_connection_manager -verify_arch x86_64 arm64
       - run: tool/package_macos.sh
       - uses: actions/upload-artifact@v7
         with: { name: macos, path: dist/, if-no-files-found: error }

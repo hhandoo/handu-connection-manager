@@ -31,6 +31,6 @@ if [ "${current%%+*}" != "$version" ]; then
   sed -i.bak "s/^version: .*/version: $version+$((build + 1))/" pubspec.yaml && rm pubspec.yaml.bak
   git commit --quiet -m "Release $version" pubspec.yaml
 fi
-git tag -a "$tag" -m "Handu SSH Manager $version"
+git tag -a "$tag" -m "Handu Connection Manager $version"
 git push --atomic origin main "$tag"
-echo "Building. Follow it at https://github.com/hhandoo/handu-ssh-manager/actions"
+echo "Building. Follow it at https://github.com/hhandoo/handu-connection-manager/actions"

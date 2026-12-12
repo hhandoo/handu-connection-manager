@@ -1,11 +1,11 @@
 ; Inno Setup 6 script. Build from the repository root after
 ; `flutter build windows --release`:
-;   iscc /DAppVersion=1.0.0 packaging\windows\handu_ssh_manager.iss
+;   iscc /DAppVersion=1.0.0 packaging\windows\handu_connection_manager.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName "Handu SSH Manager"
-#define AppExe "handu_ssh_manager.exe"
+#define AppName "Handu Connection Manager"
+#define AppExe "handu_connection_manager.exe"
 
 [Setup]
 ; Never change AppId: it identifies the installation for upgrades.
@@ -23,7 +23,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SourceDir=..\..
 OutputDir=dist
-OutputBaseFilename=handu-ssh-manager-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=handu-connection-manager-{#AppVersion}-windows-x64-setup
 SetupIconFile=windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2

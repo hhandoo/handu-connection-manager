@@ -17,16 +17,16 @@ import 'theme/app_theme.dart';
 
 final _log = Logger('app');
 
-class HanduSshManagerApp extends ConsumerStatefulWidget {
-  const HanduSshManagerApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
+class HanduConnectionManagerApp extends ConsumerStatefulWidget {
+  const HanduConnectionManagerApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
   final String initialLocation;
   final bool restoreWorkspace;
 
   @override
-  ConsumerState<HanduSshManagerApp> createState() => _HanduSshManagerAppState();
+  ConsumerState<HanduConnectionManagerApp> createState() => _HanduConnectionManagerAppState();
 }
 
-class _HanduSshManagerAppState extends ConsumerState<HanduSshManagerApp> {
+class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManagerApp> {
   late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation);
   final _autoStarted = <String>{};
 

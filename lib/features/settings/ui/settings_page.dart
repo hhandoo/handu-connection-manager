@@ -878,7 +878,7 @@ class _Data extends ConsumerWidget {
     if (uri == null || !context.mounted) return;
     final dir = uri.toFilePath();
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').substring(0, 19);
-    final path = p.join(dir, 'handu-ssh-manager-$stamp.sqlite');
+    final path = p.join(dir, 'handu-connection-manager-$stamp.sqlite');
     final ok = await guarded(context, () async {
       await ref.read(databaseProvider).backupTo(path);
       return true;
@@ -937,7 +937,7 @@ class _Data extends ConsumerWidget {
               ),
               SettingRow(
                 title: 'Import',
-                description: 'Merge a Handu SSH Manager export into this installation.',
+                description: 'Merge a Handu Connection Manager export into this installation.',
                 control: OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => importJsonExport(context, ref),
@@ -1100,7 +1100,7 @@ class _DiagnosticsState extends ConsumerState<_Diagnostics> {
                 size: ButtonSize.small,
                 onPressed: () async {
                   final uri = await FilePicker.saveFile(
-                    fileName: 'handu-ssh-manager-diagnostics.txt',
+                    fileName: 'handu-connection-manager-diagnostics.txt',
                     bytes: utf8.encode(_report()),
                   );
                   if (uri != null && context.mounted) showSuccess(context, 'Saved ${uri.toFilePath()}');

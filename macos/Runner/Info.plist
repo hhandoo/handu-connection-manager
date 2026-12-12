@@ -13,13 +13,13 @@
 	<key>CFBundleInfoDictionaryVersion</key>
 	<string>6.0</string>
 	<key>CFBundleDisplayName</key>
-	<string>Handu SSH Manager</string>
+	<string>Handu Connection Manager</string>
 	<key>LSApplicationCategoryType</key>
 	<string>public.app-category.developer-tools</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Handu SSH Manager connects to the servers you choose, including ones on your local network.</string>
+	<string>Handu Connection Manager connects to the servers you choose, including ones on your local network.</string>
 	<key>CFBundleName</key>
-	<string>Handu SSH Manager</string>
+	<string>Handu Connection Manager</string>
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>

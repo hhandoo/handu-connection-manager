@@ -1,5 +1,5 @@
-name: handu_ssh_manager
-description: "Handu SSH Manager - SSH connections, terminals, SFTP and port forwarding"
+name: handu_connection_manager
+description: "Handu Connection Manager - SSH connections, terminals, SFTP and port forwarding"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev

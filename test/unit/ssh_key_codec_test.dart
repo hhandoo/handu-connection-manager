@@ -2,8 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:handu_ssh_manager/core/errors/app_exception.dart';
-import 'package:handu_ssh_manager/domain/services/ssh_key_codec.dart';
+import 'package:handu_connection_manager/core/errors/app_exception.dart';
+import 'package:handu_connection_manager/domain/services/ssh_key_codec.dart';
 
 bool get _hasSshKeygen {
   try {

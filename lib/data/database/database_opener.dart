@@ -120,7 +120,7 @@ class DatabaseOpener {
             .map((r) => r['name'] as String)
             .toSet();
         if (!tables.contains('connections') || !tables.contains('known_hosts')) {
-          return 'Not a Handu SSH Manager database';
+          return 'Not a Handu Connection Manager database';
         }
         if (version > AppMigrations.currentVersion) {
           return 'Backup was made by a newer version (schema v$version)';

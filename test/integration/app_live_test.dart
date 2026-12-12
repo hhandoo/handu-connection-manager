@@ -11,15 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:handu_ssh_manager/app/app.dart';
-import 'package:handu_ssh_manager/app/providers.dart';
-import 'package:handu_ssh_manager/app/router.dart';
-import 'package:handu_ssh_manager/domain/entities/entities.dart';
-import 'package:handu_ssh_manager/features/ssh/ui/dialog_ssh_interaction.dart';
-import 'package:handu_ssh_manager/features/terminal/terminal_session.dart';
-import 'package:handu_ssh_manager/features/terminal/ui/terminal_workspace.dart';
-import 'package:handu_ssh_manager/features/terminal/workspace_controller.dart';
-import 'package:handu_ssh_manager/features/terminal/workspace_model.dart';
+import 'package:handu_connection_manager/app/app.dart';
+import 'package:handu_connection_manager/app/providers.dart';
+import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
+import 'package:handu_connection_manager/features/terminal/terminal_session.dart';
+import 'package:handu_connection_manager/features/terminal/ui/terminal_workspace.dart';
+import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
+import 'package:handu_connection_manager/features/terminal/workspace_model.dart';
 import 'package:xterm2/xterm.dart' show TerminalView;
 
 import '../support/fonts.dart';
@@ -95,11 +95,11 @@ void main() {
               secretStoreProvider.overrideWithValue(env.secrets),
               sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
             ],
-            child: const HanduSshManagerApp(initialLocation: '/connections'),
+            child: const HanduConnectionManagerApp(initialLocation: '/connections'),
           ),
         ),
       );
-      final container = ProviderScope.containerOf(tester.element(find.byType(HanduSshManagerApp)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)));
       final workspace = container.read(workspaceProvider.notifier);
       await until(() => find.text('Live server').evaluate().isNotEmpty, 'the connection list');
 

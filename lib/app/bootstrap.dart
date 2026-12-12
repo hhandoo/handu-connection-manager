@@ -88,7 +88,7 @@ Future<void> _start(Directory? dataDirectory) async {
           ),
         ),
       ],
-      child: HanduSshManagerApp(
+      child: HanduConnectionManagerApp(
         initialLocation: opened.recoveredFrom != null ? '/settings?section=data' : '/dashboard',
         restoreWorkspace: settings.startupBehavior == StartupBehavior.restoreWorkspace,
       ),

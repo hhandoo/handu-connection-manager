@@ -41,7 +41,7 @@ jobs:
           for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg'; do
             compgen -G "$pattern" > /dev/null || { echo "::error::No $pattern was built"; exit 1; }
           done
-          sha256sum handu-ssh-manager-* > SHA256SUMS
+          sha256sum handu-connection-manager-* > SHA256SUMS
           cat SHA256SUMS
       - name: Publish
         env:
@@ -51,5 +51,5 @@ jobs:
           flags=()
           case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag --title "Handu SSH Manager ${GITHUB_REF_NAME#v}" \
+            --verify-tag --title "Handu Connection Manager ${GITHUB_REF_NAME#v}" \
             --notes-file .github/release-notes.md --generate-notes "${flags[@]}"

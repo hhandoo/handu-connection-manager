@@ -304,7 +304,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
             const SizedBox(height: Space.sm),
             _ImportChoice(
               icon: LucideIcons.database,
-              title: 'Handu SSH Manager export',
+              title: 'Handu Connection Manager export',
               body: 'A JSON export from this app, encrypted or plain.',
               onTap: () => Navigator.of(ctx).pop(1),
             ),

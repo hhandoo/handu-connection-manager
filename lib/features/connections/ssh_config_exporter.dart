@@ -23,7 +23,7 @@ class SshConfigExporter {
       aliases[p.id] = candidate;
     }
     final b = StringBuffer(
-      '# Exported by Handu SSH Manager on ${DateTime.now().toIso8601String()}\n# Contains no passwords or private keys.\n',
+      '# Exported by Handu Connection Manager on ${DateTime.now().toIso8601String()}\n# Contains no passwords or private keys.\n',
     );
     for (final p in profiles) {
       b

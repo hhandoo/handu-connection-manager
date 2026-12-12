@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_ssh_manager/core/errors/app_exception.dart';
-import 'package:handu_ssh_manager/data/secure/secure_secret_store.dart';
-import 'package:handu_ssh_manager/domain/entities/entities.dart';
-import 'package:handu_ssh_manager/domain/services/ssh_key_codec.dart';
-import 'package:handu_ssh_manager/features/settings/app_lock.dart';
-import 'package:handu_ssh_manager/features/settings/backup_service.dart';
-import 'package:handu_ssh_manager/features/ssh/ssh_target.dart';
+import 'package:handu_connection_manager/core/errors/app_exception.dart';
+import 'package:handu_connection_manager/data/secure/secure_secret_store.dart';
+import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_connection_manager/domain/services/ssh_key_codec.dart';
+import 'package:handu_connection_manager/features/settings/app_lock.dart';
+import 'package:handu_connection_manager/features/settings/backup_service.dart';
+import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
 
 import '../support/test_env.dart';
 
@@ -270,8 +270,8 @@ void main() {
         'not json',
         '[]',
         '{}',
-        '{"format":"handu-ssh-manager-export","version":99,"data":{}}',
-        '{"format":"handu-ssh-manager-export","version":1}',
+        '{"format":"handu-connection-manager-export","version":99,"data":{}}',
+        '{"format":"handu-connection-manager-export","version":1}',
       ]) {
         await expectLater(backup(env).import(bad), throwsA(isA<AppException>()), reason: bad);
       }

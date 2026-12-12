@@ -5,15 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:handu_ssh_manager/app/app.dart';
-import 'package:handu_ssh_manager/app/bootstrap.dart';
-import 'package:handu_ssh_manager/app/configuration/app_identity.dart';
-import 'package:handu_ssh_manager/app/providers.dart';
-import 'package:handu_ssh_manager/app/router.dart';
-import 'package:handu_ssh_manager/core/platform/app_window.dart';
-import 'package:handu_ssh_manager/domain/entities/entities.dart';
-import 'package:handu_ssh_manager/features/terminal/terminal_session.dart';
-import 'package:handu_ssh_manager/features/terminal/workspace_controller.dart';
+import 'package:handu_connection_manager/app/app.dart';
+import 'package:handu_connection_manager/app/bootstrap.dart';
+import 'package:handu_connection_manager/app/configuration/app_identity.dart';
+import 'package:handu_connection_manager/app/providers.dart';
+import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/core/platform/app_window.dart';
+import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_connection_manager/features/terminal/terminal_session.dart';
+import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../test/support/test_sshd.dart';
@@ -47,8 +47,8 @@ void main() {
     Future<ProviderContainer> launch() async {
       await bootstrap(dataDirectory: data);
       FlutterError.onError = testErrorHandler;
-      await until(() => find.byType(HanduSshManagerApp).evaluate().isNotEmpty, 'the app');
-      return ProviderScope.containerOf(tester.element(find.byType(HanduSshManagerApp)));
+      await until(() => find.byType(HanduConnectionManagerApp).evaluate().isNotEmpty, 'the app');
+      return ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)));
     }
 
     Future<void> quit(ProviderContainer container) async {

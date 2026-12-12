@@ -4,17 +4,17 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:handu_ssh_manager/shared/dialogs/app_dialogs.dart';
-import 'package:handu_ssh_manager/app/app.dart';
-import 'package:handu_ssh_manager/app/providers.dart';
-import 'package:handu_ssh_manager/app/router.dart';
-import 'package:handu_ssh_manager/domain/entities/entities.dart';
-import 'package:handu_ssh_manager/domain/services/known_hosts.dart';
-import 'package:handu_ssh_manager/features/settings/app_lock.dart';
-import 'package:handu_ssh_manager/features/ssh/ssh_interaction.dart';
-import 'package:handu_ssh_manager/features/ssh/ui/dialog_ssh_interaction.dart';
-import 'package:handu_ssh_manager/features/terminal/workspace_controller.dart';
-import 'package:handu_ssh_manager/shared/widgets/common.dart';
+import 'package:handu_connection_manager/shared/dialogs/app_dialogs.dart';
+import 'package:handu_connection_manager/app/app.dart';
+import 'package:handu_connection_manager/app/providers.dart';
+import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_connection_manager/domain/services/known_hosts.dart';
+import 'package:handu_connection_manager/features/settings/app_lock.dart';
+import 'package:handu_connection_manager/features/ssh/ssh_interaction.dart';
+import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
+import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
+import 'package:handu_connection_manager/shared/widgets/common.dart';
 
 import '../support/fonts.dart';
 import '../support/test_env.dart';
@@ -130,7 +130,7 @@ void main() {
           sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
           startupInfoProvider.overrideWithValue(const StartupInfo(databasePath: '/tmp/x.sqlite', version: '1.0.0')),
         ],
-        child: HanduSshManagerApp(initialLocation: location),
+        child: HanduConnectionManagerApp(initialLocation: location),
       ),
     );
     await settle(tester);
@@ -240,7 +240,7 @@ void main() {
     await settle(tester);
     final profile = (await tester.runAsync(env.terminalProfiles.getAll))!.single;
     expect((profile.name, profile.fontSize), ('Big text', 20));
-    final container = ProviderScope.containerOf(tester.element(find.byType(HanduSshManagerApp)));
+    final container = ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)));
     expect(container.read(settingsProvider).terminal.fontSize, const AppSettings().terminal.fontSize);
     expect(tester.takeException(), isNull);
     await finish(tester, env);

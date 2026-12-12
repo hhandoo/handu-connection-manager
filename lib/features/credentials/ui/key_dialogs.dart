@@ -204,7 +204,7 @@ class _GenerateKeyDialog extends ConsumerStatefulWidget {
 
 class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
   final _label = TextEditingController(text: 'id_ed25519');
-  late final _comment = TextEditingController(text: '${PlatformInfo.localUserName}@handu-ssh-manager');
+  late final _comment = TextEditingController(text: '${PlatformInfo.localUserName}@handu-connection-manager');
   final _passphrase = TextEditingController();
   final _confirm = TextEditingController();
   KeyAlgorithmChoice _algorithm = KeyAlgorithmChoice.ed25519;

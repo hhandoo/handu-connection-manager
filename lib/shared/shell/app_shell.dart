@@ -365,12 +365,13 @@ class TopBar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          // Brand: as wide as the expanded sidebar, so the full name fits.
-          SizedBox(
-            width: Chrome.sidebarWidth,
+          // Brand: at least as wide as the expanded sidebar; the name is never cut.
+          ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: Chrome.sidebarWidth),
             child: Padding(
-              padding: const EdgeInsets.only(left: Space.lg),
+              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
               child: Row(
+                mainAxisSize: MainAxisSize.min,
                 children: [
                   Container(
                     width: 22,
@@ -382,7 +383,7 @@ class TopBar extends ConsumerWidget {
                     child: Icon(LucideIcons.terminal, size: 13, color: theme.colorScheme.primaryForeground),
                   ),
                   const SizedBox(width: Space.sm),
-                  Flexible(child: const Text(AppIdentity.name, overflow: TextOverflow.ellipsis).small().semiBold()),
+                  const Text(AppIdentity.name).small().semiBold(),
                 ],
               ),
             ),

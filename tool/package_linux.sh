@@ -6,7 +6,7 @@ set -euo pipefail
 umask 022
 cd "$(dirname "$0")/.."
 
-app_id=io.github.hhandoo.handu_ssh_manager
+app_id=io.github.hhandoo.handu_connection_manager
 version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
 # Debian and RPM sort 1.0.0~beta.1 before 1.0.0, and reject or misread "-".
 pkg_version=${version/-/\~}
@@ -16,10 +16,10 @@ case "$(uname -m)" in
   *) echo "Unsupported architecture: $(uname -m)" >&2; exit 1 ;;
 esac
 bundle=build/linux/$flutter_arch/release/bundle
-[ -x "$bundle/handu_ssh_manager" ] || { echo "Run 'flutter build linux --release' first." >&2; exit 1; }
+[ -x "$bundle/handu_connection_manager" ] || { echo "Run 'flutter build linux --release' first." >&2; exit 1; }
 
 mkdir -p dist
-name=handu-ssh-manager-$version-linux-$flutter_arch
+name=handu-connection-manager-$version-linux-$flutter_arch
 work=$(mktemp -d)
 trap 'rm -rf -- "${work:?}"' EXIT
 
@@ -28,23 +28,23 @@ tar -C "$work" -czf "dist/$name.tar.gz" "$name"
 echo "dist/$name.tar.gz"
 
 # The oldest glibc the build runs on depends on the build machine.
-glibc=$(objdump -T "$bundle/handu_ssh_manager" "$bundle"/lib/*.so | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -V | tail -1)
+glibc=$(objdump -T "$bundle/handu_connection_manager" "$bundle"/lib/*.so | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -V | tail -1)
 [ -n "$glibc" ] || { echo "Could not determine the required glibc version" >&2; exit 1; }
 echo "Requires glibc $glibc or later"
 
 # Common file tree for the .deb and .rpm.
 root=$work/root
-mkdir -p "$root/opt/handu-ssh-manager" "$root/usr/bin" "$root/usr/share/applications"
-cp -r "$bundle/." "$root/opt/handu-ssh-manager/"
-ln -s /opt/handu-ssh-manager/handu_ssh_manager "$root/usr/bin/handu-ssh-manager"
+mkdir -p "$root/opt/handu-connection-manager" "$root/usr/bin" "$root/usr/share/applications"
+cp -r "$bundle/." "$root/opt/handu-connection-manager/"
+ln -s /opt/handu-connection-manager/handu_connection_manager "$root/usr/bin/handu-connection-manager"
 cp "packaging/linux/$app_id.desktop" "$root/usr/share/applications/"
 for size in 64 128 256 512; do
   install -Dm644 "packaging/linux/icon-$size.png" "$root/usr/share/icons/hicolor/${size}x$size/apps/$app_id.png"
 done
 
 if command -v rpmbuild >/dev/null; then
-  cat > "$work/handu-ssh-manager.spec" <<SPEC
-Name: handu-ssh-manager
+  cat > "$work/handu-connection-manager.spec" <<SPEC
+Name: handu-connection-manager
 Version: $pkg_version
 Release: 1
 Summary: SSH connection manager with terminals, SFTP and port forwarding
@@ -57,13 +57,13 @@ keyring, and verifies host keys on every connection.
 %install
 cp -a "$root/." "%{buildroot}/"
 %files
-/opt/handu-ssh-manager
-/usr/bin/handu-ssh-manager
+/opt/handu-connection-manager
+/usr/bin/handu-connection-manager
 /usr/share/applications/$app_id.desktop
 /usr/share/icons/hicolor/*/apps/$app_id.png
 SPEC
   rpmbuild -bb --quiet --define "_topdir $work/rpm" --define "_build_id_links none" \
-    --define "__strip /bin/true" "$work/handu-ssh-manager.spec"
+    --define "__strip /bin/true" "$work/handu-connection-manager.spec"
   cp "$work"/rpm/RPMS/*/*.rpm "dist/$name.rpm"
   echo "dist/$name.rpm"
 else
@@ -73,7 +73,7 @@ fi
 if command -v dpkg-deb >/dev/null; then
   mkdir -p "$root/DEBIAN"
   cat > "$root/DEBIAN/control" <<CONTROL
-Package: handu-ssh-manager
+Package: handu-connection-manager
 Version: $pkg_version
 Architecture: $deb_arch
 Maintainer: ${DEB_MAINTAINER:-Harsh Handoo <handoo.harsh@gmail.com>}
@@ -101,7 +101,7 @@ if [ -n "$appimagetool" ]; then
   cp packaging/linux/icon-256.png "$appdir/$app_id.png"
   cat > "$appdir/AppRun" <<'APPRUN'
 #!/bin/sh
-exec "$(dirname "$(readlink -f "$0")")/handu_ssh_manager" "$@"
+exec "$(dirname "$(readlink -f "$0")")/handu_connection_manager" "$@"
 APPRUN
   chmod +x "$appdir/AppRun"
   ARCH=$(uname -m) "$appimagetool" --no-appstream "$appdir" "dist/$name.AppImage" >/dev/null

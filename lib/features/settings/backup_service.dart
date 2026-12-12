@@ -76,8 +76,8 @@ class BackupService {
   final TerminalProfileRepository terminalProfiles;
   final SecretStore secrets;
 
-  static const plainFormat = 'handu-ssh-manager-export';
-  static const encryptedFormat = 'handu-ssh-manager-encrypted';
+  static const plainFormat = 'handu-connection-manager-export';
+  static const encryptedFormat = 'handu-connection-manager-encrypted';
 
   Future<String> export(ExportOptions options) async {
     final hasPass = options.passphrase != null && options.passphrase!.isNotEmpty;
