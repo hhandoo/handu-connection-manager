@@ -400,7 +400,7 @@ class _ActionCard extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Container(
-          height: Layout.isPhone(context) ? null : 150,
+          height: Layout.isPhone(context) ? null : 160,
           margin: Layout.isPhone(context) ? const EdgeInsets.only(bottom: Space.md) : null,
           padding: const EdgeInsets.all(Space.lg),
           decoration: BoxDecoration(

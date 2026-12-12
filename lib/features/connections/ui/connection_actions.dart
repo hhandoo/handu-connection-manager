@@ -153,19 +153,29 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis).small().medium()),
-                          if (p.favorite) ...[
-                            const SizedBox(width: 4),
-                            const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
-                          ],
-                          if (p.environment != EnvironmentTag.none) ...[
-                            const SizedBox(width: Space.sm),
-                            Pill(label: p.environment.label, color: AppTheme.environmentColor(p.environment.name)),
-                          ],
-                          for (final t in p.tags.take(touch ? 1 : 3)) ...[const SizedBox(width: 4), Pill(label: t)],
-                        ],
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          // The name comes first: show only the tags that leave it some room.
+                          const tagWidth = 90.0, nameAndEnvironment = 230.0;
+                          final tags = ((constraints.maxWidth - nameAndEnvironment) ~/ (tagWidth + 4)).clamp(0, 3);
+                          return Row(
+                            children: [
+                              Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis).small().medium()),
+                              if (p.favorite) ...[
+                                const SizedBox(width: 4),
+                                const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+                              ],
+                              if (p.environment != EnvironmentTag.none) ...[
+                                const SizedBox(width: Space.sm),
+                                Pill(label: p.environment.label, color: AppTheme.environmentColor(p.environment.name)),
+                              ],
+                              for (final t in p.tags.take(tags)) ...[
+                                const SizedBox(width: 4),
+                                Pill(label: t, maxWidth: tagWidth),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                       Text(
                         [

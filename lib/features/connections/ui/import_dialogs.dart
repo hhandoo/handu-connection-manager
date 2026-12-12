@@ -14,6 +14,7 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/responsive.dart';
 import '../../settings/backup_service.dart';
 import '../ssh_config_exporter.dart';
 import '../ssh_config_importer.dart';
@@ -50,7 +51,7 @@ Future<void> showSshConfigImport(
   onLoaded?.call();
   await showAppDialog<void>(
     context,
-    (_) => _SshConfigImportDialog(
+    (_) => SshConfigImportDialog(
       path: PlatformInfo.isAndroid ? p.basename(file) : file,
       parsed: parsed,
       candidates: candidates,
@@ -59,17 +60,17 @@ Future<void> showSshConfigImport(
   );
 }
 
-class _SshConfigImportDialog extends ConsumerStatefulWidget {
-  const _SshConfigImportDialog({required this.path, required this.parsed, required this.candidates});
+class SshConfigImportDialog extends ConsumerStatefulWidget {
+  const SshConfigImportDialog({super.key, required this.path, required this.parsed, required this.candidates});
   final String path;
   final SshConfigParseResult parsed;
   final List<ImportCandidate> candidates;
 
   @override
-  ConsumerState<_SshConfigImportDialog> createState() => _SshConfigImportDialogState();
+  ConsumerState<SshConfigImportDialog> createState() => _SshConfigImportDialogState();
 }
 
-class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> {
+class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
   bool _identityFiles = true;
   String? _groupId;
   bool _busy = false;
@@ -192,13 +193,11 @@ class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> 
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    Text(c.host.alias).small().medium(),
-                                    if (c.duplicateOf != null) ...[
-                                      const SizedBox(width: Space.sm),
+                                TitleWithPills(
+                                  title: Text(c.host.alias, overflow: TextOverflow.ellipsis).small().medium(),
+                                  pills: [
+                                    if (c.duplicateOf != null)
                                       Pill(label: 'matches "${c.duplicateOf}"', color: StatusColors.staging),
-                                    ],
                                   ],
                                 ),
                                 Text(
@@ -223,9 +222,10 @@ class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> 
               ),
             ),
           const SizedBox(height: Space.md),
-          Row(
+          FieldRow(
             children: [
-              Expanded(
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: Space.sm),
                 child: Checkbox(
                   state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
                   onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
@@ -234,14 +234,11 @@ class _SshConfigImportDialogState extends ConsumerState<_SshConfigImportDialog> 
                   ),
                 ),
               ),
-              SizedBox(
-                width: 220,
-                child: AppSelect<String?>(
-                  value: _groupId,
-                  options: [null, ...groups.map((g) => g.id)],
-                  label: (id) => id == null ? 'No group' : tree.path(id),
-                  onChanged: (v) => setState(() => _groupId = v),
-                ),
+              AppSelect<String?>(
+                value: _groupId,
+                options: [null, ...groups.map((g) => g.id)],
+                label: (id) => id == null ? 'No group' : tree.path(id),
+                onChanged: (v) => setState(() => _groupId = v),
               ),
             ],
           ),

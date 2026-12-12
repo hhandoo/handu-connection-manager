@@ -187,29 +187,20 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          hashed ? 'Hashed host entry' : h.hostPattern,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontFamily: monoFont,
-                                            package: monoPackage,
-                                            fontSize: 12.5,
-                                          ),
-                                        ),
+                                  TitleWithPills(
+                                    title: Text(
+                                      hashed ? 'Hashed host entry' : h.hostPattern,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontFamily: monoFont,
+                                        package: monoPackage,
+                                        fontSize: 12.5,
                                       ),
-                                      const SizedBox(width: Space.sm),
+                                    ),
+                                    pills: [
                                       Pill(label: h.keyType),
-                                      if (h.revoked) ...[
-                                        const SizedBox(width: 4),
-                                        Pill(label: 'revoked', color: theme.colorScheme.destructive),
-                                      ],
-                                      if (h.source == KnownHostSource.imported) ...[
-                                        const SizedBox(width: 4),
-                                        const Pill(label: 'imported'),
-                                      ],
+                                      if (h.revoked) Pill(label: 'revoked', color: theme.colorScheme.destructive),
+                                      if (h.source == KnownHostSource.imported) const Pill(label: 'imported'),
                                     ],
                                   ),
                                   SelectableText(

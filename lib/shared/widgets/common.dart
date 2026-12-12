@@ -320,17 +320,40 @@ class IconAction extends StatelessWidget {
   }
 }
 
+/// A name followed by its [Pill]s. The name is cut short when it is too long,
+/// and pills that do not fit beside it move to the next line.
+class TitleWithPills extends StatelessWidget {
+  const TitleWithPills({super.key, required this.title, required this.pills});
+  final Widget title;
+  final List<Widget> pills;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 4,
+    runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Padding(padding: const EdgeInsets.only(right: 4), child: title),
+      ...pills,
+    ],
+  );
+}
+
 /// Compact coloured label (environment, tags).
 class Pill extends StatelessWidget {
-  const Pill({super.key, required this.label, this.color});
+  const Pill({super.key, required this.label, this.color, this.maxWidth = double.infinity});
   final String label;
   final Color? color;
+
+  /// Longer labels are cut short.
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = color ?? theme.colorScheme.mutedForeground;
     return Container(
+      constraints: BoxConstraints(maxWidth: maxWidth),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.12),
@@ -339,6 +362,8 @@ class Pill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w500, height: 1.4),
       ),
     );

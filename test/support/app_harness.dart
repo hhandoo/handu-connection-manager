@@ -17,6 +17,24 @@ final at = DateTime(2026, 1, 2);
 Future<void> seed(TestEnv env) async {
   await env.groups.upsert(const ConnectionGroup(id: 'g', name: 'Production'));
   final cred = await env.vault.savePassword(label: 'Deploy password', username: 'deploy', password: 'S3cret-Passw0rd');
+  await env.vault.savePassword(
+    label: 'A very long password name that must not push its row off the screen',
+    username: 'a-very-long-user-name.with-a-domain@corp.example.com',
+    password: 'S3cret-Passw0rd',
+  );
+  await env.keys.upsert(
+    SshKeyMetadata(
+      id: 'key',
+      label: 'A very long key name that must not push its row off the screen',
+      algorithm: 'ecdsa-sha2-nistp256',
+      publicKey: 'ecdsa-sha2-nistp256 AAAA',
+      fingerprint: 'SHA256:ohD8VZEXGWo6Ez8GSEJQ9WpafgLFsOfLOtGGQCQo6Og',
+      encrypted: true,
+      privateKeyRef: 'key-ref',
+      createdAt: at,
+      updatedAt: at,
+    ),
+  );
   for (var i = 0; i < 30; i++) {
     await env.connections.upsert(
       ConnectionProfile(
@@ -28,7 +46,9 @@ Future<void> seed(TestEnv env) async {
         username: 'deploy',
         groupId: i.isEven ? 'g' : null,
         credentialId: cred.id,
-        tags: const ['web', 'eu', 'long-tag-name-number-three'],
+        tags: i == 1
+            ? const ['a-long-tag-name-that-comes-first', 'another-long-tag-name', 'long-tag-name-number-three']
+            : const ['web', 'eu', 'long-tag-name-number-three'],
         favorite: i < 3,
         environment: EnvironmentTag.values[i % EnvironmentTag.values.length],
         createdAt: at,
@@ -70,6 +90,28 @@ Future<void> seed(TestEnv env) async {
       updatedAt: at,
     ),
   );
+  await env.snippets.upsert(
+    CommandSnippet(
+      id: 's2',
+      name: 'A very long snippet name that must not push its row off the screen',
+      command: 'rm -rf {{folder}} {{other}}',
+      folder: 'Ops',
+      tags: const ['a-long-tag-name-that-comes-first', 'another-long-tag-name', 'long-tag-name-number-three'],
+      createdAt: at,
+      updatedAt: at,
+    ),
+  );
+  await env.knownHosts.add(
+    KnownHost(
+      id: 'k2',
+      hostPattern: 'a-very-long-host-name.with.many.parts.internal.example.com',
+      keyType: 'ecdsa-sha2-nistp256',
+      fingerprint: 'SHA256:ohD8VZEXGWo6Ez8GSEJQ9WpafgLFsOfLOtGGQCQo6Og',
+      source: KnownHostSource.imported,
+      revoked: true,
+      createdAt: at,
+    ),
+  );
   await env.knownHosts.add(
     KnownHost(
       id: 'k',
@@ -99,6 +141,10 @@ Future<TestEnv> pumpApp(
   tester.view.physicalSize = size * pixelRatio;
   tester.view.devicePixelRatio = pixelRatio;
   addTearDown(tester.view.reset);
+  // Windows and macOS measure the same text slightly wider than Linux. A small
+  // margin finds rows that only just fit on any of them.
+  tester.platformDispatcher.textScaleFactorTestValue = 1.05;
+  addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
   final env = TestEnv();
   await tester.runAsync(() async {
     if (data) await seed(env);

@@ -12,7 +12,7 @@ on a real computer yet. Nothing has been released.
 | Check | Result |
 | --- | --- |
 | `flutter analyze` | No issues |
-| `flutter test` (Debian 13, OpenSSH 10.0) | 143 passed, 5 skipped |
+| `flutter test` (Debian 13, OpenSSH 10.0) | 144 passed, 5 skipped |
 | Skipped here, run in CI | `tmux`, `htop` and 3 password-login tests |
 | Linux | Builds and starts (Debian 13, KDE). `flutter test integration_test -d linux` passed: native window, GNOME Keyring, connect, restart, reconnect |
 | macOS, Windows | Build, tests and packaging passed in CI for the desktop version. Not used by hand |

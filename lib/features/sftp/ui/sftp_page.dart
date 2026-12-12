@@ -291,9 +291,12 @@ class _SftpPageState extends ConsumerState<SftpPage> {
               else if (connected) ...[
                 const StatusDot(color: StatusColors.online, size: 7),
                 const SizedBox(width: Space.sm),
-                Text(
-                  session.connection!.target.address,
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                Flexible(
+                  child: Text(
+                    session.connection!.target.address,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                  ),
                 ),
                 const SizedBox(width: Space.sm),
                 GhostButton(size: ButtonSize.small, onPressed: _disconnect, child: const Text('Disconnect')),
@@ -303,8 +306,15 @@ class _SftpPageState extends ConsumerState<SftpPage> {
                   onPressed: () => _connect(session.profileId!),
                   child: const Text('Reconnect'),
                 ),
-              const Spacer(),
-              const Text('Drag files between panes or from your file manager').xSmall().muted(),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: const Text(
+                  'Drag files between panes or from your file manager',
+                  textAlign: TextAlign.end,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ).xSmall().muted(),
+              ),
             ],
           ),
         ),

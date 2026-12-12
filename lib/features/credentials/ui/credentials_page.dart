@@ -76,14 +76,9 @@ class CredentialsPage extends ConsumerWidget {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Row(
-                                  children: [
-                                    Text(c.label).small().medium(),
-                                    if (c.username.isNotEmpty) ...[
-                                      const SizedBox(width: Space.sm),
-                                      Pill(label: c.username),
-                                    ],
-                                  ],
+                                TitleWithPills(
+                                  title: Text(c.label, overflow: TextOverflow.ellipsis).small().medium(),
+                                  pills: [if (c.username.isNotEmpty) Pill(label: c.username)],
                                 ),
                                 Text(
                                   [

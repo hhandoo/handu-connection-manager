@@ -162,19 +162,15 @@ class _KeyCard extends ConsumerWidget {
                 Icon(LucideIcons.key, size: 16, color: theme.colorScheme.primary),
                 const SizedBox(width: Space.md),
                 Expanded(
-                  child: Row(
-                    children: [
-                      Flexible(child: Text(k.label, overflow: TextOverflow.ellipsis).small().semiBold()),
-                      const SizedBox(width: Space.sm),
+                  child: TitleWithPills(
+                    title: Text(k.label, overflow: TextOverflow.ellipsis).small().semiBold(),
+                    pills: [
                       Pill(label: k.algorithm),
-                      if (k.encrypted) ...[
-                        const SizedBox(width: 4),
+                      if (k.encrypted)
                         Pill(
                           label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
                           color: StatusColors.staging,
                         ),
-                      ],
-                      const SizedBox(width: 4),
                       Pill(label: k.source.name),
                     ],
                   ),

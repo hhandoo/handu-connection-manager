@@ -273,18 +273,13 @@ class _SnippetCard extends ConsumerWidget {
                 child: const Text('Run'),
               ),
             ],
-            child: Row(
-              children: [
-                Flexible(child: Text(s.name, overflow: TextOverflow.ellipsis).small().semiBold()),
-                if (risky) ...[
-                  const SizedBox(width: Space.sm),
-                  const Pill(label: 'destructive', color: StatusColors.error),
-                ],
-                if (placeholders.isNotEmpty) ...[
-                  const SizedBox(width: 4),
+            child: TitleWithPills(
+              title: Text(s.name, overflow: TextOverflow.ellipsis).small().semiBold(),
+              pills: [
+                if (risky) const Pill(label: 'destructive', color: StatusColors.error),
+                if (placeholders.isNotEmpty)
                   Pill(label: '${placeholders.length} placeholder${placeholders.length == 1 ? '' : 's'}'),
-                ],
-                for (final t in s.tags.take(3)) ...[const SizedBox(width: 4), Pill(label: t)],
+                for (final t in s.tags.take(3)) Pill(label: t),
               ],
             ),
           ),

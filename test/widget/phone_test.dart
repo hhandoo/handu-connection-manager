@@ -1,12 +1,17 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:handu_connection_manager/app/app.dart';
+import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
 import 'package:handu_connection_manager/core/platform/platform_info.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_connection_manager/features/connections/ui/import_dialogs.dart';
+import 'package:handu_connection_manager/shared/dialogs/app_dialogs.dart';
 import 'package:handu_connection_manager/shared/shell/app_shell.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -205,6 +210,33 @@ void main() {
     await settle(tester);
     await check('Not set', 'Production', 'select-dialog');
     expect(find.text('Save'), findsOneWidget, reason: 'the dialog is still open');
+    await finish(tester, env);
+  });
+
+  testPhone('long names in the ssh_config import fit a phone', (tester) async {
+    final config = File('${phoneFiles.path}/config')
+      ..writeAsStringSync(
+        'Host a-very-long-alias-that-must-not-push-its-row-off-the-screen\n'
+        '  HostName host-0.example.com\n'
+        '  User deploy\n',
+      );
+    final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2);
+    final context = rootNavigatorKey.currentContext!;
+    final importer = ProviderScope.containerOf(context, listen: false).read(sshConfigImporterProvider);
+    final parsed = importer.parseFile(config.path);
+    final candidates = (await tester.runAsync(() => importer.candidates(parsed)))!;
+    expect(candidates.single.duplicateOf, isNotNull, reason: 'the row shows the long name it matches');
+    if (!context.mounted) return;
+    unawaited(
+      showAppDialog<void>(
+        context,
+        (_) => SshConfigImportDialog(path: 'config', parsed: parsed, candidates: candidates),
+      ),
+    );
+    await settle(tester);
+    expect(find.textContaining('a-very-long-alias'), findsOneWidget);
+    expectNoOverflow(tester);
+    await shot(tester, 'dialog-ssh-config');
     await finish(tester, env);
   });
 
