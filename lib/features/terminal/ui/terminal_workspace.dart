@@ -1,0 +1,669 @@
+import 'dart:async';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:xterm2/xterm.dart' hide CursorStyle, TerminalThemes;
+
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/terminal_themes.dart';
+import '../../../domain/entities/app_settings.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/shell/app_shell.dart' show sessionColor;
+import '../../../shared/shell/app_shortcuts.dart';
+import '../../../shared/widgets/common.dart';
+import '../terminal_session.dart';
+import '../workspace_controller.dart';
+import '../workspace_model.dart';
+
+/// View-only terminal state that should not live in the workspace model:
+/// zoom offset and which panes show the find bar.
+class TerminalViewState2 {
+  const TerminalViewState2({this.zoom = 0, this.findOpen = const {}});
+  final double zoom;
+  final Set<String> findOpen;
+}
+
+class TerminalViewController extends Notifier<TerminalViewState2> {
+  @override
+  TerminalViewState2 build() => const TerminalViewState2();
+
+  void zoom(double delta, {bool reset = false}) =>
+      state = TerminalViewState2(zoom: reset ? 0 : (state.zoom + delta).clamp(-8, 24), findOpen: state.findOpen);
+
+  void toggleFind(String sessionId) {
+    final open = {...state.findOpen};
+    if (!open.remove(sessionId)) open.add(sessionId);
+    state = TerminalViewState2(zoom: state.zoom, findOpen: open);
+  }
+
+  void closeFind(String sessionId) {
+    if (!state.findOpen.contains(sessionId)) return;
+    state = TerminalViewState2(zoom: state.zoom, findOpen: {...state.findOpen}..remove(sessionId));
+  }
+}
+
+final terminalViewStateProvider = NotifierProvider<TerminalViewController, TerminalViewState2>(
+  TerminalViewController.new,
+);
+
+class TerminalWorkspace extends ConsumerWidget {
+  const TerminalWorkspace({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(workspaceProvider);
+    if (state.tabs.isEmpty) {
+      return const EmptyState(
+        icon: LucideIcons.squareTerminal,
+        title: 'No open terminals',
+        message: 'Connect to a saved server or use quick connect to open a terminal.',
+      );
+    }
+    final index = state.tabs.indexWhere((t) => t.id == state.activeTabId).clamp(0, state.tabs.length - 1);
+    // Every tab stays mounted so terminal views keep their state.
+    return IndexedStack(
+      index: index,
+      sizing: StackFit.expand,
+      children: [
+        for (final tab in state.tabs)
+          KeyedSubtree(
+            key: ValueKey(tab.id),
+            child: _PaneNodeView(tab: tab, node: tab.root, multiplePanes: tab.leaves.length > 1),
+          ),
+      ],
+    );
+  }
+}
+
+class _PaneNodeView extends ConsumerWidget {
+  const _PaneNodeView({required this.tab, required this.node, required this.multiplePanes});
+  final WorkspaceTab tab;
+  final PaneNode node;
+  final bool multiplePanes;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final n = node;
+    switch (n) {
+      case PaneLeaf():
+        final session = ref.read(workspaceProvider.notifier).session(n.sessionId);
+        if (session == null) return const SizedBox.shrink();
+        return TerminalPane(
+          // Global key: the pane keeps its state when the tree reshapes.
+          key: GlobalObjectKey(session),
+          session: session,
+          focused: tab.focusedSessionId == n.sessionId,
+          showHeader: multiplePanes,
+        );
+      case PaneSplit():
+        return _SplitView(
+          split: n,
+          onRatio: (r) => ref.read(workspaceProvider.notifier).setRatio(tab.id, n.id, r),
+          first: _PaneNodeView(tab: tab, node: n.first, multiplePanes: multiplePanes),
+          second: _PaneNodeView(tab: tab, node: n.second, multiplePanes: multiplePanes),
+        );
+    }
+  }
+}
+
+/// Two children with a draggable divider.
+class _SplitView extends StatefulWidget {
+  const _SplitView({required this.split, required this.onRatio, required this.first, required this.second});
+  final PaneSplit split;
+  final ValueChanged<double> onRatio;
+  final Widget first;
+  final Widget second;
+
+  @override
+  State<_SplitView> createState() => _SplitViewState();
+}
+
+class _SplitViewState extends State<_SplitView> {
+  double? _dragRatio;
+  bool _hover = false;
+  static const _divider = 5.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final horizontal = widget.split.axis == SplitAxis.horizontal;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final total = (horizontal ? constraints.maxWidth : constraints.maxHeight) - _divider;
+        final ratio = (_dragRatio ?? widget.split.ratio).clamp(0.1, 0.9);
+        final a = total * ratio;
+        final divider = MouseRegion(
+          cursor: horizontal ? SystemMouseCursors.resizeColumn : SystemMouseCursors.resizeRow,
+          onEnter: (_) => setState(() => _hover = true),
+          onExit: (_) => setState(() => _hover = false),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onDoubleTap: () => widget.onRatio(0.5),
+            onPanUpdate: (d) => setState(() {
+              final delta = horizontal ? d.delta.dx : d.delta.dy;
+              _dragRatio = ((_dragRatio ?? widget.split.ratio) + delta / total).clamp(0.1, 0.9);
+            }),
+            onPanEnd: (_) {
+              if (_dragRatio != null) widget.onRatio(_dragRatio!);
+              _dragRatio = null;
+            },
+            child: SizedBox(
+              width: horizontal ? _divider : null,
+              height: horizontal ? null : _divider,
+              child: Center(
+                child: Container(
+                  width: horizontal ? 1 : null,
+                  height: horizontal ? null : 1,
+                  color: _hover || _dragRatio != null ? theme.colorScheme.primary : theme.colorScheme.border,
+                ),
+              ),
+            ),
+          ),
+        );
+        final children = [
+          SizedBox(width: horizontal ? a : null, height: horizontal ? null : a, child: widget.first),
+          divider,
+          Expanded(child: widget.second),
+        ];
+        return horizontal
+            ? Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: children)
+            : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children);
+      },
+    );
+  }
+}
+
+/// One terminal: optional header, find bar, the xterm view and state
+/// overlays (connecting, failed, exited).
+class TerminalPane extends ConsumerStatefulWidget {
+  const TerminalPane({super.key, required this.session, required this.focused, required this.showHeader});
+  final TerminalSession session;
+  final bool focused;
+  final bool showHeader;
+
+  @override
+  ConsumerState<TerminalPane> createState() => _TerminalPaneState();
+}
+
+class _TerminalPaneState extends ConsumerState<TerminalPane> {
+  final _focusNode = FocusNode(debugLabel: 'terminal');
+  final _viewKey = GlobalKey<TerminalViewState>();
+  bool _bellFlash = false;
+  Timer? _bellTimer;
+
+  TerminalSession get s => widget.session;
+
+  @override
+  void initState() {
+    super.initState();
+    s.onBell = _onBell;
+    _focusNode.addListener(() {
+      if (_focusNode.hasFocus) ref.read(workspaceProvider.notifier).focus(s.id);
+    });
+    if (widget.focused) _requestFocus();
+  }
+
+  @override
+  void didUpdateWidget(TerminalPane old) {
+    super.didUpdateWidget(old);
+    if (widget.focused && !old.focused) _requestFocus();
+  }
+
+  void _requestFocus() => WidgetsBinding.instance.addPostFrameCallback((_) {
+    if (mounted && !_focusNode.hasFocus) _focusNode.requestFocus();
+  });
+
+  @override
+  void dispose() {
+    _bellTimer?.cancel();
+    if (s.onBell == _onBell) s.onBell = null;
+    try {
+      s.controller.removeListener(_copyOnSelect);
+    } on Object {
+      // Controller already disposed with its session.
+    }
+    _focusNode.dispose();
+    super.dispose();
+  }
+
+  void _onBell() {
+    final mode = ref.read(settingsProvider).bellMode;
+    if (mode == BellMode.none || !mounted) return;
+    if (mode == BellMode.sound) unawaited(SystemSound.play(SystemSoundType.alert));
+    setState(() => _bellFlash = true);
+    _bellTimer?.cancel();
+    _bellTimer = Timer(const Duration(milliseconds: 150), () {
+      if (mounted) setState(() => _bellFlash = false);
+    });
+  }
+
+  Future<void> _copy() async {
+    final sel = s.controller.selection;
+    if (sel == null) return;
+    final text = s.terminal.buffer.getText(sel);
+    await Clipboard.setData(ClipboardData(text: text));
+  }
+
+  Future<void> _paste() async {
+    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    final text = data?.text;
+    if (text == null || text.isEmpty || !mounted) return;
+    final settings = ref.read(settingsProvider);
+    final lines = '\n'.allMatches(text.trimRight()).length + 1;
+    if (settings.confirmMultilinePaste && lines > 1) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Paste $lines lines?',
+        message:
+            'The clipboard contains $lines lines. Each line may run as a command in the remote shell.\n\n'
+            '${text.length > 600 ? '${text.substring(0, 600)}…' : text}',
+        confirmLabel: 'Paste',
+      );
+      if (!ok) return;
+    }
+    s.terminal.paste(text);
+    _focusNode.requestFocus();
+  }
+
+  void _selectAll() {
+    final buffer = s.terminal.buffer;
+    s.controller.setSelection(
+      buffer.createAnchor(0, 0),
+      buffer.createAnchor(s.terminal.viewWidth, buffer.lines.length - 1),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final settings = ref.watch(settingsProvider);
+    final profile = ref.watch(terminalProfileForProvider(s.target.terminalProfileId));
+    final zoom = ref.watch(terminalViewStateProvider.select((v) => v.zoom));
+    final findOpen = ref.watch(terminalViewStateProvider.select((v) => v.findOpen.contains(s.id)));
+    final spec = TerminalThemes.byId(profile.themeId);
+    final theme = Theme.of(context);
+    final ws = ref.read(workspaceProvider.notifier);
+
+    if (settings.copyOnSelect) {
+      // Registered lazily; TerminalController notifies on selection change.
+      s.controller.removeListener(_copyOnSelect);
+      s.controller.addListener(_copyOnSelect);
+    } else {
+      s.controller.removeListener(_copyOnSelect);
+    }
+
+    final view = TerminalView(
+      s.terminal,
+      key: _viewKey,
+      controller: s.controller,
+      focusNode: _focusNode,
+      autofocus: widget.focused,
+      theme: spec.theme,
+      textStyle: TerminalThemes.style(profile, zoom: zoom),
+      cursorType: TerminalThemes.cursor(profile.cursorStyle),
+      cursorBlink: profile.cursorBlink,
+      padding: const EdgeInsets.all(6),
+      keyboardAppearance: spec.dark ? Brightness.dark : Brightness.light,
+      onKeyEvent: (_, event) => handleGlobalKey(ref, event, terminalFocused: true),
+      onPaste: _paste,
+      onSecondaryTapDown: (details, _) {
+        if (settings.rightClickPaste) {
+          unawaited(s.controller.selection != null ? _copy().then((_) => s.controller.clearSelection()) : _paste());
+        }
+      },
+    );
+
+    final body = Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(color: spec.theme.background, child: view),
+        if (_bellFlash) IgnorePointer(child: ColoredBox(color: spec.theme.foreground.withValues(alpha: 0.08))),
+        ListenableBuilder(listenable: s, builder: (context, _) => _overlay(context)),
+      ],
+    );
+
+    final menu = settings.rightClickPaste
+        ? body
+        : ContextMenu(
+            items: [
+              MenuButton(
+                leading: const Icon(LucideIcons.copy, size: 14),
+                onPressed: (_) => _copy(),
+                child: const Text('Copy'),
+              ),
+              MenuButton(
+                leading: const Icon(LucideIcons.clipboardPaste, size: 14),
+                onPressed: (_) => _paste(),
+                child: const Text('Paste'),
+              ),
+              MenuButton(onPressed: (_) => _selectAll(), child: const Text('Select all')),
+              const MenuDivider(),
+              MenuButton(
+                leading: const Icon(LucideIcons.search, size: 14),
+                onPressed: (_) => ref.read(terminalViewStateProvider.notifier).toggleFind(s.id),
+                child: const Text('Find…'),
+              ),
+              MenuButton(
+                leading: const Icon(LucideIcons.eraser, size: 14),
+                onPressed: (_) => s.clear(),
+                child: const Text('Clear'),
+              ),
+              const MenuDivider(),
+              MenuButton(
+                leading: const Icon(LucideIcons.columns2, size: 14),
+                onPressed: (_) {
+                  ws.focus(s.id);
+                  ws.splitFocused(SplitAxis.horizontal);
+                },
+                child: const Text('Split right'),
+              ),
+              MenuButton(
+                leading: const Icon(LucideIcons.rows2, size: 14),
+                onPressed: (_) {
+                  ws.focus(s.id);
+                  ws.splitFocused(SplitAxis.vertical);
+                },
+                child: const Text('Split down'),
+              ),
+              MenuButton(
+                leading: const Icon(LucideIcons.refreshCw, size: 14),
+                onPressed: (_) => s.reconnect(),
+                child: const Text('Reconnect'),
+              ),
+              const MenuDivider(),
+              MenuButton(
+                leading: const Icon(LucideIcons.x, size: 14),
+                onPressed: (_) => ws.closeSession(s.id),
+                child: const Text('Close'),
+              ),
+            ],
+            child: body,
+          );
+
+    return Container(
+      decoration: BoxDecoration(
+        border: widget.showHeader
+            ? Border.all(
+                color: widget.focused ? theme.colorScheme.primary.withValues(alpha: 0.7) : const Color(0x00000000),
+              )
+            : null,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showHeader) _header(context),
+          if (findOpen)
+            _FindBar(
+              session: s,
+              viewKey: _viewKey,
+              onClose: () {
+                ref.read(terminalViewStateProvider.notifier).closeFind(s.id);
+                _focusNode.requestFocus();
+              },
+            ),
+          Expanded(child: menu),
+        ],
+      ),
+    );
+  }
+
+  void _copyOnSelect() {
+    if (s.controller.selection != null) unawaited(_copy());
+  }
+
+  Widget _header(BuildContext context) {
+    final theme = Theme.of(context);
+    final ws = ref.read(workspaceProvider.notifier);
+    return GestureDetector(
+      onTap: () => _focusNode.requestFocus(),
+      child: Container(
+        height: 26,
+        color: widget.focused ? theme.colorScheme.muted : theme.colorScheme.card,
+        padding: const EdgeInsets.only(left: Space.sm),
+        child: ListenableBuilder(
+          listenable: s,
+          builder: (context, _) => Row(
+            children: [
+              StatusDot(color: sessionColor(s.status), size: 6),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(s.displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+              ),
+              IconAction(
+                icon: LucideIcons.columns2,
+                tooltip: 'Split right',
+                size: 12,
+                onPressed: () {
+                  ws.focus(s.id);
+                  ws.splitFocused(SplitAxis.horizontal);
+                },
+              ),
+              IconAction(
+                icon: LucideIcons.rows2,
+                tooltip: 'Split down',
+                size: 12,
+                onPressed: () {
+                  ws.focus(s.id);
+                  ws.splitFocused(SplitAxis.vertical);
+                },
+              ),
+              IconAction(icon: LucideIcons.x, tooltip: 'Close pane', size: 12, onPressed: () => ws.closeSession(s.id)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _overlay(BuildContext context) {
+    final theme = Theme.of(context);
+    final ws = ref.read(workspaceProvider.notifier);
+    if (s.status == TerminalStatus.connected) return const SizedBox.shrink();
+    if (s.status == TerminalStatus.connecting && s.terminal.buffer.lines.length > 1 && s.statusMessage == null) {
+      return const SizedBox.shrink();
+    }
+    final failed = s.status == TerminalStatus.failed || s.status == TerminalStatus.disconnected;
+    final connecting = s.status == TerminalStatus.connecting;
+    return Align(
+      alignment: connecting ? Alignment.center : Alignment.bottomCenter,
+      child: Container(
+        margin: const EdgeInsets.all(Space.lg),
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
+        constraints: const BoxConstraints(maxWidth: 560),
+        decoration: BoxDecoration(
+          color: theme.colorScheme.popover.withValues(alpha: 0.96),
+          borderRadius: BorderRadius.circular(theme.radiusLg),
+          border: Border.all(
+            color: failed ? theme.colorScheme.destructive.withValues(alpha: 0.6) : theme.colorScheme.border,
+          ),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (connecting)
+              const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(size: 16))
+            else
+              Icon(
+                failed ? LucideIcons.circleAlert : LucideIcons.power,
+                size: 16,
+                color: failed ? theme.colorScheme.destructive : theme.colorScheme.mutedForeground,
+              ),
+            const SizedBox(width: Space.md),
+            Flexible(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(switch (s.status) {
+                    TerminalStatus.connecting => 'Connecting to ${s.target.address}…',
+                    TerminalStatus.exited => 'Session ended',
+                    TerminalStatus.disconnected => 'Connection lost',
+                    _ => 'Connection failed',
+                  }).small().medium(),
+                  if (s.statusMessage != null) Text(s.statusMessage!).xSmall().muted(),
+                  if (s.error?.hint != null) Text(s.error!.hint!).xSmall().muted(),
+                ],
+              ),
+            ),
+            if (!connecting) ...[
+              const SizedBox(width: Space.md),
+              PrimaryButton(
+                size: ButtonSize.small,
+                leading: const Icon(LucideIcons.refreshCw, size: 13),
+                onPressed: () => s.reconnect(),
+                child: const Text('Reconnect'),
+              ),
+              const SizedBox(width: Space.xs),
+              GhostButton(size: ButtonSize.small, onPressed: () => ws.closeSession(s.id), child: const Text('Close')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _FindBar extends StatefulWidget {
+  const _FindBar({required this.session, required this.viewKey, required this.onClose});
+  final TerminalSession session;
+  final GlobalKey<TerminalViewState> viewKey;
+  final VoidCallback onClose;
+
+  @override
+  State<_FindBar> createState() => _FindBarState();
+}
+
+class _FindBarState extends State<_FindBar> {
+  final _query = TextEditingController();
+  bool _caseSensitive = false;
+  bool _regex = false;
+  bool _wholeWord = false;
+  List<TerminalSearchMatch> _matches = const [];
+  int _current = 0;
+  String? _error;
+
+  @override
+  void dispose() {
+    widget.session.controller.clearSearchHighlights();
+    _query.dispose();
+    super.dispose();
+  }
+
+  void _search() {
+    final t = widget.session.terminal;
+    try {
+      _matches = t.search(_query.text, caseSensitive: _caseSensitive, wholeWord: _wholeWord, useRegex: _regex);
+      _error = null;
+    } on FormatException catch (e) {
+      _matches = const [];
+      _error = e.message;
+    }
+    // Start from the match closest to the bottom (most recent output).
+    _current = _matches.isEmpty ? 0 : _matches.length - 1;
+    _apply();
+  }
+
+  void _apply() {
+    final s = widget.session;
+    if (_matches.isEmpty) {
+      s.controller.clearSearchHighlights();
+    } else {
+      s.controller.setSearchHighlights(s.terminal.buffer, [for (final m in _matches) m.range], currentIndex: _current);
+      _reveal(_matches[_current]);
+    }
+    setState(() {});
+  }
+
+  void _reveal(TerminalSearchMatch match) {
+    final view = widget.viewKey.currentState;
+    if (view == null) return;
+    final scroll = view.scrollableState?.position;
+    if (scroll == null) return;
+    final lineHeight = view.renderTerminal.lineHeight;
+    final y = match.range.normalized.begin.y * lineHeight;
+    final viewport = scroll.viewportDimension;
+    if (y < scroll.pixels || y > scroll.pixels + viewport - lineHeight) {
+      scroll.jumpTo((y - viewport / 2).clamp(scroll.minScrollExtent, scroll.maxScrollExtent));
+    }
+  }
+
+  void _step(int d) {
+    if (_matches.isEmpty) return;
+    _current = (_current + d) % _matches.length;
+    if (_current < 0) _current += _matches.length;
+    _apply();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    Widget toggle(String label, bool value, String tip, ValueChanged<bool> set) => Tooltip(
+      tooltip: (_) => TooltipContainer(child: Text(tip)),
+      child: GestureDetector(
+        onTap: () {
+          set(!value);
+          _search();
+        },
+        child: Container(
+          margin: const EdgeInsets.only(left: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+          decoration: BoxDecoration(
+            color: value ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
+            borderRadius: BorderRadius.circular(theme.radiusSm),
+          ),
+          child: Text(
+            label,
+            style: const TextStyle(fontSize: 11.5, fontFamily: monoFont, package: monoPackage),
+          ),
+        ),
+      ),
+    );
+    return Container(
+      height: 38,
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.card,
+        border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Row(
+        children: [
+          SizedBox(
+            width: 260,
+            child: Focus(
+              onKeyEvent: (_, e) {
+                if (e is KeyDownEvent && e.logicalKey == LogicalKeyboardKey.escape) {
+                  widget.onClose();
+                  return KeyEventResult.handled;
+                }
+                return KeyEventResult.ignored;
+              },
+              child: TextField(
+                controller: _query,
+                autofocus: true,
+                placeholder: const Text('Find'),
+                onChanged: (_) => _search(),
+                onSubmitted: (_) => _step(HardwareKeyboard.instance.isShiftPressed ? 1 : -1),
+              ),
+            ),
+          ),
+          toggle('Aa', _caseSensitive, 'Match case', (v) => _caseSensitive = v),
+          toggle('ab', _wholeWord, 'Whole word', (v) => _wholeWord = v),
+          toggle('.*', _regex, 'Regular expression', (v) => _regex = v),
+          const SizedBox(width: Space.sm),
+          Text(
+            _error != null
+                ? 'Invalid pattern'
+                : (_query.text.isEmpty
+                      ? ''
+                      : (_matches.isEmpty ? 'No results' : '${_current + 1} of ${_matches.length}')),
+          ).xSmall().muted(),
+          const Spacer(),
+          IconAction(icon: LucideIcons.chevronUp, tooltip: 'Previous (Enter)', onPressed: () => _step(-1)),
+          IconAction(icon: LucideIcons.chevronDown, tooltip: 'Next (Shift+Enter)', onPressed: () => _step(1)),
+          IconAction(icon: LucideIcons.x, tooltip: 'Close (Esc)', onPressed: widget.onClose),
+        ],
+      ),
+    );
+  }
+}

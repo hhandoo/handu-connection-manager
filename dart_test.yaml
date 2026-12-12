@@ -1,0 +1,4 @@
+tags:
+  integration:
+    # Needs OpenSSH server binaries; skipped automatically when missing.
+    timeout: 2x

@@ -1,0 +1,1338 @@
+import 'dart:io';
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:logging/logging.dart' show Level;
+import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:path/path.dart' as p;
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'package:uuid/uuid.dart';
+import 'package:xterm2/xterm.dart' show TerminalView, Terminal;
+
+import '../../../app/configuration/app_identity.dart';
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../app/theme/terminal_themes.dart';
+import '../../../core/errors/app_exception.dart';
+import '../../../core/logging/app_logger.dart';
+import '../../../core/platform/platform_info.dart';
+import '../../../data/database/database_opener.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/shell/app_shortcuts.dart';
+import '../../../shared/widgets/app_select.dart';
+import '../../../shared/widgets/common.dart';
+import '../../connections/ui/import_dialogs.dart';
+import '../app_lock.dart';
+
+enum SettingsSection {
+  general('General', LucideIcons.settings),
+  appearance('Appearance', LucideIcons.palette),
+  terminal('Terminal', LucideIcons.squareTerminal),
+  ssh('SSH', LucideIcons.network),
+  security('Security', LucideIcons.shield),
+  data('Backup & data', LucideIcons.database),
+  diagnostics('Diagnostics', LucideIcons.activity),
+  shortcuts('Keyboard shortcuts', LucideIcons.command),
+  about('About', LucideIcons.info);
+
+  const SettingsSection(this.label, this.icon);
+  final String label;
+  final IconData icon;
+}
+
+class SettingsPage extends ConsumerWidget {
+  const SettingsPage({super.key, this.section});
+  final String? section;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final current = SettingsSection.values.where((s) => s.name == section).firstOrNull ?? SettingsSection.general;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Container(
+          width: 210,
+          decoration: BoxDecoration(
+            border: Border(right: BorderSide(color: theme.colorScheme.border)),
+          ),
+          child: ListView(
+            padding: const EdgeInsets.all(Space.sm),
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(Space.sm, Space.sm, Space.sm, Space.md),
+                child: const Text('Settings').semiBold(),
+              ),
+              for (final s in SettingsSection.values)
+                GestureDetector(
+                  onTap: () => context.go('/settings?section=${s.name}'),
+                  child: MouseRegion(
+                    cursor: SystemMouseCursors.click,
+                    child: Container(
+                      height: 30,
+                      padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                      decoration: BoxDecoration(
+                        color: s == current ? theme.colorScheme.muted : null,
+                        borderRadius: BorderRadius.circular(theme.radiusMd),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            s.icon,
+                            size: 14,
+                            color: s == current ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
+                          ),
+                          const SizedBox(width: Space.sm),
+                          Text(s.label, style: const TextStyle(fontSize: 13)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.all(Space.xl),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 760),
+                  child: switch (current) {
+                    SettingsSection.general => const _General(),
+                    SettingsSection.appearance => const _Appearance(),
+                    SettingsSection.terminal => const _TerminalSettings(),
+                    SettingsSection.ssh => const _SshSettings(),
+                    SettingsSection.security => const _Security(),
+                    SettingsSection.data => const _Data(),
+                    SettingsSection.diagnostics => const _Diagnostics(),
+                    SettingsSection.shortcuts => const _Shortcuts(),
+                    SettingsSection.about => const _About(),
+                  },
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+typedef _Update = Future<void> Function(AppSettings Function(AppSettings));
+
+_Update _updater(WidgetRef ref) => ref.read(settingsProvider.notifier).update;
+
+Widget _title(String t, [String? sub]) => Padding(
+  padding: const EdgeInsets.only(bottom: Space.lg),
+  child: Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [Text(t).large().semiBold(), if (sub != null) Text(sub).small().muted()],
+  ),
+);
+
+/// Integer field that commits on submit or focus loss, clamped.
+class _IntField extends StatefulWidget {
+  const _IntField({
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.onChanged,
+    this.width = 90,
+  });
+  final int value;
+  final int min;
+  final int max;
+  final ValueChanged<int> onChanged;
+  final double width;
+  @override
+  State<_IntField> createState() => _IntFieldState();
+}
+
+class _IntFieldState extends State<_IntField> {
+  late final _c = TextEditingController(text: '${widget.value}');
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus) _commit();
+    });
+  }
+
+  @override
+  void didUpdateWidget(_IntField old) {
+    super.didUpdateWidget(old);
+    if (!_focus.hasFocus && old.value != widget.value) _c.text = '${widget.value}';
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _commit() {
+    final v = int.tryParse(_c.text.trim());
+    final clamped = (v ?? widget.value).clamp(widget.min, widget.max);
+    _c.text = '$clamped';
+    if (clamped != widget.value) widget.onChanged(clamped);
+  }
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: widget.width,
+    child: TextField(controller: _c, focusNode: _focus, onSubmitted: (_) => _commit(), textAlign: TextAlign.right),
+  );
+}
+
+class _General extends ConsumerWidget {
+  const _General();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final update = _updater(ref);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('General'),
+        SectionCard(
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'On startup',
+                control: SizedBox(
+                  width: 240,
+                  child: AppSelect<StartupBehavior>(
+                    value: s.startupBehavior,
+                    options: StartupBehavior.values,
+                    label: (v) => v.label,
+                    onChanged: (v) => update((x) => x.copyWith(startupBehavior: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Command palette key',
+                description:
+                    '${PlatformInfo.isMacOS ? '⌘' : 'Ctrl+Shift'} + this letter${PlatformInfo.isMacOS ? '' : ' (plain Ctrl + letter also works outside terminals)'}',
+                control: SizedBox(
+                  width: 80,
+                  child: AppSelect<String>(
+                    value: s.commandPaletteShortcut,
+                    options: const ['K', 'P', 'J', 'G', 'Y'],
+                    label: (v) => v,
+                    onChanged: (v) => update((x) => x.copyWith(commandPaletteShortcut: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Reconnect automatically',
+                description: 'When a connection drops unexpectedly (not when the shell exits).',
+                control: Switch(
+                  value: s.autoReconnect,
+                  onChanged: (v) => update((x) => x.copyWith(autoReconnect: v)),
+                ),
+              ),
+              if (s.autoReconnect)
+                SettingRow(
+                  title: 'Reconnect attempts',
+                  description: 'With exponential back-off: 2 s, 4 s, 8 s…',
+                  control: _IntField(
+                    value: s.autoReconnectAttempts,
+                    min: 1,
+                    max: 10,
+                    onChanged: (v) => update((x) => x.copyWith(autoReconnectAttempts: v)),
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Appearance extends ConsumerWidget {
+  const _Appearance();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final update = _updater(ref);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('Appearance'),
+        SectionCard(
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Theme',
+                control: SizedBox(
+                  width: 160,
+                  child: AppSelect<ThemePreference>(
+                    value: s.themePreference,
+                    options: ThemePreference.values,
+                    label: (v) => switch (v) {
+                      ThemePreference.system => 'Follow system',
+                      ThemePreference.dark => 'Dark',
+                      ThemePreference.light => 'Light',
+                    },
+                    onChanged: (v) => update((x) => x.copyWith(themePreference: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Accent colour',
+                control: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final a in AccentColor.values)
+                      GestureDetector(
+                        onTap: () => update((x) => x.copyWith(accent: a)),
+                        child: Tooltip(
+                          tooltip: (_) => TooltipContainer(child: Text(a.label)),
+                          child: Container(
+                            width: 22,
+                            height: 22,
+                            margin: const EdgeInsets.only(left: 6),
+                            decoration: BoxDecoration(
+                              color: Color(a.argb),
+                              shape: BoxShape.circle,
+                              border: Border.all(
+                                color: s.accent == a
+                                    ? Theme.of(context).colorScheme.foreground
+                                    : const Color(0x00000000),
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+              SettingRow(
+                title: 'Sidebar',
+                control: SizedBox(
+                  width: 160,
+                  child: AppSelect<SidebarDensity>(
+                    value: s.sidebarDensity,
+                    options: SidebarDensity.values,
+                    label: (v) => v == SidebarDensity.compact ? 'Icons only' : 'Icons and labels',
+                    onChanged: (v) => update((x) => x.copyWith(sidebarDensity: v)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _TerminalSettings extends ConsumerStatefulWidget {
+  const _TerminalSettings();
+  @override
+  ConsumerState<_TerminalSettings> createState() => _TerminalSettingsState();
+}
+
+class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
+  /// The profile being edited; null is the default profile.
+  String? _profileId;
+
+  Future<void> _create(TerminalProfile from) async {
+    final name = await promptText(context, title: 'New terminal profile', label: 'Name', confirmLabel: 'Create');
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    final profile = TerminalProfile.fromJson({...from.toJson(), 'id': const Uuid().v4(), 'name': name.trim()});
+    await guarded(context, () => ref.read(terminalProfileRepositoryProvider).upsert(profile));
+    if (mounted) setState(() => _profileId = profile.id);
+  }
+
+  Future<void> _rename(TerminalProfile p) async {
+    final name = await promptText(
+      context,
+      title: 'Rename profile',
+      label: 'Name',
+      initial: p.name,
+      confirmLabel: 'Rename',
+    );
+    if (name == null || name.trim().isEmpty || !mounted) return;
+    await guarded(context, () => ref.read(terminalProfileRepositoryProvider).upsert(p.copyWith(name: name.trim())));
+  }
+
+  Future<void> _delete(TerminalProfile p) async {
+    final ok = await confirmDialog(
+      context,
+      title: 'Delete "${p.name}"?',
+      message: 'Connections that use this profile go back to the default one.',
+      confirmLabel: 'Delete',
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    await guarded(context, () => ref.read(terminalProfileRepositoryProvider).delete(p.id));
+    if (mounted) setState(() => _profileId = null);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(settingsProvider);
+    final profiles = ref.watch(terminalProfilesProvider).value ?? const <TerminalProfile>[];
+    final custom = profiles.where((p) => p.id == _profileId).firstOrNull;
+    final t = custom ?? s.terminal;
+    final update = _updater(ref);
+    Future<void> setT(TerminalProfile Function(TerminalProfile) f) => custom == null
+        ? update((x) => x.copyWith(terminal: f(x.terminal)))
+        : ref.read(terminalProfileRepositoryProvider).upsert(f(custom));
+    final spec = TerminalThemes.byId(t.themeId);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('Terminal', 'The default profile applies to every connection that does not choose another one.'),
+        SectionCard(
+          title: 'Profile',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 200,
+                child: AppSelect<String?>(
+                  value: custom?.id,
+                  options: [null, ...profiles.map((p) => p.id)],
+                  label: (id) => id == null ? 'Default' : profiles.where((p) => p.id == id).firstOrNull?.name ?? '',
+                  onChanged: (v) => setState(() => _profileId = v),
+                ),
+              ),
+              const SizedBox(width: Space.sm),
+              if (custom != null) ...[
+                IconAction(icon: LucideIcons.pencil, tooltip: 'Rename profile', onPressed: () => _rename(custom)),
+                IconAction(icon: LucideIcons.trash2, tooltip: 'Delete profile', onPressed: () => _delete(custom)),
+                const SizedBox(width: Space.sm),
+              ],
+              OutlineButton(
+                size: ButtonSize.small,
+                leading: const Icon(LucideIcons.plus, size: 14),
+                onPressed: () => _create(t),
+                child: const Text('New profile'),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            height: 120,
+            child: _TerminalPreview(key: ValueKey(custom?.id), profile: t),
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          child: Column(
+            // Fields must not carry unsaved text over to another profile.
+            key: ValueKey('terminal-${custom?.id}'),
+            children: [
+              SettingRow(
+                title: 'Colour scheme',
+                control: SizedBox(
+                  width: 200,
+                  child: AppSelect<String>(
+                    value: spec.id,
+                    options: TerminalThemes.all.map((e) => e.id).toList(),
+                    label: (id) => TerminalThemes.byId(id).name,
+                    icon: (id) => Container(
+                      width: 12,
+                      height: 12,
+                      decoration: BoxDecoration(
+                        color: TerminalThemes.byId(id).theme.background,
+                        border: Border.all(color: TerminalThemes.byId(id).theme.foreground),
+                      ),
+                    ),
+                    onChanged: (v) => setT((x) => x.copyWith(themeId: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Font family',
+                description:
+                    'Leave empty for the platform default (${TerminalThemes.defaultFontFamily()}). Must be installed and monospaced.',
+                control: SizedBox(
+                  width: 200,
+                  child: _CommitTextField(
+                    value: t.fontFamily,
+                    placeholder: TerminalThemes.defaultFontFamily(),
+                    onCommit: (v) => setT((x) => x.copyWith(fontFamily: v.trim())),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Font size',
+                control: _IntField(
+                  value: t.fontSize.round(),
+                  min: 6,
+                  max: 48,
+                  onChanged: (v) => setT((x) => x.copyWith(fontSize: v.toDouble())),
+                ),
+              ),
+              SettingRow(
+                title: 'Line height',
+                control: SizedBox(
+                  width: 120,
+                  child: AppSelect<double>(
+                    value: t.lineHeight,
+                    options: const [1.0, 1.1, 1.2, 1.3, 1.4, 1.5],
+                    label: (v) => v.toStringAsFixed(1),
+                    onChanged: (v) => setT((x) => x.copyWith(lineHeight: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Cursor',
+                control: SizedBox(
+                  width: 140,
+                  child: AppSelect<CursorStyle>(
+                    value: t.cursorStyle,
+                    options: CursorStyle.values,
+                    label: (v) => v.label,
+                    onChanged: (v) => setT((x) => x.copyWith(cursorStyle: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Blinking cursor',
+                control: Switch(
+                  value: t.cursorBlink,
+                  onChanged: (v) => setT((x) => x.copyWith(cursorBlink: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Scrollback lines',
+                description: 'Applies to new terminals.',
+                control: _IntField(
+                  value: t.scrollback,
+                  min: 100,
+                  max: 200000,
+                  width: 110,
+                  onChanged: (v) => setT((x) => x.copyWith(scrollback: v)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Behaviour in all terminals',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Bell',
+                control: SizedBox(
+                  width: 160,
+                  child: AppSelect<BellMode>(
+                    value: s.bellMode,
+                    options: BellMode.values,
+                    label: (v) => v.label,
+                    onChanged: (v) => update((x) => x.copyWith(bellMode: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Copy on select',
+                control: Switch(
+                  value: s.copyOnSelect,
+                  onChanged: (v) => update((x) => x.copyWith(copyOnSelect: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Right-click pastes',
+                description: 'Otherwise right-click opens the context menu.',
+                control: Switch(
+                  value: s.rightClickPaste,
+                  onChanged: (v) => update((x) => x.copyWith(rightClickPaste: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Confirm multi-line paste',
+                description: 'Each pasted line may run as a command.',
+                control: Switch(
+                  value: s.confirmMultilinePaste,
+                  onChanged: (v) => update((x) => x.copyWith(confirmMultilinePaste: v)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CommitTextField extends StatefulWidget {
+  const _CommitTextField({required this.value, required this.onCommit, this.placeholder});
+  final String value;
+  final String? placeholder;
+  final ValueChanged<String> onCommit;
+  @override
+  State<_CommitTextField> createState() => _CommitTextFieldState();
+}
+
+class _CommitTextFieldState extends State<_CommitTextField> {
+  late final _c = TextEditingController(text: widget.value);
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() {
+      if (!_focus.hasFocus && _c.text != widget.value) widget.onCommit(_c.text);
+    });
+  }
+
+  @override
+  void dispose() {
+    _c.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+    controller: _c,
+    focusNode: _focus,
+    placeholder: widget.placeholder == null ? null : Text(widget.placeholder!),
+    onSubmitted: widget.onCommit,
+  );
+}
+
+class _TerminalPreview extends StatefulWidget {
+  const _TerminalPreview({super.key, required this.profile});
+  final TerminalProfile profile;
+  @override
+  State<_TerminalPreview> createState() => _TerminalPreviewState();
+}
+
+class _TerminalPreviewState extends State<_TerminalPreview> {
+  final _terminal = Terminal(maxLines: 50);
+
+  @override
+  void initState() {
+    super.initState();
+    _terminal.write(
+      '\x1b[32muser@server\x1b[0m:\x1b[34m~/project\x1b[0m\$ ls --color\r\n'
+      '\x1b[34msrc\x1b[0m  \x1b[34mtest\x1b[0m  README.md  \x1b[32mbuild.sh\x1b[0m  \x1b[31marchive.tar.gz\x1b[0m\r\n'
+      '\x1b[32muser@server\x1b[0m:\x1b[34m~/project\x1b[0m\$ echo "ünïcødé → ✓ 漢字"\r\nünïcødé → ✓ 漢字\r\n'
+      '\x1b[32muser@server\x1b[0m:\x1b[34m~/project\x1b[0m\$ ',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final spec = TerminalThemes.byId(widget.profile.themeId);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(Theme.of(context).radiusMd),
+      child: TerminalView(
+        _terminal,
+        theme: spec.theme,
+        textStyle: TerminalThemes.style(widget.profile),
+        cursorType: TerminalThemes.cursor(widget.profile.cursorStyle),
+        readOnly: true,
+        padding: const EdgeInsets.all(8),
+      ),
+    );
+  }
+}
+
+class _SshSettings extends ConsumerWidget {
+  const _SshSettings();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final update = _updater(ref);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('SSH', 'Defaults for new connections.'),
+        SectionCard(
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Default username',
+                description: 'Empty uses your local user name (${PlatformInfo.localUserName}).',
+                control: SizedBox(
+                  width: 200,
+                  child: _CommitTextField(
+                    value: s.defaultUsername,
+                    onCommit: (v) => update((x) => x.copyWith(defaultUsername: v.trim())),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Default port',
+                control: _IntField(
+                  value: s.defaultPort,
+                  min: 1,
+                  max: 65535,
+                  onChanged: (v) => update((x) => x.copyWith(defaultPort: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Connect timeout (seconds)',
+                description: 'Paused while a prompt (host key, password) is waiting for you.',
+                control: _IntField(
+                  value: s.connectTimeoutSeconds,
+                  min: 1,
+                  max: 300,
+                  onChanged: (v) => update((x) => x.copyWith(connectTimeoutSeconds: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Keep-alive interval (seconds)',
+                description: '0 disables keep-alive messages.',
+                control: _IntField(
+                  value: s.keepAliveSeconds,
+                  min: 0,
+                  max: 3600,
+                  onChanged: (v) => update((x) => x.copyWith(keepAliveSeconds: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Unknown host keys',
+                description: 'Changed keys always require an explicit decision, whatever this setting.',
+                control: SizedBox(
+                  width: 260,
+                  child: AppSelect<HostKeyPolicy>(
+                    value: s.hostKeyPolicy,
+                    options: HostKeyPolicy.values,
+                    label: (v) => v.label,
+                    onChanged: (v) => update((x) => x.copyWith(hostKeyPolicy: v)),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'OpenSSH config',
+          child: Row(
+            children: [
+              Expanded(
+                child: const Text(
+                  'Create connections from ~/.ssh/config, including Include files, ProxyJump and IdentityFile.',
+                ).small(),
+              ),
+              OutlineButton(
+                size: ButtonSize.small,
+                onPressed: () => showSshConfigImport(context, ref),
+                child: const Text('Import…'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Security extends ConsumerStatefulWidget {
+  const _Security();
+  @override
+  ConsumerState<_Security> createState() => _SecurityState();
+}
+
+class _SecurityState extends ConsumerState<_Security> {
+  Future<void> _enableLock() async {
+    final pass = await promptText(
+      context,
+      title: 'Set app passphrase',
+      label: 'Passphrase (min. 6 characters)',
+      obscure: true,
+      confirmLabel: 'Next',
+    );
+    if (pass == null || !mounted) return;
+    final again = await promptText(
+      context,
+      title: 'Confirm passphrase',
+      label: 'Passphrase',
+      obscure: true,
+      confirmLabel: 'Enable lock',
+    );
+    if (again == null || !mounted) return;
+    if (pass != again) return showError(context, AppException(FailureKind.validation, 'Passphrases do not match.'));
+    final ok = await guarded(context, () async {
+      await ref.read(appLockVaultProvider).setPassphrase(pass);
+      return true;
+    });
+    if (ok == true) await _updater(ref)((x) => x.copyWith(appLockEnabled: true));
+  }
+
+  Future<void> _disableLock() async {
+    final pass = await promptText(
+      context,
+      title: 'Disable app lock',
+      label: 'Current passphrase',
+      obscure: true,
+      confirmLabel: 'Disable',
+    );
+    if (pass == null || !mounted) return;
+    if (!await ref.read(appLockVaultProvider).verify(pass)) {
+      if (mounted) showError(context, AppException(FailureKind.validation, 'Incorrect passphrase.'));
+      return;
+    }
+    await ref.read(appLockVaultProvider).clear();
+    await _updater(ref)((x) => x.copyWith(appLockEnabled: false));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = ref.watch(settingsProvider);
+    final storage = ref.watch(secretStoreStatusProvider);
+    final update = _updater(ref);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('Security'),
+        SectionCard(
+          title: 'Credential store',
+          child: Row(
+            children: [
+              StatusDot(color: storage.isAvailable ? StatusColors.online : StatusColors.error),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      storage.isAvailable
+                          ? '${PlatformInfo.credentialStoreName} is available'
+                          : 'Credential store unavailable',
+                    ).small().medium(),
+                    Text(
+                      storage.detail ?? 'Passwords, private keys and passphrases are stored only there. The application database holds references, never secret values.',
+                    ).xSmall().muted(),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'App lock',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Require a passphrase to use the app',
+                description:
+                    'Locks the window at startup and after inactivity. Open sessions keep running while locked.',
+                control: Switch(value: s.appLockEnabled, onChanged: (v) => v ? _enableLock() : _disableLock()),
+              ),
+              if (s.appLockEnabled) ...[
+                SettingRow(
+                  title: 'Lock after inactivity (minutes)',
+                  description: '0 locks only at startup or manually.',
+                  control: _IntField(
+                    value: s.autoLockMinutes,
+                    min: 0,
+                    max: 1440,
+                    onChanged: (v) => update((x) => x.copyWith(autoLockMinutes: v)),
+                  ),
+                ),
+                SettingRow(
+                  title: 'Lock now',
+                  control: OutlineButton(
+                    size: ButtonSize.small,
+                    onPressed: () => ref.read(appLockProvider.notifier).lock(),
+                    child: const Text('Lock'),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Backups',
+          child: SettingRow(
+            title: 'Encrypt exports by default',
+            control: Switch(
+              value: s.encryptBackupsByDefault,
+              onChanged: (v) => update((x) => x.copyWith(encryptBackupsByDefault: v)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Data extends ConsumerWidget {
+  const _Data();
+
+  Future<void> _backupDb(BuildContext context, WidgetRef ref) async {
+    final uri = await FilePicker.pickDirectory(dialogTitle: 'Choose a folder for the database backup');
+    if (uri == null || !context.mounted) return;
+    final dir = uri.toFilePath();
+    final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').substring(0, 19);
+    final path = p.join(dir, 'handu-ssh-manager-$stamp.sqlite');
+    final ok = await guarded(context, () async {
+      await ref.read(databaseProvider).backupTo(path);
+      return true;
+    }, errorTitle: 'Backup failed');
+    if (ok == true && context.mounted) showSuccess(context, 'Database backed up to $path');
+  }
+
+  Future<void> _restoreDb(BuildContext context, WidgetRef ref) async {
+    final picked = await FilePicker.pickFiles(dialogTitle: 'Select a database backup');
+    final path = picked.firstOrNull?.path;
+    if (path == null || !context.mounted) return;
+    final problem = DatabaseOpener.validateBackup(path);
+    if (problem != null) return showError(context, AppException(FailureKind.validation, 'Cannot restore: $problem'));
+    final ok = await confirmDialog(
+      context,
+      title: 'Restore this backup?',
+      message:
+          'After restarting, all connections, groups, snippets, rules and known hosts are replaced by the backup. '
+          'The current database is kept next to it as a .before-restore file. '
+          'Passwords and keys stay in ${PlatformInfo.credentialStoreName}; ones deleted since the backup will be missing.',
+      confirmLabel: 'Restore on restart',
+      destructive: true,
+    );
+    if (!ok || !context.mounted) return;
+    final dbPath = ref.read(startupInfoProvider).databasePath;
+    await guarded(context, () => File(path).copy(DatabaseOpener.pendingRestorePath(dbPath)));
+    if (context.mounted) showInfo(context, 'Restart ${AppIdentity.name} to complete the restore.');
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(startupInfoProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('Backup & data'),
+        if (info.recoveredDatabase != null) ...[
+          ErrorPanel(
+            message: 'The database was damaged and has been reset.',
+            hint: 'The damaged file was kept at ${info.recoveredDatabase}. Restore a backup below if you have one.',
+          ),
+          const SizedBox(height: Space.md),
+        ],
+        SectionCard(
+          title: 'Portable export',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Export',
+                description: 'JSON (optionally encrypted, optionally with credentials) or OpenSSH config.',
+                control: OutlineButton(
+                  size: ButtonSize.small,
+                  onPressed: () => showExportDialog(context, ref),
+                  child: const Text('Export…'),
+                ),
+              ),
+              SettingRow(
+                title: 'Import',
+                description: 'Merge a Handu SSH Manager export into this installation.',
+                control: OutlineButton(
+                  size: ButtonSize.small,
+                  onPressed: () => importJsonExport(context, ref),
+                  child: const Text('Import…'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Database backup',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Back up database',
+                description: 'A consistent SQLite copy (no secrets inside).',
+                control: OutlineButton(
+                  size: ButtonSize.small,
+                  onPressed: () => _backupDb(context, ref),
+                  child: const Text('Back up…'),
+                ),
+              ),
+              SettingRow(
+                title: 'Restore database',
+                description: 'Validated first; applied at next start.',
+                control: OutlineButton(
+                  size: ButtonSize.small,
+                  onPressed: () => _restoreDb(context, ref),
+                  child: const Text('Restore…'),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'History',
+          child: SettingRow(
+            title: 'Clear connection history',
+            description: 'Removes session history and health data. Connections are kept.',
+            control: DestructiveButton(
+              size: ButtonSize.small,
+              onPressed: () async {
+                final ok = await confirmDialog(
+                  context,
+                  title: 'Clear history?',
+                  message: 'All session history entries are deleted. This cannot be undone.',
+                  confirmLabel: 'Clear',
+                  destructive: true,
+                );
+                if (ok && context.mounted) await guarded(context, () => ref.read(historyRepositoryProvider).clear());
+              },
+              child: const Text('Clear'),
+            ),
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Location',
+          child: Row(
+            children: [
+              Expanded(
+                child: SelectableText(
+                  info.databasePath,
+                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                ),
+              ),
+              IconAction(
+                icon: LucideIcons.copy,
+                tooltip: 'Copy path',
+                onPressed: () => Clipboard.setData(ClipboardData(text: info.databasePath)),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Diagnostics extends ConsumerStatefulWidget {
+  const _Diagnostics();
+  @override
+  ConsumerState<_Diagnostics> createState() => _DiagnosticsState();
+}
+
+class _DiagnosticsState extends ConsumerState<_Diagnostics> {
+  String? _integrity;
+  String? _storage;
+  bool _checking = false;
+
+  Future<void> _run() async {
+    setState(() => _checking = true);
+    final problem = await ref.read(databaseProvider).integrityCheck();
+    final status = await ref.read(secretStoreProvider).probe();
+    if (!mounted) return;
+    setState(() {
+      _checking = false;
+      _integrity = problem ?? 'ok';
+      _storage = status.isAvailable ? 'ok' : (status.detail ?? 'unavailable');
+    });
+  }
+
+  String _report() {
+    final info = ref.read(startupInfoProvider);
+    final active = ref.read(activeConnectionsProvider).value?.length ?? 0;
+    return [
+      '${AppIdentity.name} ${info.version}+${info.buildNumber}',
+      'OS: ${PlatformInfo.operatingSystemLabel}',
+      'Dart: ${Platform.version.split(' ').first}',
+      'Database: ${info.databasePath}',
+      'Integrity: ${_integrity ?? 'not checked'}',
+      'Credential store: ${_storage ?? 'not checked'}',
+      'Active connections: $active',
+      '',
+      '--- log (secrets redacted) ---',
+      AppLogging.exportText(),
+    ].join('\n');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = AppLogging.entries.reversed.take(200).toList();
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('Diagnostics', 'Logs are kept in memory only and pass through a redaction filter.'),
+        SectionCard(
+          title: 'Health checks',
+          trailing: OutlineButton(
+            size: ButtonSize.small,
+            onPressed: _checking ? null : _run,
+            child: Text(_checking ? 'Checking…' : 'Run checks'),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Database integrity: ${_integrity ?? '—'}').small(),
+              Text('Credential store round-trip: ${_storage ?? '—'}').small(),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Log',
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GhostButton(
+                size: ButtonSize.small,
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: _report()));
+                  if (context.mounted) showSuccess(context, 'Diagnostic report copied');
+                },
+                child: const Text('Copy report'),
+              ),
+              GhostButton(
+                size: ButtonSize.small,
+                onPressed: () async {
+                  final uri = await FilePicker.saveFile(
+                    fileName: 'handu-ssh-manager-diagnostics.txt',
+                    bytes: utf8.encode(_report()),
+                  );
+                  if (uri != null && context.mounted) showSuccess(context, 'Saved ${uri.toFilePath()}');
+                },
+                child: const Text('Save report…'),
+              ),
+            ],
+          ),
+          child: Container(
+            height: 360,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.muted,
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+            ),
+            child: entries.isEmpty
+                ? const Center(child: Text('No log entries'))
+                : ListView.builder(
+                    padding: const EdgeInsets.all(Space.sm),
+                    itemCount: entries.length,
+                    itemBuilder: (context, i) => Text(
+                      entries[i].toString(),
+                      style: TextStyle(
+                        fontFamily: monoFont,
+                        package: monoPackage,
+                        fontSize: 11,
+                        color: entries[i].level >= Level.SEVERE
+                            ? theme.colorScheme.destructive
+                            : (entries[i].level >= Level.WARNING
+                                  ? StatusColors.staging
+                                  : theme.colorScheme.mutedForeground),
+                      ),
+                    ),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _Shortcuts extends ConsumerWidget {
+  const _Shortcuts();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final keymap = ref.watch(keymapProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(
+          'Keyboard shortcuts',
+          PlatformInfo.isMacOS ? null : 'Ctrl+Shift is used so plain Ctrl keys still reach the shell.',
+        ),
+        SectionCard(
+          child: Column(
+            children: [
+              for (final c in AppCommand.values)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(c.label).small()),
+                      if (keymap.labelFor(c).isEmpty)
+                        const Text('command palette').xSmall().muted()
+                      else
+                        KeyHint(keymap.labelFor(c)),
+                    ],
+                  ),
+                ),
+              const Divider(),
+              for (final (label, keys) in [
+                ('Copy (terminal)', PlatformInfo.isMacOS ? '⌘C' : 'Ctrl+Shift+C'),
+                ('Paste (terminal)', PlatformInfo.isMacOS ? '⌘V' : 'Ctrl+Shift+V'),
+                ('Select all (terminal)', PlatformInfo.isMacOS ? '⌘A' : 'Ctrl+Shift+A'),
+                ('Scroll page', 'Shift+PgUp / PgDn'),
+              ])
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(label).small()),
+                      KeyHint(keys),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _About extends ConsumerWidget {
+  const _About();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final info = ref.watch(startupInfoProvider);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(AppIdentity.name, 'Version ${info.version} (${info.buildNumber})'),
+        const SectionCard(
+          title: 'Developed by ${AppIdentity.developerName}',
+          child: Column(
+            children: [
+              _LinkRow(icon: LucideIcons.user, label: 'GitHub profile', url: AppIdentity.developerUrl),
+              _LinkRow(
+                icon: LucideIcons.mail,
+                label: 'Email',
+                url: 'mailto:${AppIdentity.developerEmail}',
+                text: AppIdentity.developerEmail,
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        const SectionCard(
+          title: 'Project',
+          child: Column(
+            children: [
+              _LinkRow(icon: LucideIcons.code, label: 'Source code', url: AppIdentity.repositoryUrl),
+              _LinkRow(icon: LucideIcons.download, label: 'Downloads and new versions', url: AppIdentity.releasesUrl),
+              _LinkRow(icon: LucideIcons.bug, label: 'Report a problem', url: AppIdentity.issuesUrl),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'About this app',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'An offline-first SSH client. No account, no cloud sync and no telemetry. '
+                'Connections, groups and settings live in a local SQLite database; secrets live in the operating system credential store.\n\n'
+                'Built with Flutter, shadcn_flutter, dartssh2 and xterm.',
+              ),
+              const SizedBox(height: Space.md),
+              OutlineButton(
+                size: ButtonSize.small,
+                leading: const Icon(LucideIcons.scale, size: 14),
+                onPressed: () => showAppDialog<void>(context, (_) => const _LicensesDialog()),
+                child: const Text('Open-source licences'),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// A labelled link that opens in the browser or mail app.
+class _LinkRow extends StatelessWidget {
+  const _LinkRow({required this.icon, required this.label, required this.url, this.text});
+  final IconData icon;
+  final String label;
+  final String url;
+  final String? text;
+
+  Future<void> _open(BuildContext context) => guarded(context, () async {
+    var opened = false;
+    try {
+      opened = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+    } on PlatformException {
+      // Reported below: no handler is as good as a failed launch.
+    }
+    if (!opened) throw AppException(FailureKind.unknown, 'Could not open $url');
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        children: [
+          Icon(icon, size: 16),
+          const SizedBox(width: Space.sm),
+          Expanded(child: Text(label).small()),
+          LinkButton(
+            size: ButtonSize.small,
+            onPressed: () => _open(context),
+            child: Text(text ?? url.replaceFirst('https://', '')),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Licence notices of the bundled packages, which their licences require
+/// to ship with the app.
+class _LicensesDialog extends StatefulWidget {
+  const _LicensesDialog();
+  @override
+  State<_LicensesDialog> createState() => _LicensesDialogState();
+}
+
+class _LicensesDialogState extends State<_LicensesDialog> {
+  late final Future<List<LicenseEntry>> _entries = LicenseRegistry.licenses.toList();
+
+  @override
+  Widget build(BuildContext context) {
+    return AppDialog(
+      title: 'Open-source licences',
+      width: 680,
+      actions: [OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
+      child: SizedBox(
+        height: 420,
+        child: FutureBuilder(
+          future: _entries,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) return const Center(child: Text('The licence list could not be read.'));
+            final entries = snapshot.data;
+            if (entries == null) return const Center(child: CircularProgressIndicator());
+            return ListView.builder(
+              itemCount: entries.length,
+              itemBuilder: (context, i) => Padding(
+                padding: const EdgeInsets.only(bottom: Space.lg),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(entries[i].packages.join(', ')).semiBold(),
+                    const SizedBox(height: Space.xs),
+                    Text(entries[i].paragraphs.map((p) => p.text).join('\n\n')).xSmall().muted(),
+                  ],
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}

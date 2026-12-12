@@ -1,0 +1,212 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../core/utilities/format.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/widgets/common.dart';
+import '../../terminal/workspace_controller.dart';
+import 'connection_editor.dart';
+
+Future<void> connectProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) =>
+    guarded(context, () => ref.read(workspaceProvider.notifier).openProfile(p));
+
+Future<void> duplicateProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) async {
+  final now = DateTime.now();
+  await showConnectionEditor(
+    context,
+    ref,
+    template: p.copyWith(
+      id: const Uuid().v4(),
+      name: '${p.name} (copy)',
+      createdAt: now,
+      updatedAt: now,
+      lastConnectedAt: () => null,
+      connectCount: 0,
+      favorite: false,
+    ),
+  );
+}
+
+Future<void> deleteProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) async {
+  final ok = await confirmDialog(
+    context,
+    title: 'Delete "${p.name}"?',
+    message:
+        'The connection, its port-forwarding rules and its history are removed. '
+        'Saved passwords and keys stay under Credentials and SSH keys.',
+    confirmLabel: 'Delete',
+    destructive: true,
+  );
+  if (!ok || !context.mounted) return;
+  await guarded(context, () => ref.read(connectionRepositoryProvider).delete(p.id));
+}
+
+List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionProfile p) => [
+  MenuButton(
+    leading: const Icon(LucideIcons.plug, size: 14),
+    onPressed: (_) => connectProfile(context, ref, p),
+    child: const Text('Connect'),
+  ),
+  MenuButton(
+    leading: const Icon(LucideIcons.hardDrive, size: 14),
+    onPressed: (_) => context.go('/sftp?profile=${p.id}'),
+    child: const Text('Open SFTP'),
+  ),
+  const MenuDivider(),
+  MenuButton(
+    leading: const Icon(LucideIcons.pencil, size: 14),
+    onPressed: (_) => showConnectionEditor(context, ref, existing: p),
+    child: const Text('Edit…'),
+  ),
+  MenuButton(
+    leading: const Icon(LucideIcons.copy, size: 14),
+    onPressed: (_) => duplicateProfile(context, ref, p),
+    child: const Text('Duplicate…'),
+  ),
+  MenuButton(
+    leading: Icon(p.favorite ? LucideIcons.starOff : LucideIcons.star, size: 14),
+    onPressed: (_) => ref.read(connectionRepositoryProvider).setFavorite(p.id, !p.favorite),
+    child: Text(p.favorite ? 'Remove from favorites' : 'Add to favorites'),
+  ),
+  MenuButton(
+    leading: const Icon(LucideIcons.clipboard, size: 14),
+    onPressed: (_) =>
+        Clipboard.setData(ClipboardData(text: 'ssh ${p.port == 22 ? '' : '-p ${p.port} '}${p.username}@${p.host}')),
+    child: const Text('Copy ssh command'),
+  ),
+  const MenuDivider(),
+  MenuButton(
+    leading: const Icon(LucideIcons.trash2, size: 14),
+    onPressed: (_) => deleteProfile(context, ref, p),
+    child: const Text('Delete'),
+  ),
+];
+
+/// Dense list row for a connection.
+class ConnectionRow extends ConsumerStatefulWidget {
+  const ConnectionRow({
+    super.key,
+    required this.profile,
+    this.selected = false,
+    this.onTap,
+    this.showGroup,
+    this.health,
+  });
+  final ConnectionProfile profile;
+  final bool selected;
+  final VoidCallback? onTap;
+  final String? showGroup;
+  final ConnectionHealth? health;
+
+  @override
+  ConsumerState<ConnectionRow> createState() => _ConnectionRowState();
+}
+
+class _ConnectionRowState extends ConsumerState<ConnectionRow> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = widget.profile;
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final active =
+        ref.watch(activeConnectionsProvider).value?.any((c) => c.target.profileId == p.id && c.isConnected) ?? false;
+    final h = widget.health;
+    final healthColor = active
+        ? StatusColors.online
+        : h == null || h.attempts == 0
+        ? StatusColors.offline
+        : (h.lastFailure != null && (h.lastSuccess == null || h.lastFailure!.isAfter(h.lastSuccess!)))
+        ? StatusColors.error
+        : StatusColors.offline;
+    return ContextMenu(
+      items: connectionMenu(context, ref, p),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        onEnter: (_) => setState(() => _hover = true),
+        onExit: (_) => setState(() => _hover = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          onDoubleTap: () => connectProfile(context, ref, p),
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: Space.md),
+            decoration: BoxDecoration(
+              color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.45) : null),
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+            ),
+            child: Row(
+              children: [
+                StatusDot(color: healthColor, size: 7),
+                const SizedBox(width: Space.md),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis).small().medium()),
+                          if (p.favorite) ...[
+                            const SizedBox(width: 4),
+                            const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+                          ],
+                          if (p.environment != EnvironmentTag.none) ...[
+                            const SizedBox(width: Space.sm),
+                            Pill(label: p.environment.label, color: AppTheme.environmentColor(p.environment.name)),
+                          ],
+                          for (final t in p.tags.take(3)) ...[const SizedBox(width: 4), Pill(label: t)],
+                        ],
+                      ),
+                      Text(
+                        [
+                          p.displayAddress,
+                          if (widget.showGroup != null && widget.showGroup!.isNotEmpty) widget.showGroup!,
+                        ].join('  ·  '),
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: cs.mutedForeground,
+                          fontFamily: monoFont,
+                          package: monoPackage,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: Space.sm),
+                if (p.lastConnectedAt != null && !_hover) Text(formatRelative(p.lastConnectedAt!)).xSmall().muted(),
+                if (_hover) ...[
+                  IconAction(
+                    icon: LucideIcons.hardDrive,
+                    tooltip: 'SFTP',
+                    onPressed: () => context.go('/sftp?profile=${p.id}'),
+                  ),
+                  IconAction(
+                    icon: LucideIcons.pencil,
+                    tooltip: 'Edit',
+                    onPressed: () => showConnectionEditor(context, ref, existing: p),
+                  ),
+                  const SizedBox(width: Space.xs),
+                  PrimaryButton(
+                    size: ButtonSize.small,
+                    density: ButtonDensity.dense,
+                    onPressed: () => connectProfile(context, ref, p),
+                    child: const Text('Connect'),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

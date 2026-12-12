@@ -1,0 +1,124 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  # release.yml runs these same jobs before publishing.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+  LINUX_PACKAGES: clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libstdc++-14-dev libsecret-1-dev
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install OpenSSH server (for integration tests)
+        run: sudo apt-get update && sudo apt-get install -y openssh-server vim tmux htop
+      - run: flutter pub get
+      - name: Generated code is up to date
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart format lib
+          git diff --exit-code -- lib
+      - run: dart format --output=none --set-exit-if-changed lib test tool integration_test
+      - run: flutter analyze
+      - name: Start a password-auth server for a throwaway account
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          sudo useradd -m -s /bin/bash sshtest
+          echo "sshtest:$pw" | sudo chpasswd
+          sudo mkdir -p /run/sshd && sudo ssh-keygen -A
+          sudo /usr/sbin/sshd -f /dev/null -p 22522 -o ListenAddress=127.0.0.1 \
+            -o UsePAM=no -o PasswordAuthentication=yes -o MaxAuthTries=10
+          {
+            echo "SSH_TEST_HOST=127.0.0.1"
+            echo "SSH_TEST_PORT=22522"
+            echo "SSH_TEST_USER=sshtest"
+            echo "SSH_TEST_PASSWORD=$pw"
+          } >> "$GITHUB_ENV"
+      - run: flutter test --coverage
+      - uses: actions/upload-artifact@v7
+        with:
+          name: coverage
+          path: coverage/lcov.info
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: sudo apt-get update && sudo apt-get install -y $LINUX_PACKAGES rpm
+      - run: flutter build linux --release
+      - name: Package (.tar.gz, .deb, .rpm, .AppImage)
+        env:
+          # Runs appimagetool without FUSE, which the runner lacks.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          APPIMAGETOOL: ${{ runner.temp }}/appimagetool
+        run: |
+          curl -fsSL -o "$APPIMAGETOOL" https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
+          chmod +x "$APPIMAGETOOL"
+          tool/package_linux.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: linux, path: dist/, if-no-files-found: error }
+
+  build-windows:
+    needs: test
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: flutter pub get
+      - run: flutter test --exclude-tags integration
+      - run: flutter build windows --release
+      - name: Check that the Visual C++ runtime is bundled
+        shell: pwsh
+        run: |
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            if (-not (Test-Path "build\windows\x64\runner\Release\$dll")) { throw "$dll is missing; the app would not start on a clean Windows" }
+          }
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version: *([^+ ]+)').Matches[0].Groups[1].Value
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$version" packaging\windows\handu_ssh_manager.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - uses: actions/upload-artifact@v7
+        with: { name: windows, path: dist/, if-no-files-found: error }
+
+  build-macos:
+    needs: test
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: flutter pub get
+      - run: flutter test --exclude-tags integration
+      - run: flutter build macos --release
+      - name: Check that the app runs on Intel and Apple Silicon
+        run: lipo build/macos/Build/Products/Release/handu_ssh_manager.app/Contents/MacOS/handu_ssh_manager -verify_arch x86_64 arm64
+      - run: tool/package_macos.sh
+      - uses: actions/upload-artifact@v7
+        with: { name: macos, path: dist/, if-no-files-found: error }

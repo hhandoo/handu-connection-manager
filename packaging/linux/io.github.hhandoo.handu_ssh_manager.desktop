@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Handu SSH Manager
+GenericName=SSH Client
+Comment=Manage SSH connections, terminals, SFTP and port forwards
+Exec=handu-ssh-manager
+Icon=io.github.hhandoo.handu_ssh_manager
+Terminal=false
+Categories=Network;RemoteAccess;
+Keywords=ssh;sftp;terminal;tunnel;server;
+StartupWMClass=io.github.hhandoo.handu_ssh_manager

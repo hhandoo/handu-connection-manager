@@ -1,0 +1,158 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:dartssh2/dartssh2.dart';
+import 'package:logging/logging.dart';
+
+import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
+import 'ssh_target.dart';
+
+final _log = Logger('ssh.connection');
+
+enum SshConnectionState { connected, disconnected }
+
+/// A live, authenticated SSH connection (plus any jump-host connections it
+/// tunnels through). Many terminals, one SFTP client and port forwards can
+/// share it; each user calls [retain]/[release].
+///
+/// Closing the connection closes every channel on it, which is how forwards
+/// and SFTP are cleaned up automatically when the server goes away.
+class SshConnection {
+  SshConnection({
+    required this.id,
+    required this.target,
+    required this.client,
+    required this.jumpClients,
+    required this.handshakeLatency,
+    this.historyId,
+  }) {
+    client.done.then((_) => _onClosed(null), onError: (Object e) => _onClosed(e));
+    _pingTimer = Timer.periodic(const Duration(seconds: 15), (_) => _measureLatency());
+    unawaited(_measureLatency());
+  }
+
+  final String id;
+  final SshTarget target;
+  final SSHClient client;
+  final List<SSHClient> jumpClients;
+  final Duration handshakeLatency;
+  final String? historyId;
+  final DateTime connectedAt = DateTime.now();
+
+  final _stateController = StreamController<SshConnectionState>.broadcast();
+  final _latencyController = StreamController<Duration?>.broadcast();
+  final _closed = Completer<AppException?>();
+  Timer? _pingTimer;
+  Duration? _latency;
+  SshConnectionState _state = SshConnectionState.connected;
+  Future<SftpClient>? _sftp;
+  int _users = 0;
+  bool _closing = false;
+
+  SshConnectionState get state => _state;
+  Stream<SshConnectionState> get states => _stateController.stream;
+  bool get isConnected => _state == SshConnectionState.connected;
+
+  /// Round-trip time of the last keep-alive request.
+  Duration? get latency => _latency;
+  Stream<Duration?> get latencyChanges => _latencyController.stream;
+
+  /// Completes when the connection ends; the value is the error, or null
+  /// for a deliberate disconnect.
+  Future<AppException?> get closed => _closed.future;
+
+  /// Whether the connection ended because the user asked it to.
+  bool get closedByUser => _closing;
+
+  int get users => _users;
+  void retain() => _users++;
+
+  /// Drops one user; closes the connection when nobody uses it any more.
+  Future<void> release() async {
+    _users = (_users - 1).clamp(0, 1 << 30);
+    if (_users == 0) await close();
+  }
+
+  Future<SSHSession> openShell({required int columns, required int rows, String term = 'xterm-256color'}) async {
+    _ensureOpen();
+    try {
+      return await client.shell(
+        pty: SSHPtyConfig(type: term, width: columns, height: rows),
+      );
+    } on Object catch (e) {
+      throw AppException.from(e, action: 'Opening a shell');
+    }
+  }
+
+  /// One SFTP subsystem channel per connection, created lazily and shared.
+  Future<SftpClient> sftp() {
+    _ensureOpen();
+    return _sftp ??= client.sftp().catchError((Object e) {
+      _sftp = null;
+      throw AppException.from(e, action: 'Starting SFTP');
+    });
+  }
+
+  /// Runs a short non-interactive command and returns its stdout.
+  Future<String> run(String command) async {
+    _ensureOpen();
+    final out = await client.run(command, stderr: false);
+    return utf8.decode(out, allowMalformed: true);
+  }
+
+  void _ensureOpen() {
+    if (!isConnected) {
+      throw AppException(FailureKind.disconnected, 'The connection to ${target.label} is closed.');
+    }
+  }
+
+  Future<void> _measureLatency() async {
+    if (!isConnected) return;
+    final sw = Stopwatch()..start();
+    try {
+      await client.ping().timeout(const Duration(seconds: 10));
+      _latency = sw.elapsed;
+    } on Object {
+      _latency = null;
+    }
+    if (!_latencyController.isClosed) _latencyController.add(_latency);
+  }
+
+  Future<void> close() async {
+    if (_closing || !isConnected) return;
+    _closing = true;
+    _log.event('Disconnecting', {'connectionId': id, 'host': target.host});
+    try {
+      final sftp = _sftp;
+      if (sftp != null) await (await sftp).close().timeout(const Duration(seconds: 2));
+    } on Object {
+      // The connection is going away regardless.
+    }
+    unawaited(client.close());
+    for (final j in jumpClients.reversed) {
+      unawaited(j.close());
+    }
+  }
+
+  void _onClosed(Object? error) {
+    if (_state == SshConnectionState.disconnected) return;
+    _state = SshConnectionState.disconnected;
+    _pingTimer?.cancel();
+    for (final j in jumpClients.reversed) {
+      unawaited(j.close());
+    }
+    final failure = _closing
+        ? null
+        : error == null
+        ? AppException(FailureKind.disconnected, 'The server closed the connection.')
+        : AppException.from(error);
+    if (failure != null) {
+      _log.warn('Connection lost', error: failure.message, context: {'connectionId': id, 'host': target.host});
+    }
+    _stateController.add(_state);
+    if (!_closed.isCompleted) _closed.complete(failure);
+    _stateController.close();
+    _latencyController.close();
+  }
+}

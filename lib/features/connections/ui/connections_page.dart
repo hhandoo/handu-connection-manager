@@ -1,0 +1,782 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../core/utilities/format.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/widgets/app_select.dart';
+import '../../../shared/widgets/common.dart';
+import 'connection_actions.dart';
+import 'connection_editor.dart';
+import 'import_dialogs.dart';
+
+enum ConnectionFilter { all, favorites, recent, groups }
+
+enum ConnectionSort {
+  name('Name'),
+  recent('Last connected'),
+  mostUsed('Most used'),
+  host('Host'),
+  created('Date added');
+
+  const ConnectionSort(this.label);
+  final String label;
+}
+
+final _historyForProvider = FutureProvider.family<List<SessionHistoryEntry>, String>((ref, id) {
+  ref.watch(recentHistoryProvider);
+  return ref.watch(historyRepositoryProvider).forConnection(id, limit: 30);
+});
+
+class ConnectionsPage extends ConsumerStatefulWidget {
+  const ConnectionsPage({super.key, required this.filter, this.groupId, this.selectId});
+  final ConnectionFilter filter;
+  final String? groupId;
+  final String? selectId;
+
+  @override
+  ConsumerState<ConnectionsPage> createState() => _ConnectionsPageState();
+}
+
+class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
+  final _search = TextEditingController();
+  ConnectionSort _sort = ConnectionSort.name;
+  String? _tag;
+  EnvironmentTag? _env;
+  late String? _groupId = widget.groupId;
+  late String? _selected = widget.selectId;
+
+  @override
+  void didUpdateWidget(ConnectionsPage old) {
+    super.didUpdateWidget(old);
+    if (old.groupId != widget.groupId) _groupId = widget.groupId;
+    if (old.filter != widget.filter) _selected = null;
+  }
+
+  @override
+  void dispose() {
+    _search.dispose();
+    super.dispose();
+  }
+
+  String get _title => switch (widget.filter) {
+    ConnectionFilter.all => 'All connections',
+    ConnectionFilter.favorites => 'Favorites',
+    ConnectionFilter.recent => 'Recent',
+    ConnectionFilter.groups => 'Groups',
+  };
+
+  List<ConnectionProfile> _apply(List<ConnectionProfile> all, GroupTree tree) {
+    Iterable<ConnectionProfile> list = all;
+    switch (widget.filter) {
+      case ConnectionFilter.favorites:
+        list = list.where((c) => c.favorite);
+      case ConnectionFilter.recent:
+        list = list.where((c) => c.lastConnectedAt != null);
+      case ConnectionFilter.groups || ConnectionFilter.all:
+        if (_groupId != null) {
+          final ids = {_groupId!, ...tree.descendants(_groupId!)};
+          list = list.where((c) => c.groupId != null && ids.contains(c.groupId));
+        }
+    }
+    if (_tag != null) list = list.where((c) => c.tags.contains(_tag));
+    if (_env != null) list = list.where((c) => c.environment == _env);
+    final q = _search.text.trim().toLowerCase();
+    if (q.isNotEmpty) {
+      list = list.where(
+        (c) =>
+            c.name.toLowerCase().contains(q) ||
+            c.host.toLowerCase().contains(q) ||
+            c.username.toLowerCase().contains(q) ||
+            c.description.toLowerCase().contains(q) ||
+            c.tags.any((t) => t.toLowerCase().contains(q)) ||
+            tree.path(c.groupId).toLowerCase().contains(q),
+      );
+    }
+    final sorted = list.toList();
+    final sort = widget.filter == ConnectionFilter.recent ? ConnectionSort.recent : _sort;
+    int byName(ConnectionProfile a, ConnectionProfile b) => a.name.toLowerCase().compareTo(b.name.toLowerCase());
+    sorted.sort(switch (sort) {
+      ConnectionSort.name => byName,
+      ConnectionSort.recent => (a, b) => (b.lastConnectedAt ?? DateTime(0)).compareTo(a.lastConnectedAt ?? DateTime(0)),
+      ConnectionSort.mostUsed => (a, b) => b.connectCount.compareTo(a.connectCount),
+      ConnectionSort.host => (a, b) => a.host.compareTo(b.host),
+      ConnectionSort.created => (a, b) => b.createdAt.compareTo(a.createdAt),
+    });
+    return sorted;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final asyncConnections = ref.watch(connectionsProvider);
+    final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
+    final history = ref.watch(recentHistoryProvider).value ?? const <SessionHistoryEntry>[];
+    final tree = GroupTree(groups);
+    final all = asyncConnections.value ?? const <ConnectionProfile>[];
+    final list = _apply(all, tree);
+    final tags = {for (final c in all) ...c.tags}.toList()..sort();
+    final selected = all.where((c) => c.id == _selected).firstOrNull;
+    final showTree = widget.filter == ConnectionFilter.groups || widget.filter == ConnectionFilter.all;
+
+    final header = PageHeader(
+      title: _title,
+      subtitle: '${list.length} of ${all.length} connections',
+      actions: [
+        OutlineButton(
+          size: ButtonSize.small,
+          leading: const Icon(LucideIcons.download, size: 14),
+          onPressed: () => _importMenu(context),
+          child: const Text('Import'),
+        ),
+        OutlineButton(
+          size: ButtonSize.small,
+          leading: const Icon(LucideIcons.upload, size: 14),
+          onPressed: () => showExportDialog(context, ref),
+          child: const Text('Export'),
+        ),
+        PrimaryButton(
+          size: ButtonSize.small,
+          leading: const Icon(LucideIcons.plus, size: 14),
+          onPressed: () => showConnectionEditor(context, ref, groupId: _groupId),
+          child: const Text('New'),
+        ),
+      ],
+    );
+
+    final toolbar = Padding(
+      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
+      child: Row(
+        children: [
+          Expanded(
+            child: TextField(
+              controller: _search,
+              placeholder: const Text('Search name, host, user, tag, group…'),
+              features: const [InputFeature.leading(Icon(LucideIcons.search, size: 14))],
+              onChanged: (_) => setState(() {}),
+            ),
+          ),
+          const SizedBox(width: Space.sm),
+          if (tags.isNotEmpty) ...[
+            SizedBox(
+              width: 140,
+              child: AppSelect<String?>(
+                value: _tag,
+                options: [null, ...tags],
+                label: (t) => t == null ? 'All tags' : '#$t',
+                onChanged: (v) => setState(() => _tag = v),
+              ),
+            ),
+            const SizedBox(width: Space.sm),
+          ],
+          SizedBox(
+            width: 150,
+            child: AppSelect<EnvironmentTag?>(
+              value: _env,
+              options: [null, ...EnvironmentTag.values.where((e) => e != EnvironmentTag.none)],
+              label: (e) => e == null ? 'Any environment' : e.label,
+              onChanged: (v) => setState(() => _env = v),
+            ),
+          ),
+          if (widget.filter != ConnectionFilter.recent) ...[
+            const SizedBox(width: Space.sm),
+            SizedBox(
+              width: 150,
+              child: AppSelect<ConnectionSort>(
+                value: _sort,
+                options: ConnectionSort.values,
+                label: (s) => s.label,
+                icon: (_) => const Icon(LucideIcons.arrowUpDown, size: 12),
+                onChanged: (v) => setState(() => _sort = v ?? ConnectionSort.name),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+
+    Widget listView;
+    if (asyncConnections.isLoading && all.isEmpty) {
+      listView = const LoadingState();
+    } else if (asyncConnections.hasError) {
+      listView = Padding(
+        padding: const EdgeInsets.all(Space.lg),
+        child: ErrorPanel(message: '${asyncConnections.error}'),
+      );
+    } else if (list.isEmpty) {
+      listView = EmptyState(
+        icon: widget.filter == ConnectionFilter.favorites ? LucideIcons.star : LucideIcons.server,
+        title: all.isEmpty ? 'No connections yet' : 'Nothing matches',
+        message: all.isEmpty
+            ? 'Create a connection or import your ~/.ssh/config.'
+            : (widget.filter == ConnectionFilter.favorites
+                  ? 'Star connections to see them here.'
+                  : 'Try a different search or filter.'),
+        action: all.isEmpty
+            ? PrimaryButton(onPressed: () => showConnectionEditor(context, ref), child: const Text('New connection'))
+            : null,
+      );
+    } else {
+      listView = ListView.builder(
+        padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.lg),
+        itemCount: list.length,
+        itemBuilder: (context, i) {
+          final p = list[i];
+          return ConnectionRow(
+            key: ValueKey(p.id),
+            profile: p,
+            selected: p.id == _selected,
+            showGroup: tree.path(p.groupId),
+            health: ConnectionHealth.fromHistory(history.where((h) => h.connectionId == p.id).toList()),
+            onTap: () => setState(() => _selected = p.id),
+          );
+        },
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Expanded(
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (showTree) ...[
+                SizedBox(
+                  width: 230,
+                  child: _GroupTreePanel(
+                    groups: groups,
+                    connections: all,
+                    selected: _groupId,
+                    onSelect: (id) => setState(() => _groupId = id),
+                  ),
+                ),
+                Container(width: 1, color: theme.colorScheme.border),
+              ],
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    toolbar,
+                    Expanded(child: listView),
+                  ],
+                ),
+              ),
+              if (selected != null) ...[
+                Container(width: 1, color: theme.colorScheme.border),
+                SizedBox(
+                  width: 340,
+                  child: _ConnectionDetails(
+                    profile: selected,
+                    tree: tree,
+                    onClose: () => setState(() => _selected = null),
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _importMenu(BuildContext context) async {
+    final choice = await showAppDialog<int>(
+      context,
+      (ctx) => AppDialog(
+        title: 'Import connections',
+        icon: LucideIcons.download,
+        width: 460,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ImportChoice(
+              icon: LucideIcons.fileCode,
+              title: 'OpenSSH config',
+              body: 'Hosts from ~/.ssh/config including Include files, ProxyJump and IdentityFile.',
+              onTap: () => Navigator.of(ctx).pop(0),
+            ),
+            const SizedBox(height: Space.sm),
+            _ImportChoice(
+              icon: LucideIcons.database,
+              title: 'Handu SSH Manager export',
+              body: 'A JSON export from this app, encrypted or plain.',
+              onTap: () => Navigator.of(ctx).pop(1),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!context.mounted) return;
+    switch (choice) {
+      case 0:
+        await showSshConfigImport(context, ref);
+      case 1:
+        await importJsonExport(context, ref);
+    }
+  }
+}
+
+class _ImportChoice extends StatelessWidget {
+  const _ImportChoice({required this.icon, required this.title, required this.body, required this.onTap});
+  final IconData icon;
+  final String title;
+  final String body;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Container(
+          padding: const EdgeInsets.all(Space.md),
+          decoration: BoxDecoration(
+            border: Border.all(color: theme.colorScheme.border),
+            borderRadius: BorderRadius.circular(theme.radiusMd),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 18, color: theme.colorScheme.primary),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(title).small().medium(), Text(body).xSmall().muted()],
+                ),
+              ),
+              const Icon(LucideIcons.chevronRight, size: 14),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------ group tree
+
+class _GroupTreePanel extends ConsumerWidget {
+  const _GroupTreePanel({
+    required this.groups,
+    required this.connections,
+    required this.selected,
+    required this.onSelect,
+  });
+  final List<ConnectionGroup> groups;
+  final List<ConnectionProfile> connections;
+  final String? selected;
+  final ValueChanged<String?> onSelect;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tree = GroupTree(groups);
+    int countFor(String id) {
+      final ids = {id, ...tree.descendants(id)};
+      return connections.where((c) => c.groupId != null && ids.contains(c.groupId)).length;
+    }
+
+    final rows = <Widget>[];
+    void addChildren(String? parent, int depth) {
+      final children = groups.where((g) => g.parentId == parent).toList()
+        ..sort(
+          (a, b) => a.sortOrder != b.sortOrder
+              ? a.sortOrder.compareTo(b.sortOrder)
+              : a.name.toLowerCase().compareTo(b.name.toLowerCase()),
+        );
+      for (final g in children) {
+        rows.add(
+          _GroupRow(
+            group: g,
+            depth: depth,
+            count: countFor(g.id),
+            selected: selected == g.id,
+            onTap: () => onSelect(g.id),
+            groups: groups,
+          ),
+        );
+        if (depth < 12) addChildren(g.id, depth + 1);
+      }
+    }
+
+    addChildren(null, 0);
+    // Orphans (parent missing) are shown at the root so they stay reachable.
+    for (final g in groups.where((g) => g.parentId != null && !groups.any((p) => p.id == g.parentId))) {
+      rows.add(
+        _GroupRow(
+          group: g,
+          depth: 0,
+          count: countFor(g.id),
+          selected: selected == g.id,
+          onTap: () => onSelect(g.id),
+          groups: groups,
+        ),
+      );
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(Space.md, Space.md, Space.xs, Space.xs),
+          child: Row(
+            children: [
+              Expanded(
+                child: const Text(
+                  'GROUPS',
+                  style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600),
+                ).muted(),
+              ),
+              IconAction(
+                icon: LucideIcons.folderPlus,
+                tooltip: 'New group',
+                onPressed: () => editGroup(context, ref, groups: groups, parentId: selected),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: ListView(
+            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+            children: [
+              _GroupRowBase(
+                icon: LucideIcons.layers,
+                label: 'All',
+                count: connections.length,
+                selected: selected == null,
+                depth: 0,
+                onTap: () => onSelect(null),
+              ),
+              ...rows,
+              if (groups.isEmpty)
+                Padding(
+                  padding: const EdgeInsets.all(Space.md),
+                  child: const Text('Groups can be nested. Right-click a group for more actions.').xSmall().muted(),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+Future<void> editGroup(
+  BuildContext context,
+  WidgetRef ref, {
+  required List<ConnectionGroup> groups,
+  ConnectionGroup? existing,
+  String? parentId,
+}) async {
+  final name = await promptText(
+    context,
+    title: existing == null ? 'New group' : 'Rename group',
+    label: 'Name',
+    initial: existing?.name ?? '',
+    confirmLabel: existing == null ? 'Create' : 'Rename',
+  );
+  if (name == null || name.trim().isEmpty || !context.mounted) return;
+  final repo = ref.read(groupRepositoryProvider);
+  await guarded(
+    context,
+    () => repo.upsert(
+      existing?.copyWith(name: name.trim()) ??
+          ConnectionGroup(id: const Uuid().v4(), name: name.trim(), parentId: parentId, sortOrder: groups.length),
+    ),
+  );
+}
+
+class _GroupRow extends ConsumerWidget {
+  const _GroupRow({
+    required this.group,
+    required this.depth,
+    required this.count,
+    required this.selected,
+    required this.onTap,
+    required this.groups,
+  });
+  final ConnectionGroup group;
+  final int depth;
+  final int count;
+  final bool selected;
+  final VoidCallback onTap;
+  final List<ConnectionGroup> groups;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final tree = GroupTree(groups);
+    final repo = ref.read(groupRepositoryProvider);
+    return ContextMenu(
+      items: [
+        MenuButton(
+          leading: const Icon(LucideIcons.plus, size: 14),
+          onPressed: (_) => showConnectionEditor(context, ref, groupId: group.id),
+          child: const Text('New connection here'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.folderPlus, size: 14),
+          onPressed: (_) => editGroup(context, ref, groups: groups, parentId: group.id),
+          child: const Text('New subgroup'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.pencil, size: 14),
+          onPressed: (_) => editGroup(context, ref, groups: groups, existing: group),
+          child: const Text('Rename'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.folderInput, size: 14),
+          subMenu: [
+            MenuButton(
+              enabled: group.parentId != null,
+              onPressed: (_) => repo.upsert(group.copyWith(parentId: () => null)),
+              child: const Text('Top level'),
+            ),
+            for (final target in groups.where((g) => g.id != group.id && !tree.wouldCycle(group.id, g.id)))
+              MenuButton(
+                onPressed: (_) => repo.upsert(group.copyWith(parentId: () => target.id)),
+                child: Text(tree.path(target.id)),
+              ),
+          ],
+          child: const Text('Move to'),
+        ),
+        const MenuDivider(),
+        MenuButton(
+          leading: const Icon(LucideIcons.trash2, size: 14),
+          onPressed: (_) async {
+            final ok = await confirmDialog(
+              context,
+              title: 'Delete group "${group.name}"?',
+              message: 'Subgroups and connections move up to the parent group. No connection is deleted.',
+              confirmLabel: 'Delete group',
+              destructive: true,
+            );
+            if (ok && context.mounted) await guarded(context, () => repo.delete(group.id));
+          },
+          child: const Text('Delete group'),
+        ),
+      ],
+      child: _GroupRowBase(
+        icon: selected ? LucideIcons.folderOpen : LucideIcons.folder,
+        iconColor: group.color == null ? null : Color(group.color!),
+        label: group.name,
+        count: count,
+        selected: selected,
+        depth: depth,
+        onTap: onTap,
+      ),
+    );
+  }
+}
+
+class _GroupRowBase extends StatelessWidget {
+  const _GroupRowBase({
+    required this.icon,
+    required this.label,
+    required this.count,
+    required this.selected,
+    required this.depth,
+    required this.onTap,
+    this.iconColor,
+  });
+  final IconData icon;
+  final Color? iconColor;
+  final String label;
+  final int count;
+  final bool selected;
+  final int depth;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: Container(
+          height: 28,
+          padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm),
+          decoration: BoxDecoration(
+            color: selected ? theme.colorScheme.muted : null,
+            borderRadius: BorderRadius.circular(theme.radiusMd),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, size: 14, color: iconColor ?? theme.colorScheme.mutedForeground),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+              ),
+              Text('$count').xSmall().muted(),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// --------------------------------------------------------------- details
+
+class _ConnectionDetails extends ConsumerWidget {
+  const _ConnectionDetails({required this.profile, required this.tree, required this.onClose});
+  final ConnectionProfile profile;
+  final GroupTree tree;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final p = profile;
+    final keys = ref.watch(sshKeysProvider).value ?? const <SshKeyMetadata>[];
+    final creds = ref.watch(credentialsProvider).value ?? const <CredentialMetadata>[];
+    final all = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
+    final forwards = (ref.watch(forwardRulesProvider).value ?? const <PortForwardRule>[])
+        .where((f) => f.connectionId == p.id)
+        .toList();
+    final history = ref.watch(_historyForProvider(p.id)).value ?? const <SessionHistoryEntry>[];
+    final health = ConnectionHealth.fromHistory(history);
+    final key = keys.where((k) => k.id == p.keyId).firstOrNull;
+    final cred = creds.where((c) => c.id == p.credentialId).firstOrNull;
+    final jump = all.where((c) => c.id == p.jumpHostId).firstOrNull;
+
+    Widget kv(String k, String v, {bool mono = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(width: 110, child: Text(k).xSmall().muted()),
+          Expanded(
+            child: SelectableText(
+              v,
+              style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null, package: mono ? monoPackage : null),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    return ListView(
+      padding: const EdgeInsets.all(Space.lg),
+      children: [
+        Row(
+          children: [
+            Expanded(child: Text(p.name).semiBold()),
+            IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: onClose),
+          ],
+        ),
+        Text(
+          p.displayAddress,
+          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+        ).muted(),
+        if (p.description.isNotEmpty) ...[const SizedBox(height: Space.sm), Text(p.description).small()],
+        const SizedBox(height: Space.md),
+        Row(
+          children: [
+            Expanded(
+              child: PrimaryButton(
+                leading: const Icon(LucideIcons.plug, size: 14),
+                onPressed: () => connectProfile(context, ref, p),
+                child: const Text('Connect'),
+              ),
+            ),
+            const SizedBox(width: Space.sm),
+            OutlineButton(onPressed: () => context.go('/sftp?profile=${p.id}'), child: const Text('SFTP')),
+            const SizedBox(width: Space.xs),
+            OutlineButton(
+              onPressed: () => showConnectionEditor(context, ref, existing: p),
+              child: const Text('Edit'),
+            ),
+          ],
+        ),
+        const SizedBox(height: Space.lg),
+        SectionCard(
+          title: 'Health',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              kv('Attempts', '${health.attempts} (${health.failures} failed)'),
+              kv('Last success', health.lastSuccess == null ? 'never' : formatRelative(health.lastSuccess!)),
+              if (health.lastFailure != null) kv('Last failure', formatRelative(health.lastFailure!)),
+              if (health.lastError != null) kv('Last error', health.lastError!),
+              if (health.averageLatencyMs != null) kv('Avg. handshake', '${health.averageLatencyMs} ms'),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Configuration',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              kv('Group', p.groupId == null ? '—' : tree.path(p.groupId)),
+              kv('Auth', p.authMethod.label),
+              if (p.authMethod == AuthMethod.publicKey)
+                kv('Key', key == null ? 'missing — edit to select a key' : '${key.label} (${key.algorithm})'),
+              if (p.authMethod == AuthMethod.password)
+                kv('Password', cred == null ? 'asked when connecting' : 'saved: ${cred.label}'),
+              if (jump != null) kv('Jump host', jump.name),
+              if (p.proxyJump.isNotEmpty) kv('ProxyJump', p.proxyJump, mono: true),
+              kv('Timeout', '${p.connectTimeoutSeconds} s'),
+              kv('Keep-alive', p.keepAliveSeconds == 0 ? 'off' : '${p.keepAliveSeconds} s'),
+              if (p.startupCommand.isNotEmpty) kv('Startup', p.startupCommand, mono: true),
+              if (p.tags.isNotEmpty) kv('Tags', p.tags.join(', ')),
+              for (final e in p.metadata.entries) kv(e.key, e.value),
+              kv('Added', formatDateTime(p.createdAt)),
+            ],
+          ),
+        ),
+        if (forwards.isNotEmpty) ...[
+          const SizedBox(height: Space.md),
+          SectionCard(
+            title: 'Port forwarding',
+            child: Column(children: [for (final f in forwards) kv(f.type.label, f.summary, mono: true)]),
+          ),
+        ],
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'History',
+          child: history.isEmpty
+              ? const Text('No sessions yet.').xSmall().muted()
+              : Column(
+                  children: [
+                    for (final h in history.take(12))
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            StatusDot(
+                              size: 6,
+                              color: switch (h.outcome) {
+                                SessionOutcome.connected => StatusColors.online,
+                                SessionOutcome.failed => StatusColors.error,
+                                _ => StatusColors.offline,
+                              },
+                            ),
+                            const SizedBox(width: Space.sm),
+                            Expanded(
+                              child: Text(
+                                h.errorMessage ??
+                                    (h.endedAt == null
+                                        ? 'Connected'
+                                        : 'Session ${formatDuration(h.endedAt!.difference(h.startedAt))}'),
+                                overflow: TextOverflow.ellipsis,
+                              ).xSmall(),
+                            ),
+                            Text(formatRelative(h.startedAt)).xSmall().muted(),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+        ),
+      ],
+    );
+  }
+}

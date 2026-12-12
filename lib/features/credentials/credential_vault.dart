@@ -1,0 +1,193 @@
+import 'package:logging/logging.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
+import '../../domain/entities/entities.dart';
+import '../../domain/interfaces/repositories.dart';
+import '../../domain/interfaces/secret_store.dart';
+import '../../domain/services/ssh_key_codec.dart';
+
+final _log = Logger('vault');
+
+/// The only place that combines credential metadata (SQLite) with secret
+/// material (OS credential store). UI and SSH code go through here.
+///
+/// Write ordering: the secret is stored first and the metadata row second,
+/// so a crash can at worst leave an orphaned secret, never a row that
+/// points to nothing. Deletion removes the row first, then the secret.
+class CredentialVault {
+  CredentialVault({required this.secrets, required this.credentials, required this.keys, SecretStore? sessionStore})
+    : _session = sessionStore;
+
+  final SecretStore secrets;
+  final CredentialRepository credentials;
+  final SshKeyRepository keys;
+
+  /// Optional in-memory cache for secrets the user entered with
+  /// "don't remember" during this session.
+  final SecretStore? _session;
+  static const _uuid = Uuid();
+
+  // ---------------------------------------------------------------- passwords
+
+  Future<CredentialMetadata> savePassword({
+    String? existingId,
+    required String label,
+    String username = '',
+    String? password,
+  }) async {
+    final now = DateTime.now();
+    final existing = existingId == null ? null : await credentials.getById(existingId);
+    if (existing == null && (password == null || password.isEmpty)) {
+      throw AppException(FailureKind.validation, 'A password is required.');
+    }
+    final id = existing?.id ?? _uuid.v4();
+    final ref = existing?.secretRef ?? 'credential.$id.password';
+    if (password != null && password.isNotEmpty) {
+      await secrets.write(ref, password);
+    }
+    final meta =
+        existing?.copyWith(label: label, username: username, updatedAt: now) ??
+        CredentialMetadata(id: id, label: label, username: username, secretRef: ref, createdAt: now, updatedAt: now);
+    await credentials.upsert(meta);
+    _log.event('Password credential saved', {'credentialId': id});
+    return meta;
+  }
+
+  Future<String?> readPassword(String credentialId) async {
+    final meta = await credentials.getById(credentialId);
+    if (meta == null) return null;
+    return secrets.read(meta.secretRef);
+  }
+
+  Future<void> deleteCredential(String credentialId) async {
+    final meta = await credentials.getById(credentialId);
+    if (meta == null) return;
+    await credentials.delete(credentialId);
+    await secrets.delete(meta.secretRef);
+    _log.event('Credential deleted', {'credentialId': credentialId});
+  }
+
+  // --------------------------------------------------------------------- keys
+
+  Future<SshKeyMetadata> importKey({
+    required String label,
+    required String privatePem,
+    String? passphrase,
+    bool rememberPassphrase = false,
+    SshKeySource source = SshKeySource.imported,
+  }) async {
+    final info = SshKeyCodec.inspect(privatePem, passphrase: passphrase);
+    if (info.encrypted && passphrase != null && passphrase.isNotEmpty) {
+      // Validate the passphrase now rather than at the first connection.
+      SshKeyCodec.decode(privatePem, passphrase: passphrase);
+    }
+    final existing = (await keys.getAll()).where((k) => k.fingerprint == info.fingerprint).firstOrNull;
+    if (existing != null) {
+      throw AppException(FailureKind.validation, 'This key is already saved as "${existing.label}".');
+    }
+    final id = _uuid.v4();
+    final now = DateTime.now();
+    final privateRef = 'key.$id.private';
+    String? passRef;
+    await secrets.write(privateRef, privatePem.trim());
+    if (info.encrypted && rememberPassphrase && passphrase != null && passphrase.isNotEmpty) {
+      passRef = 'key.$id.passphrase';
+      await secrets.write(passRef, passphrase);
+    }
+    final meta = SshKeyMetadata(
+      id: id,
+      label: label.trim().isEmpty ? (info.comment.isEmpty ? info.algorithm : info.comment) : label.trim(),
+      algorithm: info.algorithm,
+      publicKey: info.publicKey,
+      fingerprint: info.fingerprint,
+      comment: info.comment,
+      encrypted: info.encrypted,
+      privateKeyRef: privateRef,
+      passphraseRef: passRef,
+      source: source,
+      createdAt: now,
+      updatedAt: now,
+    );
+    try {
+      await keys.upsert(meta);
+    } on Object {
+      await secrets.delete(privateRef);
+      if (passRef != null) await secrets.delete(passRef);
+      rethrow;
+    }
+    _log.event('SSH key stored', {'keyId': id, 'algorithm': info.algorithm, 'fingerprint': info.fingerprint});
+    return meta;
+  }
+
+  Future<SshKeyMetadata> generateKey({
+    required String label,
+    required KeyAlgorithmChoice algorithm,
+    String comment = '',
+    String? passphrase,
+    bool rememberPassphrase = false,
+  }) async {
+    final generated = await SshKeyCodec.generate(algorithm, comment: comment, passphrase: passphrase);
+    return importKey(
+      label: label,
+      privatePem: generated.privatePem,
+      passphrase: passphrase,
+      rememberPassphrase: rememberPassphrase,
+      source: SshKeySource.generated,
+    );
+  }
+
+  Future<String?> readPrivateKey(String keyId) async {
+    final meta = await keys.getById(keyId);
+    if (meta == null) return null;
+    return secrets.read(meta.privateKeyRef);
+  }
+
+  Future<String?> readSavedPassphrase(SshKeyMetadata key) async {
+    if (key.passphraseRef != null) return secrets.read(key.passphraseRef!);
+    return _session?.read('session.key.${key.id}.passphrase');
+  }
+
+  /// Remembers a passphrase permanently (keyring) or for this session.
+  Future<SshKeyMetadata> storePassphrase(SshKeyMetadata key, String passphrase, {required bool persist}) async {
+    if (!persist) {
+      await _session?.write('session.key.${key.id}.passphrase', passphrase);
+      return key;
+    }
+    final ref = key.passphraseRef ?? 'key.${key.id}.passphrase';
+    await secrets.write(ref, passphrase);
+    final updated = key.copyWith(passphraseRef: () => ref, updatedAt: DateTime.now());
+    await keys.upsert(updated);
+    return updated;
+  }
+
+  Future<SshKeyMetadata> forgetPassphrase(SshKeyMetadata key) async {
+    if (key.passphraseRef != null) await secrets.delete(key.passphraseRef!);
+    await _session?.delete('session.key.${key.id}.passphrase');
+    final updated = key.copyWith(passphraseRef: () => null, updatedAt: DateTime.now());
+    await keys.upsert(updated);
+    return updated;
+  }
+
+  Future<void> renameKey(SshKeyMetadata key, String label) =>
+      keys.upsert(key.copyWith(label: label, updatedAt: DateTime.now()));
+
+  Future<void> deleteKey(String keyId) async {
+    final meta = await keys.getById(keyId);
+    if (meta == null) return;
+    await keys.delete(keyId);
+    await secrets.delete(meta.privateKeyRef);
+    if (meta.passphraseRef != null) await secrets.delete(meta.passphraseRef!);
+    _log.event('SSH key deleted', {'keyId': keyId});
+  }
+
+  /// Session-only password cache (used when the user types a password and
+  /// chooses not to save it, so reconnects do not ask again).
+  Future<void> cacheSessionPassword(String connectionKey, String password) async =>
+      _session?.write('session.password.$connectionKey', password);
+
+  Future<String?> sessionPassword(String connectionKey) async => _session?.read('session.password.$connectionKey');
+
+  Future<void> clearSessionPassword(String connectionKey) async => _session?.delete('session.password.$connectionKey');
+}

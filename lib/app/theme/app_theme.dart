@@ -1,0 +1,80 @@
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../../domain/entities/app_settings.dart';
+
+/// Spacing scale (4-pt grid). Use these instead of ad-hoc numbers.
+class Space {
+  const Space._();
+  static const xxs = 2.0;
+  static const xs = 4.0;
+  static const sm = 8.0;
+  static const md = 12.0;
+  static const lg = 16.0;
+  static const xl = 24.0;
+  static const xxl = 32.0;
+}
+
+/// Fixed chrome dimensions.
+class Chrome {
+  const Chrome._();
+  static const topBarHeight = 44.0;
+  static const statusBarHeight = 26.0;
+  static const sidebarWidth = 232.0;
+  static const sidebarCompactWidth = 56.0;
+  static const tabHeight = 32.0;
+}
+
+/// Semantic status colours shared by indicators and badges.
+class StatusColors {
+  const StatusColors._();
+  static const online = Color(0xFF22C55E);
+  static const connecting = Color(0xFFF59E0B);
+  static const offline = Color(0xFF71717A);
+  static const error = Color(0xFFEF4444);
+  static const production = Color(0xFFEF4444);
+  static const staging = Color(0xFFF59E0B);
+  static const development = Color(0xFF3B82F6);
+  static const testing = Color(0xFF8B5CF6);
+}
+
+/// Monospace font for UI text (fingerprints, paths, addresses), bundled with
+/// shadcn_flutter. Always pass [monoPackage] too: the library's base style
+/// names its package, and Flutter then resolves a merged family inside that
+/// package, so a plain 'monospace' silently falls back to a default font.
+const monoFont = 'GeistMono';
+const monoPackage = 'shadcn_flutter';
+
+class AppTheme {
+  const AppTheme._();
+
+  /// Dark-first, neutral (zinc) palette with a single accent colour and
+  /// tight radii appropriate for a dense developer tool.
+  static ThemeData build(AppSettings settings, Brightness brightness) {
+    final accent = Color(settings.accent.argb);
+    final dark = brightness == Brightness.dark;
+    final base = dark ? ColorSchemes.darkZinc : ColorSchemes.lightZinc;
+    final neutralAccent = settings.accent == AccentColor.neutral;
+    final scheme = base.copyWith(
+      background: () => dark ? const Color(0xFF0C0C0E) : const Color(0xFFFFFFFF),
+      card: () => dark ? const Color(0xFF111114) : const Color(0xFFFFFFFF),
+      popover: () => dark ? const Color(0xFF141417) : const Color(0xFFFFFFFF),
+      muted: () => dark ? const Color(0xFF1C1C21) : const Color(0xFFF4F4F5),
+      border: () => dark ? const Color(0xFF26262C) : const Color(0xFFE4E4E7),
+      input: () => dark ? const Color(0xFF2A2A31) : const Color(0xFFE4E4E7),
+      destructive: () => const Color(0xFFDC2626),
+      destructiveForeground: () => const Color(0xFFFFFFFF),
+      primary: neutralAccent ? null : () => accent,
+      primaryForeground: neutralAccent ? null : () => const Color(0xFFFFFFFF),
+      ring: () => accent,
+    );
+    return ThemeData(colorScheme: scheme, radius: 0.45, scaling: 1, density: Density.defaultDensity);
+  }
+
+  static Color environmentColor(String env) => switch (env) {
+    'production' => StatusColors.production,
+    'staging' => StatusColors.staging,
+    'development' => StatusColors.development,
+    'testing' => StatusColors.testing,
+    _ => StatusColors.offline,
+  };
+}

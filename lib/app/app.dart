@@ -1,0 +1,100 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:logging/logging.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import '../core/logging/app_logger.dart';
+import '../domain/entities/app_settings.dart';
+import '../features/settings/app_lock.dart';
+import '../features/ssh/ssh_connection.dart';
+import '../features/terminal/workspace_controller.dart';
+import 'configuration/app_identity.dart';
+import 'providers.dart';
+import 'router.dart';
+import 'theme/app_theme.dart';
+
+final _log = Logger('app');
+
+class HanduSshManagerApp extends ConsumerStatefulWidget {
+  const HanduSshManagerApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
+  final String initialLocation;
+  final bool restoreWorkspace;
+
+  @override
+  ConsumerState<HanduSshManagerApp> createState() => _HanduSshManagerAppState();
+}
+
+class _HanduSshManagerAppState extends ConsumerState<HanduSshManagerApp> {
+  late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation);
+  final _autoStarted = <String>{};
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.restoreWorkspace) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        // Wait for unlock so prompts are not hidden behind the lock screen.
+        while (mounted && ref.read(appLockProvider).locked) {
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }
+        if (!mounted) return;
+        try {
+          final n = await ref.read(workspaceProvider.notifier).restore();
+          if (n > 0) _router.go('/terminal');
+        } on Object catch (e) {
+          _log.warn('Workspace restore failed', error: e);
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  /// Starts rules marked "auto" when a connection to their profile opens.
+  void _autoStartForwards(List<SshConnection> connections) {
+    final live = connections.where((c) => c.isConnected).map((c) => c.id).toSet();
+    _autoStarted.retainAll(live);
+    for (final conn in connections) {
+      final profileId = conn.target.profileId;
+      if (profileId == null || !conn.isConnected || !_autoStarted.add(conn.id)) continue;
+      final rules = (ref.read(forwardRulesProvider).value ?? const []).where(
+        (r) => r.connectionId == profileId && r.autoStart,
+      );
+      final service = ref.read(forwardingServiceProvider);
+      for (final rule in rules) {
+        if (service.isRunning(rule.id)) continue;
+        unawaited(
+          service.start(rule, conn).catchError((Object e) {
+            _log.warn('Auto-start forward failed', error: e, context: {'rule': rule.displayName});
+          }),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(activeConnectionsProvider, (_, next) => _autoStartForwards(next.value ?? const []));
+    final settings = ref.watch(settingsProvider);
+    final mode = switch (settings.themePreference) {
+      ThemePreference.system => ThemeMode.system,
+      ThemePreference.dark => ThemeMode.dark,
+      ThemePreference.light => ThemeMode.light,
+    };
+    return ShadcnApp.router(
+      title: AppIdentity.name,
+      routerConfig: _router,
+      debugShowCheckedModeBanner: false,
+      theme: AppTheme.build(settings, Brightness.light),
+      darkTheme: AppTheme.build(settings, Brightness.dark),
+      themeMode: mode,
+      builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
+    );
+  }
+}

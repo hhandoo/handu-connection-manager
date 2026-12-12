@@ -1,0 +1,501 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../../app/providers.dart';
+import '../../../app/theme/app_theme.dart';
+import '../../../core/platform/platform_info.dart';
+import '../../../domain/entities/entities.dart';
+import '../../../domain/services/ssh_config_parser.dart';
+import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/widgets/app_select.dart';
+import '../../../shared/widgets/common.dart';
+import '../../credentials/ui/key_dialogs.dart';
+
+/// Create or edit a connection. Returns the saved profile.
+Future<ConnectionProfile?> showConnectionEditor(
+  BuildContext context,
+  WidgetRef ref, {
+  ConnectionProfile? existing,
+  ConnectionProfile? template,
+  String? groupId,
+}) {
+  return showAppDialog<ConnectionProfile>(
+    context,
+    (ctx) => ConnectionEditor(existing: existing, template: template, initialGroupId: groupId),
+    dismissible: false,
+  );
+}
+
+class ConnectionEditor extends ConsumerStatefulWidget {
+  const ConnectionEditor({super.key, this.existing, this.template, this.initialGroupId});
+  final ConnectionProfile? existing;
+
+  /// Prefill for "duplicate" and quick-connect "save as profile".
+  final ConnectionProfile? template;
+  final String? initialGroupId;
+
+  @override
+  ConsumerState<ConnectionEditor> createState() => _ConnectionEditorState();
+}
+
+class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
+  late final ConnectionProfile? _base = widget.existing ?? widget.template;
+  late final _name = TextEditingController(text: _base?.name ?? '');
+  late final _host = TextEditingController(text: _base?.host ?? '');
+  late final _port = TextEditingController(text: '${_base?.port ?? ref.read(settingsProvider).defaultPort}');
+  late final _user = TextEditingController(text: _base?.username ?? _defaultUser());
+  late final _description = TextEditingController(text: _base?.description ?? '');
+  late final _tags = TextEditingController(text: _base?.tags.join(', ') ?? '');
+  late final _startup = TextEditingController(text: _base?.startupCommand ?? '');
+  late final _timeout = TextEditingController(
+    text: '${_base?.connectTimeoutSeconds ?? ref.read(settingsProvider).connectTimeoutSeconds}',
+  );
+  late final _keepAlive = TextEditingController(
+    text: '${_base?.keepAliveSeconds ?? ref.read(settingsProvider).keepAliveSeconds}',
+  );
+  late final _proxyJump = TextEditingController(text: _base?.proxyJump ?? '');
+  late final _metadata = TextEditingController(
+    text: (_base?.metadata ?? const {}).entries.map((e) => '${e.key}=${e.value}').join('\n'),
+  );
+  final _password = TextEditingController();
+
+  late AuthMethod _auth = _base?.authMethod ?? AuthMethod.password;
+  late String? _groupId = _base?.groupId ?? widget.initialGroupId;
+  late String? _credentialId = _base?.credentialId;
+  late String? _keyId = _base?.keyId;
+  late String? _jumpHostId = _base?.jumpHostId;
+  late String? _terminalProfileId = _base?.terminalProfileId;
+  late EnvironmentTag _env = _base?.environment ?? EnvironmentTag.none;
+  late bool _favorite = _base?.favorite ?? false;
+  late bool _compression = _base?.compression ?? ref.read(settingsProvider).compression;
+  bool _savePassword = true;
+  bool _saving = false;
+  final _errors = <String, String>{};
+
+  String _defaultUser() {
+    final d = ref.read(settingsProvider).defaultUsername;
+    return d.isNotEmpty ? d : PlatformInfo.localUserName;
+  }
+
+  @override
+  void dispose() {
+    for (final c in [
+      _name,
+      _host,
+      _port,
+      _user,
+      _description,
+      _tags,
+      _startup,
+      _timeout,
+      _keepAlive,
+      _proxyJump,
+      _metadata,
+    ]) {
+      c.dispose();
+    }
+    _password.clear();
+    _password.dispose();
+    super.dispose();
+  }
+
+  bool _validate() {
+    _errors.clear();
+    final host = _host.text.trim();
+    if (host.isEmpty) {
+      _errors['host'] = 'Host is required.';
+    } else if (host.contains(' ') || host.contains('@')) {
+      _errors['host'] = 'Enter only the host name or IP address (put the user in the Username field).';
+    }
+    final port = int.tryParse(_port.text.trim());
+    if (port == null || port < 1 || port > 65535) _errors['port'] = 'Port must be 1–65535.';
+    if (_user.text.trim().isEmpty) _errors['user'] = 'Username is required.';
+    final timeout = int.tryParse(_timeout.text.trim());
+    if (timeout == null || timeout < 1 || timeout > 300) _errors['timeout'] = '1–300 seconds.';
+    final ka = int.tryParse(_keepAlive.text.trim());
+    if (ka == null || ka < 0 || ka > 3600) _errors['keepAlive'] = '0–3600 seconds (0 disables).';
+    if (_auth == AuthMethod.publicKey && _keyId == null) _errors['key'] = 'Select or import a private key.';
+    if (_proxyJump.text.trim().isNotEmpty && _jumpHostId != null) {
+      _errors['jump'] = 'Use either a saved jump host or a ProxyJump string, not both.';
+    }
+    if (_proxyJump.text.trim().isNotEmpty) {
+      try {
+        if (JumpHop.parseList(_proxyJump.text.trim()).isEmpty) _errors['jump'] = 'Invalid ProxyJump value.';
+      } on Object {
+        _errors['jump'] = 'Invalid ProxyJump value. Use [user@]host[:port][,…].';
+      }
+    }
+    for (final line in _metadata.text.split('\n')) {
+      if (line.trim().isNotEmpty && !line.contains('=')) {
+        _errors['metadata'] = 'Use one key=value pair per line.';
+        break;
+      }
+    }
+    setState(() {});
+    return _errors.isEmpty;
+  }
+
+  Future<void> _save() async {
+    if (_saving || !_validate()) return;
+    setState(() => _saving = true);
+    try {
+      final now = DateTime.now();
+      final name = _name.text.trim().isEmpty ? _host.text.trim() : _name.text.trim();
+      var credentialId = _auth == AuthMethod.password || _auth == AuthMethod.keyboardInteractive ? _credentialId : null;
+      if (_auth == AuthMethod.password && _password.text.isNotEmpty && _savePassword) {
+        // A saved credential may be shared: change its secret, not its name.
+        final shared = (ref.read(credentialsProvider).value ?? const []).where((c) => c.id == credentialId).firstOrNull;
+        final cred = await ref
+            .read(credentialVaultProvider)
+            .savePassword(
+              existingId: credentialId,
+              label: shared?.label ?? name,
+              username: shared?.username ?? _user.text.trim(),
+              password: _password.text,
+            );
+        credentialId = cred.id;
+      }
+      final metadata = <String, String>{
+        for (final line in _metadata.text.split('\n'))
+          if (line.contains('='))
+            line.substring(0, line.indexOf('=')).trim(): line.substring(line.indexOf('=') + 1).trim(),
+      }..removeWhere((k, _) => k.isEmpty);
+      final profile = ConnectionProfile(
+        id: widget.existing?.id ?? const Uuid().v4(),
+        name: name,
+        host: _host.text.trim(),
+        port: int.parse(_port.text.trim()),
+        username: _user.text.trim(),
+        description: _description.text.trim(),
+        groupId: _groupId,
+        tags: _tags.text.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty).toSet().toList(),
+        authMethod: _auth,
+        credentialId: credentialId,
+        keyId: _auth == AuthMethod.publicKey ? _keyId : null,
+        terminalProfileId: _terminalProfileId,
+        startupCommand: _startup.text.trim(),
+        connectTimeoutSeconds: int.parse(_timeout.text.trim()),
+        keepAliveSeconds: int.parse(_keepAlive.text.trim()),
+        compression: _compression,
+        jumpHostId: _jumpHostId,
+        proxyJump: _proxyJump.text.trim(),
+        environment: _env,
+        metadata: metadata,
+        favorite: _favorite,
+        sortOrder: widget.existing?.sortOrder ?? 0,
+        createdAt: widget.existing?.createdAt ?? now,
+        updatedAt: now,
+        lastConnectedAt: widget.existing?.lastConnectedAt,
+        connectCount: widget.existing?.connectCount ?? 0,
+      );
+      if (_jumpHostId != null) {
+        // Refuse cycles (A jumps via B which jumps via A).
+        final all = {for (final c in await ref.read(connectionRepositoryProvider).getAll()) c.id: c}
+          ..[profile.id] = profile;
+        final seen = <String>{profile.id};
+        String? cur = _jumpHostId;
+        while (cur != null) {
+          if (!seen.add(cur)) {
+            setState(() => _errors['jump'] = 'This jump host chain loops back to this connection.');
+            return;
+          }
+          cur = all[cur]?.jumpHostId;
+        }
+      }
+      await ref.read(connectionRepositoryProvider).upsert(profile);
+      if (mounted) Navigator.of(context).pop(profile);
+    } on Object catch (e) {
+      if (mounted) showError(context, e, title: 'Could not save');
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _section(String title) => Padding(
+    padding: const EdgeInsets.only(top: Space.md, bottom: Space.sm),
+    child: Row(
+      children: [
+        Text(
+          title.toUpperCase(),
+          style: TextStyle(
+            fontSize: 10.5,
+            letterSpacing: 0.6,
+            fontWeight: FontWeight.w600,
+            color: Theme.of(context).colorScheme.mutedForeground,
+          ),
+        ),
+        const SizedBox(width: Space.sm),
+        Expanded(child: Container(height: 1, color: Theme.of(context).colorScheme.border)),
+      ],
+    ),
+  );
+
+  Widget _field(
+    String label,
+    TextEditingController c, {
+    String? errorKey,
+    String? placeholder,
+    String? help,
+    bool mono = false,
+    int? maxLines = 1,
+  }) => LabeledField(
+    label: label,
+    help: _errors[errorKey] ?? help,
+    child: TextField(
+      controller: c,
+      placeholder: placeholder == null ? null : Text(placeholder),
+      maxLines: maxLines,
+      style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+      border: _errors.containsKey(errorKey) ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final groups = ref.watch(groupsProvider).value ?? const [];
+    final tree = GroupTree(groups);
+    final creds = ref.watch(credentialsProvider).value ?? const [];
+    final keys = ref.watch(sshKeysProvider).value ?? const [];
+    final profiles = (ref.watch(connectionsProvider).value ?? const [])
+        .where((p) => p.id != widget.existing?.id)
+        .toList();
+    final termProfiles = ref.watch(terminalProfilesProvider).value ?? const [];
+    final sortedGroups = [...groups]..sort((a, b) => tree.path(a.id).compareTo(tree.path(b.id)));
+
+    return AppDialog(
+      title: widget.existing == null ? 'New connection' : 'Edit connection',
+      subtitle: widget.existing?.displayAddress,
+      icon: LucideIcons.server,
+      width: 680,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        PrimaryButton(
+          onPressed: _saving ? null : _save,
+          leading: _saving ? const CircularProgressIndicator(size: 14) : null,
+          child: const Text('Save'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _section('Server'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                flex: 5,
+                child: _field('Host', _host, errorKey: 'host', placeholder: 'server.example.com or 10.0.0.5'),
+              ),
+              const SizedBox(width: Space.md),
+              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port')),
+              const SizedBox(width: Space.md),
+              Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user')),
+            ],
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _field('Name', _name, placeholder: 'Defaults to the host')),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: LabeledField(
+                  label: 'Group',
+                  child: AppSelect<String?>(
+                    value: _groupId,
+                    options: [null, ...sortedGroups.map((g) => g.id)],
+                    label: (id) => id == null ? 'No group' : tree.path(id),
+                    onChanged: (v) => setState(() => _groupId = v),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: _field('Tags', _tags, placeholder: 'web, eu-west, docker', help: 'Comma separated'),
+              ),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: LabeledField(
+                  label: 'Environment',
+                  child: AppSelect<EnvironmentTag>(
+                    value: _env,
+                    options: EnvironmentTag.values,
+                    label: (e) => e == EnvironmentTag.none ? 'Not set' : e.label,
+                    icon: (e) => StatusDot(color: AppTheme.environmentColor(e.name), size: 7),
+                    onChanged: (v) => setState(() => _env = v ?? EnvironmentTag.none),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _field('Description', _description, maxLines: 2),
+          Checkbox(
+            state: _favorite ? CheckboxState.checked : CheckboxState.unchecked,
+            onChanged: (s) => setState(() => _favorite = s == CheckboxState.checked),
+            trailing: const Text('Favorite').small(),
+          ),
+          _section('Authentication'),
+          LabeledField(
+            label: 'Method',
+            child: AppSelect<AuthMethod>(
+              value: _auth,
+              options: AuthMethod.values,
+              label: (a) => a.label,
+              onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
+            ),
+          ),
+          if (_auth == AuthMethod.password || _auth == AuthMethod.keyboardInteractive) ...[
+            LabeledField(
+              label: 'Saved password',
+              help: 'Leave empty to be asked when connecting.',
+              child: AppSelect<String?>(
+                value: _credentialId,
+                options: [null, ...creds.map((c) => c.id)],
+                label: (id) {
+                  if (id == null) return 'Ask every time';
+                  final c = creds.where((c) => c.id == id).firstOrNull;
+                  return c == null ? 'Missing credential' : '${c.label}${c.username.isEmpty ? '' : ' (${c.username})'}';
+                },
+                onChanged: (v) => setState(() => _credentialId = v),
+              ),
+            ),
+            if (_auth == AuthMethod.password) ...[
+              LabeledField(
+                label: _credentialId == null ? 'Password' : 'Change saved password',
+                help: 'Stored in ${PlatformInfo.credentialStoreName}, never in the application database.',
+                child: TextField(
+                  controller: _password,
+                  obscureText: true,
+                  features: const [InputFeature.passwordToggle()],
+                ),
+              ),
+              if (_credentialId == null)
+                Checkbox(
+                  state: _savePassword ? CheckboxState.checked : CheckboxState.unchecked,
+                  onChanged: (s) => setState(() => _savePassword = s == CheckboxState.checked),
+                  trailing: const Text('Save this password').small(),
+                ),
+            ],
+          ],
+          if (_auth == AuthMethod.publicKey)
+            LabeledField(
+              label: 'Private key',
+              help:
+                  _errors['key'] ??
+                  (keys.isEmpty ? 'No keys yet: import an existing key or generate a new one.' : null),
+              trailing: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  GhostButton(
+                    size: ButtonSize.small,
+                    onPressed: () async {
+                      final k = await showImportKeyDialog(context, ref);
+                      if (k != null) setState(() => _keyId = k.id);
+                    },
+                    child: const Text('Import…'),
+                  ),
+                  GhostButton(
+                    size: ButtonSize.small,
+                    onPressed: () async {
+                      final k = await showGenerateKeyDialog(context, ref);
+                      if (k != null) setState(() => _keyId = k.id);
+                    },
+                    child: const Text('Generate…'),
+                  ),
+                ],
+              ),
+              child: AppSelect<String>(
+                value: keys.any((k) => k.id == _keyId) ? _keyId : null,
+                options: keys.map((k) => k.id).toList(),
+                placeholder: 'Select a key',
+                label: (id) {
+                  final k = keys.firstWhere((k) => k.id == id);
+                  return '${k.label} · ${k.algorithm}${k.encrypted ? ' · encrypted' : ''}';
+                },
+                onChanged: (v) => setState(() => _keyId = v),
+              ),
+            ),
+          if (_auth == AuthMethod.agent)
+            Text(
+              PlatformInfo.isWindows
+                  ? 'Uses keys from the Windows OpenSSH agent (\\\\.\\pipe\\openssh-ssh-agent).'
+                  : 'Uses keys from the agent at SSH_AUTH_SOCK. Start ssh-agent and add keys with ssh-add.',
+            ).xSmall().muted(),
+          _section('Connection'),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: LabeledField(
+                  label: 'Jump host (saved)',
+                  help: _errors['jump'],
+                  child: AppSelect<String?>(
+                    value: _jumpHostId,
+                    options: [null, ...profiles.map((p) => p.id)],
+                    label: (id) =>
+                        id == null ? 'None' : (profiles.where((p) => p.id == id).firstOrNull?.name ?? 'Missing'),
+                    onChanged: (v) => setState(() => _jumpHostId = v),
+                  ),
+                ),
+              ),
+              const SizedBox(width: Space.md),
+              Expanded(child: _field('or ProxyJump', _proxyJump, placeholder: 'user@bastion:22,other', mono: true)),
+            ],
+          ),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: _field('Connect timeout (s)', _timeout, errorKey: 'timeout')),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: _field('Keep-alive interval (s)', _keepAlive, errorKey: 'keepAlive', help: '0 disables'),
+              ),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: LabeledField(
+                  label: 'Terminal profile',
+                  child: AppSelect<String?>(
+                    value: _terminalProfileId,
+                    options: [null, ...termProfiles.map((t) => t.id)],
+                    label: (id) =>
+                        id == null ? 'Default' : (termProfiles.where((t) => t.id == id).firstOrNull?.name ?? 'Default'),
+                    onChanged: (v) => setState(() => _terminalProfileId = v),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          _field(
+            'Startup command',
+            _startup,
+            mono: true,
+            placeholder: 'e.g. tmux new -A -s main',
+            help: 'Sent to the shell after it opens.',
+          ),
+          Checkbox(
+            state: _compression ? CheckboxState.checked : CheckboxState.unchecked,
+            onChanged: (s) => setState(() => _compression = s == CheckboxState.checked),
+            trailing: const Text('Request compression').small(),
+          ),
+          const SizedBox(height: 2),
+          const Text(
+            'The SSH library used does not implement zlib compression yet; the preference is saved and exported to ssh_config but has no effect on connections.',
+          ).xSmall().muted(),
+          _section('Metadata'),
+          _field(
+            'Custom fields',
+            _metadata,
+            errorKey: 'metadata',
+            maxLines: 3,
+            mono: true,
+            placeholder: 'owner=platform-team\nticket=OPS-123',
+          ),
+        ],
+      ),
+    );
+  }
+}

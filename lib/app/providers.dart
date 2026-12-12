@@ -1,0 +1,210 @@
+import 'dart:convert';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/legacy.dart';
+
+import '../data/database/app_database.dart';
+import '../data/repositories/drift_repositories.dart';
+import '../data/secure/secure_secret_store.dart';
+import '../domain/entities/entities.dart';
+import '../domain/interfaces/repositories.dart';
+import '../domain/interfaces/secret_store.dart';
+import '../features/connections/ssh_config_importer.dart';
+import '../features/credentials/credential_vault.dart';
+import '../features/port_forwarding/forwarding_service.dart';
+import '../features/settings/backup_service.dart';
+import '../features/sftp/transfer_queue.dart';
+import '../features/ssh/connection_manager.dart';
+import '../features/ssh/host_key_verifier.dart';
+import '../features/ssh/ssh_connection.dart';
+import '../features/ssh/ssh_connector.dart';
+import '../features/ssh/ssh_target.dart';
+
+/// Composition root. Infrastructure providers are overridden in
+/// `bootstrap.dart` (real database, OS credential store) and in tests
+/// (in-memory database, [MemorySecretStore]).
+
+// ------------------------------------------------------------ infrastructure
+
+final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError('overridden in bootstrap'));
+
+final secretStoreProvider = Provider<SecretStore>((ref) => throw UnimplementedError('overridden in bootstrap'));
+
+/// Secrets that must not outlive the process (passwords typed with
+/// "don't remember").
+final sessionSecretStoreProvider = Provider<SecretStore>((ref) => MemorySecretStore());
+
+final secretStoreStatusProvider = Provider<SecretStoreStatus>(
+  (ref) => const SecretStoreStatus(SecretStoreState.available),
+);
+
+class StartupInfo {
+  const StartupInfo({this.databasePath = '', this.recoveredDatabase, this.version = '', this.buildNumber = ''});
+  final String databasePath;
+  final String? recoveredDatabase;
+  final String version;
+  final String buildNumber;
+}
+
+final startupInfoProvider = Provider<StartupInfo>((ref) => const StartupInfo());
+
+// --------------------------------------------------------------- repositories
+
+final connectionRepositoryProvider = Provider<ConnectionRepository>(
+  (ref) => DriftConnectionRepository(ref.watch(databaseProvider)),
+);
+final groupRepositoryProvider = Provider<GroupRepository>((ref) => DriftGroupRepository(ref.watch(databaseProvider)));
+final credentialRepositoryProvider = Provider<CredentialRepository>(
+  (ref) => DriftCredentialRepository(ref.watch(databaseProvider)),
+);
+final sshKeyRepositoryProvider = Provider<SshKeyRepository>(
+  (ref) => DriftSshKeyRepository(ref.watch(databaseProvider)),
+);
+final knownHostRepositoryProvider = Provider<KnownHostRepository>(
+  (ref) => DriftKnownHostRepository(ref.watch(databaseProvider)),
+);
+final historyRepositoryProvider = Provider<SessionHistoryRepository>(
+  (ref) => DriftSessionHistoryRepository(ref.watch(databaseProvider)),
+);
+final forwardRepositoryProvider = Provider<PortForwardRepository>(
+  (ref) => DriftPortForwardRepository(ref.watch(databaseProvider)),
+);
+final snippetRepositoryProvider = Provider<SnippetRepository>(
+  (ref) => DriftSnippetRepository(ref.watch(databaseProvider)),
+);
+final terminalProfileRepositoryProvider = Provider<TerminalProfileRepository>(
+  (ref) => DriftTerminalProfileRepository(ref.watch(databaseProvider)),
+);
+final settingsRepositoryProvider = Provider<SettingsRepository>(
+  (ref) => DriftSettingsRepository(ref.watch(databaseProvider)),
+);
+
+// ---------------------------------------------------------------- live lists
+
+final connectionsProvider = StreamProvider<List<ConnectionProfile>>(
+  (ref) => ref.watch(connectionRepositoryProvider).watchAll(),
+);
+final groupsProvider = StreamProvider<List<ConnectionGroup>>((ref) => ref.watch(groupRepositoryProvider).watchAll());
+final credentialsProvider = StreamProvider<List<CredentialMetadata>>(
+  (ref) => ref.watch(credentialRepositoryProvider).watchAll(),
+);
+final sshKeysProvider = StreamProvider<List<SshKeyMetadata>>((ref) => ref.watch(sshKeyRepositoryProvider).watchAll());
+final knownHostsProvider = StreamProvider<List<KnownHost>>((ref) => ref.watch(knownHostRepositoryProvider).watchAll());
+final recentHistoryProvider = StreamProvider<List<SessionHistoryEntry>>(
+  (ref) => ref.watch(historyRepositoryProvider).watchRecent(limit: 100),
+);
+final forwardRulesProvider = StreamProvider<List<PortForwardRule>>(
+  (ref) => ref.watch(forwardRepositoryProvider).watchAll(),
+);
+final snippetsProvider = StreamProvider<List<CommandSnippet>>((ref) => ref.watch(snippetRepositoryProvider).watchAll());
+final terminalProfilesProvider = StreamProvider<List<TerminalProfile>>(
+  (ref) => ref.watch(terminalProfileRepositoryProvider).watchAll(),
+);
+
+// ------------------------------------------------------------------ settings
+
+const settingsKey = 'app.settings';
+
+final initialSettingsProvider = Provider<AppSettings>((ref) => const AppSettings());
+
+class SettingsController extends Notifier<AppSettings> {
+  @override
+  AppSettings build() => ref.watch(initialSettingsProvider);
+
+  Future<void> update(AppSettings Function(AppSettings) change) async {
+    state = change(state);
+    await ref.read(settingsRepositoryProvider).write(settingsKey, jsonEncode(state.toJson()));
+  }
+
+  static Future<AppSettings> load(SettingsRepository repo) async {
+    final raw = await repo.read(settingsKey);
+    if (raw == null) return const AppSettings();
+    try {
+      return AppSettings.fromJson(jsonDecode(raw) as Map<String, Object?>);
+    } on Object {
+      return const AppSettings();
+    }
+  }
+}
+
+final settingsProvider = NotifierProvider<SettingsController, AppSettings>(SettingsController.new);
+
+// -------------------------------------------------------------- application
+
+final credentialVaultProvider = Provider<CredentialVault>(
+  (ref) => CredentialVault(
+    secrets: ref.watch(secretStoreProvider),
+    credentials: ref.watch(credentialRepositoryProvider),
+    keys: ref.watch(sshKeyRepositoryProvider),
+    sessionStore: ref.watch(sessionSecretStoreProvider),
+  ),
+);
+
+final hostKeyVerifierProvider = Provider<HostKeyVerifier>(
+  (ref) => HostKeyVerifier(ref.watch(knownHostRepositoryProvider), () => ref.read(settingsProvider).hostKeyPolicy),
+);
+
+final sshConnectorProvider = Provider<SshConnector>(
+  (ref) => SshConnector(
+    vault: ref.watch(credentialVaultProvider),
+    verifier: ref.watch(hostKeyVerifierProvider),
+    history: ref.watch(historyRepositoryProvider),
+    keys: ref.watch(sshKeyRepositoryProvider),
+  ),
+);
+
+final connectionManagerProvider = Provider<ConnectionManager>((ref) {
+  final manager = ConnectionManager(
+    connector: ref.watch(sshConnectorProvider),
+    history: ref.watch(historyRepositoryProvider),
+    connections: ref.watch(connectionRepositoryProvider),
+  );
+  ref.onDispose(manager.dispose);
+  return manager;
+});
+
+final activeConnectionsProvider = StreamProvider<List<SshConnection>>((ref) async* {
+  final manager = ref.watch(connectionManagerProvider);
+  yield manager.active;
+  yield* manager.changes;
+});
+
+final targetResolverProvider = Provider<SshTargetResolver>(
+  (ref) => SshTargetResolver(ref.watch(connectionRepositoryProvider)),
+);
+
+final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) => TransferQueue());
+
+final forwardingServiceProvider = ChangeNotifierProvider<ForwardingService>((ref) => ForwardingService());
+
+final backupServiceProvider = Provider<BackupService>(
+  (ref) => BackupService(
+    connections: ref.watch(connectionRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
+    snippets: ref.watch(snippetRepositoryProvider),
+    forwards: ref.watch(forwardRepositoryProvider),
+    knownHosts: ref.watch(knownHostRepositoryProvider),
+    credentials: ref.watch(credentialRepositoryProvider),
+    keys: ref.watch(sshKeyRepositoryProvider),
+    terminalProfiles: ref.watch(terminalProfileRepositoryProvider),
+    secrets: ref.watch(secretStoreProvider),
+    transaction: ref.watch(databaseProvider).transaction,
+  ),
+);
+
+final sshConfigImporterProvider = Provider<SshConfigImporter>(
+  (ref) => SshConfigImporter(
+    connections: ref.watch(connectionRepositoryProvider),
+    forwards: ref.watch(forwardRepositoryProvider),
+    vault: ref.watch(credentialVaultProvider),
+    keys: ref.watch(sshKeyRepositoryProvider),
+  ),
+);
+
+/// Resolves the terminal profile for a connection (its own or default).
+final terminalProfileForProvider = Provider.family<TerminalProfile, String?>((ref, profileId) {
+  final settings = ref.watch(settingsProvider);
+  if (profileId == null) return settings.terminal;
+  final profiles = ref.watch(terminalProfilesProvider).value ?? const [];
+  return profiles.where((p) => p.id == profileId).firstOrNull ?? settings.terminal;
+});

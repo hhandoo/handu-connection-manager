@@ -1,0 +1,89 @@
+# Architecture
+
+## Layers
+
+```
+lib/
+  app/        startup, dependency wiring (providers.dart), router, theme
+  core/       errors, logging, redaction, platform helpers
+  domain/     entities, repository interfaces, pure services (parsers, key codec)
+  data/       Drift database, migrations, repositories, secure storage
+  features/   one folder per feature: logic at the top, widgets in ui/
+  shared/     app shell, dialogs, common widgets
+```
+
+Dependencies point inwards: `features` and `data` use `domain`; `domain` knows
+nothing about Flutter widgets, SQLite or SSH sessions. Widgets never call
+dartssh2; they go through the services below.
+
+Everything is injected with Riverpod. `app/bootstrap.dart` opens the database,
+credential store and settings, then passes them to the widget tree as provider
+overrides. Tests do the same with an in-memory database and secret store
+(`test/support/test_env.dart`), so they run the production code.
+
+## SSH
+
+| Class | Role |
+| --- | --- |
+| `SshTarget` | A resolved, immutable description of what to connect to, including jump hosts |
+| `SshConnector` | TCP, host-key check, authentication, jump hosts, history |
+| `HostKeyVerifier` | Applies the host-key policy and asks the user |
+| `SshInteraction` | The questions the SSH layer may ask; dialogs in the app, scripted answers in tests |
+| `SshConnection` | One live connection, reference counted with `retain()` / `release()` |
+| `ConnectionManager` | Registry of live connections |
+| `TerminalSession` | One shell and its terminal buffer; lives outside the widget tree |
+| `TransferQueue`, `ForwardingService` | Long-running work on top of a connection |
+
+**Connections are shared.** Split panes, SFTP and forwards reuse a live
+connection. Each user calls `retain()`, and the connection closes when the last
+one calls `release()`. Nothing else may close it, which is why a
+`ConnectCancellation` is disarmed as soon as connecting succeeds.
+
+**Terminals survive navigation.** The workspace stays mounted behind the other
+pages, so moving around the app never interrupts a session.
+
+**Private keys are read late.** The public key is offered first. The private key
+is read and decrypted only after the host key is accepted and the server asks
+for a signature.
+
+## Data
+
+SQLite through Drift, in WAL mode. Migrations live in
+`data/migrations/migrations.dart`, with a schema dump per version in
+`drift_schemas/`.
+
+- A database that fails its integrity check is renamed, never deleted, and the
+  app starts with an empty one and says so.
+- A database from a newer version is refused and left untouched.
+- A restore is swapped in at the next start; the replaced database is kept.
+- JSON imports are atomic, including the secrets they write.
+
+## Security model
+
+| Risk | What the app does |
+| --- | --- |
+| Secrets on disk | Passwords, private keys and passphrases go only to the OS credential store. SQLite holds references. A test dumps every table to prove it |
+| No credential store available | Saving fails with an explanation. There is no plaintext fallback |
+| Man in the middle | Every host key is checked. Unknown keys need a decision. A changed key shows a warning with both fingerprints and offers only "abort" or "replace", never "connect once" |
+| Revoked keys | A key marked `@revoked` is rejected on every host |
+| Secrets in logs and reports | `AppException` messages, log entries and diagnostics pass through `core/security/redaction.dart`. This is a safety net; code must not log secrets to begin with |
+| Exports | Plain exports have no secrets. Secrets require encryption: AES-256-GCM with an Argon2id key (19 MiB, 2 passes) |
+| Destructive snippets and pastes | Confirmation for commands that look destructive and for multi-line pastes |
+| Unattended computer | App lock with an Argon2id verifier in the credential store. It hides and blocks the window; sessions keep running and the database is not encrypted |
+
+Not covered: malware running as the same user, and a compromised server.
+
+## Decisions and trade-offs
+
+- **window_manager 0.5, not 0.7.** 0.7 compiles C++ in a build hook even for
+  `flutter test`, which makes tests depend on GTK headers.
+- **dartssh2** has no compression, SSH certificates, FIDO keys or agent
+  forwarding. The app says so instead of ignoring the option silently:
+  ssh_config import lists each unsupported directive.
+- **macOS is not sandboxed.** An SSH client needs `~/.ssh`, the agent socket and
+  arbitrary files. Distribute with Developer ID, not the App Store.
+- **macOS uses the login keychain.** The data-protection keychain needs a
+  provisioning profile.
+- **GeistMono must be used with its `package`.** The shadcn base style names its
+  package, and Flutter resolves merged font families inside it
+  (see `monoFont` in `app_theme.dart`).

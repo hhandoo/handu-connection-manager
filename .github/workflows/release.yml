@@ -1,0 +1,55 @@
+# Publishes a GitHub release when a version tag is pushed. Start one with
+# tool/release.sh; see docs/RELEASING.md.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - name: Tag matches pubspec.yaml
+        run: |
+          version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pubspec.yaml"
+            exit 1
+          fi
+
+  build:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  publish:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with: { pattern: '{linux,windows,macos}', path: dist, merge-multiple: true }
+      - name: Every platform is present
+        run: |
+          cd dist
+          for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg'; do
+            compgen -G "$pattern" > /dev/null || { echo "::error::No $pattern was built"; exit 1; }
+          done
+          sha256sum handu-ssh-manager-* > SHA256SUMS
+          cat SHA256SUMS
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # Versions such as 1.0.0-beta.1 are marked as pre-releases.
+          flags=()
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --verify-tag --title "Handu SSH Manager ${GITHUB_REF_NAME#v}" \
+            --notes-file .github/release-notes.md --generate-notes "${flags[@]}"

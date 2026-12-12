@@ -1,0 +1,36 @@
+#!/usr/bin/env bash
+# Releases a new version: tool/release.sh 1.2.0
+#
+# Checks the code, sets the version in pubspec.yaml, then commits, tags and
+# pushes. The tag starts .github/workflows/release.yml, which builds every
+# platform and publishes the GitHub release.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+fail() { echo "Error: $*" >&2; exit 1; }
+
+version=${1:-}
+[[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]] || fail "usage: tool/release.sh 1.2.0"
+tag=v$version
+
+[ "$(git branch --show-current)" = main ] || fail "switch to the main branch first"
+[ -z "$(git status --porcelain)" ] || fail "commit or stash your changes first"
+git fetch --quiet --tags origin main
+[ -z "$(git rev-list HEAD..origin/main)" ] || fail "main is behind GitHub; run git pull first"
+! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag already exists"
+
+flutter analyze
+flutter test
+
+read -rp "Publish $tag to everyone on GitHub? [y/N] " answer
+[[ $answer =~ ^[Yy]$ ]] || { echo "Nothing was changed."; exit 0; }
+
+current=$(sed -n 's/^version: *//p' pubspec.yaml)
+build=${current##*+}
+if [ "${current%%+*}" != "$version" ]; then
+  sed -i.bak "s/^version: .*/version: $version+$((build + 1))/" pubspec.yaml && rm pubspec.yaml.bak
+  git commit --quiet -m "Release $version" pubspec.yaml
+fi
+git tag -a "$tag" -m "Handu SSH Manager $version"
+git push --atomic origin main "$tag"
+echo "Building. Follow it at https://github.com/hhandoo/handu-ssh-manager/actions"
