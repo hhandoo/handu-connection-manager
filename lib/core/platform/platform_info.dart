@@ -7,9 +7,21 @@ import 'package:path/path.dart' as p;
 class PlatformInfo {
   const PlatformInfo._();
 
-  static bool get isMacOS => Platform.isMacOS;
-  static bool get isWindows => Platform.isWindows;
-  static bool get isLinux => Platform.isLinux;
+  /// Lets tests on a desktop run the Android code paths.
+  static bool? debugIsAndroid;
+
+  static bool get isAndroid => debugIsAndroid ?? Platform.isAndroid;
+  static bool get isMacOS => Platform.isMacOS && !isAndroid;
+  static bool get isWindows => Platform.isWindows && !isAndroid;
+  static bool get isLinux => Platform.isLinux && !isAndroid;
+
+  /// Android has no home folder; the app sets its own "Phone files" folder
+  /// here at startup. See `bootstrap`.
+  static String? mobileFilesDirectory;
+
+  /// ssh-agent is a desktop service. Android apps cannot reach another
+  /// app's agent.
+  static bool get hasSshAgent => !isAndroid;
 
   /// The primary shortcut modifier label: ⌘ on macOS, Ctrl elsewhere.
   static String get modLabel => isMacOS ? '⌘' : 'Ctrl';
@@ -22,6 +34,7 @@ class PlatformInfo {
   }
 
   static String get homeDirectory {
+    if (isAndroid) return mobileFilesDirectory ?? Directory.systemTemp.path;
     final env = Platform.environment;
     // Git Bash sets HOME to a path like /c/Users/me that Windows cannot open.
     final home = isWindows ? env['USERPROFILE'] ?? env['HOME'] : env['HOME'];
@@ -30,13 +43,17 @@ class PlatformInfo {
 
   static String get defaultSshDirectory => p.join(homeDirectory, '.ssh');
 
+  /// The signed-in user, or an empty string on Android, where apps run as
+  /// an internal user whose name means nothing to a server.
   static String get localUserName {
+    if (isAndroid) return '';
     final env = Platform.environment;
     return env['USER'] ?? env['USERNAME'] ?? 'user';
   }
 
   /// A human description of the OS credential store in use.
   static String get credentialStoreName {
+    if (isAndroid) return 'Android Keystore-encrypted storage';
     if (isMacOS) return 'macOS Keychain';
     if (isWindows) return 'Windows DPAPI-protected storage';
     if (isLinux) return 'Secret Service (GNOME Keyring / KWallet via libsecret)';

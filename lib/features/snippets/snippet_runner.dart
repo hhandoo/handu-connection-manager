@@ -98,6 +98,8 @@ class _PlaceholderDialogState extends State<_PlaceholderDialog> {
             const SizedBox(height: Space.xs),
             TextField(
               controller: _controllers[p.name],
+              autocorrect: false,
+              enableSuggestions: false,
               autofocus: i == 0,
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => i == widget.placeholders.length - 1 ? _submit() : null,

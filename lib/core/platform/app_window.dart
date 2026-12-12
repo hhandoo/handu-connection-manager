@@ -3,6 +3,7 @@ import 'package:logging/logging.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../logging/app_logger.dart';
+import 'platform_info.dart';
 
 final _log = Logger('window');
 
@@ -15,6 +16,7 @@ class AppWindow {
   const AppWindow._();
 
   static Future<void> configure({required String title, Size minimumSize = const Size(960, 600)}) async {
+    if (PlatformInfo.isAndroid) return; // Android has no window to manage.
     try {
       await windowManager.ensureInitialized();
       final options = WindowOptions(
@@ -34,6 +36,7 @@ class AppWindow {
   }
 
   static Future<void> toggleFullScreen() async {
+    if (PlatformInfo.isAndroid) return;
     try {
       await windowManager.setFullScreen(!await windowManager.isFullScreen());
     } on Object catch (e) {

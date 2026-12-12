@@ -134,6 +134,13 @@ class SshConfigImporter {
         }
       }
       final keepAlive = h.serverAliveInterval ?? settings.keepAliveSeconds;
+      var user = h.user ?? (settings.defaultUsername.isEmpty ? PlatformInfo.localUserName : settings.defaultUsername);
+      if (user.isEmpty) {
+        user = 'root';
+        result.warnings.add(
+          '${h.alias}: the file has no user name, so root is used. Edit the connection to change it.',
+        );
+      }
       final id = _uuid.v4();
       created[h.alias] = id;
       await connections.upsert(
@@ -142,10 +149,11 @@ class SshConfigImporter {
           name: h.alias,
           host: h.effectiveHost,
           port: h.port ?? 22,
-          username:
-              h.user ?? (settings.defaultUsername.isEmpty ? PlatformInfo.localUserName : settings.defaultUsername),
+          username: user,
           groupId: groupId,
-          authMethod: keyId != null ? AuthMethod.publicKey : AuthMethod.agent,
+          authMethod: keyId != null
+              ? AuthMethod.publicKey
+              : (PlatformInfo.hasSshAgent ? AuthMethod.agent : AuthMethod.password),
           keyId: keyId,
           connectTimeoutSeconds: h.connectTimeout ?? settings.connectTimeoutSeconds,
           keepAliveSeconds: keepAlive,

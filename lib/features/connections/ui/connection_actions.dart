@@ -9,6 +9,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../terminal/workspace_controller.dart';
 import 'connection_editor.dart';
@@ -118,6 +119,7 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
     final cs = theme.colorScheme;
     final active =
         ref.watch(activeConnectionsProvider).value?.any((c) => c.target.profileId == p.id && c.isConnected) ?? false;
+    final touch = Layout.isTouch(context);
     final h = widget.health;
     final healthColor = active
         ? StatusColors.online
@@ -133,10 +135,10 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
         onEnter: (_) => setState(() => _hover = true),
         onExit: (_) => setState(() => _hover = false),
         child: GestureDetector(
-          onTap: widget.onTap,
-          onDoubleTap: () => connectProfile(context, ref, p),
+          onTap: widget.onTap ?? (touch ? () => context.go('/connections?id=${p.id}') : null),
+          onDoubleTap: touch ? null : () => connectProfile(context, ref, p),
           child: Container(
-            height: 44,
+            height: touch ? 58 : 44,
             padding: const EdgeInsets.symmetric(horizontal: Space.md),
             decoration: BoxDecoration(
               color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.45) : null),
@@ -151,19 +153,29 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                     mainAxisAlignment: MainAxisAlignment.center,
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis).small().medium()),
-                          if (p.favorite) ...[
-                            const SizedBox(width: 4),
-                            const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
-                          ],
-                          if (p.environment != EnvironmentTag.none) ...[
-                            const SizedBox(width: Space.sm),
-                            Pill(label: p.environment.label, color: AppTheme.environmentColor(p.environment.name)),
-                          ],
-                          for (final t in p.tags.take(3)) ...[const SizedBox(width: 4), Pill(label: t)],
-                        ],
+                      LayoutBuilder(
+                        builder: (context, constraints) {
+                          // The name comes first: show only the tags that leave it some room.
+                          const tagWidth = 90.0, nameAndEnvironment = 230.0;
+                          final tags = ((constraints.maxWidth - nameAndEnvironment) ~/ (tagWidth + 4)).clamp(0, 3);
+                          return Row(
+                            children: [
+                              Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis).small().medium()),
+                              if (p.favorite) ...[
+                                const SizedBox(width: 4),
+                                const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+                              ],
+                              if (p.environment != EnvironmentTag.none) ...[
+                                const SizedBox(width: Space.sm),
+                                Pill(label: p.environment.label, color: AppTheme.environmentColor(p.environment.name)),
+                              ],
+                              for (final t in p.tags.take(tags)) ...[
+                                const SizedBox(width: 4),
+                                Pill(label: t, maxWidth: tagWidth),
+                              ],
+                            ],
+                          );
+                        },
                       ),
                       Text(
                         [
@@ -183,7 +195,14 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                 ),
                 const SizedBox(width: Space.sm),
                 if (p.lastConnectedAt != null && !_hover) Text(formatRelative(p.lastConnectedAt!)).xSmall().muted(),
-                if (_hover) ...[
+                if (touch)
+                  IconAction(
+                    icon: LucideIcons.plug,
+                    tooltip: 'Connect to ${p.name}',
+                    color: cs.primary,
+                    onPressed: () => connectProfile(context, ref, p),
+                  )
+                else if (_hover) ...[
                   IconAction(
                     icon: LucideIcons.hardDrive,
                     tooltip: 'SFTP',

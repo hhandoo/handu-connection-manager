@@ -4,10 +4,13 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/platform/platform_info.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../shared/shell/app_shortcuts.dart';
+import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/widgets/responsive.dart';
 import '../connections/ui/connection_actions.dart';
 import '../connections/ui/connection_editor.dart';
 import '../connections/ui/import_dialogs.dart';
@@ -35,19 +38,20 @@ class DashboardPage extends ConsumerWidget {
         .where((h) => h.outcome == SessionOutcome.failed && DateTime.now().difference(h.startedAt).inHours < 24)
         .length;
 
+    final phone = Layout.isPhone(context);
+
     if (connections.isEmpty) return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
 
     return ListView(
-      padding: const EdgeInsets.all(Space.xl),
+      padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
       children: [
-        Row(
-          children: [
-            Expanded(child: const Text('Dashboard').large().semiBold()),
+        ActionRow(
+          actions: [
             OutlineButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.download, size: 14),
               onPressed: () => showSshConfigImport(context, ref),
-              child: const Text('Import ~/.ssh/config'),
+              child: Text(PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config'),
             ),
             const SizedBox(width: Space.sm),
             PrimaryButton(
@@ -57,6 +61,7 @@ class DashboardPage extends ConsumerWidget {
               child: const Text('New connection'),
             ),
           ],
+          child: const Text('Dashboard').large().semiBold(),
         ),
         const SizedBox(height: Space.lg),
         Wrap(
@@ -221,7 +226,8 @@ class _Stat extends StatelessWidget {
       child: MouseRegion(
         cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
         child: Container(
-          width: 168,
+          // Two per row on a phone.
+          width: Layout.isPhone(context) ? (MediaQuery.sizeOf(context).width - Space.lg * 2 - Space.md) / 2 - 0.5 : 168,
           padding: const EdgeInsets.all(Space.md),
           decoration: BoxDecoration(
             color: theme.colorScheme.card,
@@ -339,45 +345,38 @@ class _Onboarding extends ConsumerWidget {
               const SizedBox(height: Space.xl),
               const SectionCard(title: 'Quick connect', child: QuickConnectForm(compact: true)),
               const SizedBox(height: Space.lg),
-              Row(
+              FieldRow(
                 children: [
-                  Expanded(
-                    child: _ActionCard(
-                      icon: LucideIcons.plus,
-                      title: 'New connection',
-                      body: 'Save a server with its authentication, jump host and terminal settings.',
-                      onTap: () => showConnectionEditor(context, ref),
-                    ),
+                  _ActionCard(
+                    icon: LucideIcons.plus,
+                    title: 'New connection',
+                    body: 'Save a server with its authentication, jump host and terminal settings.',
+                    onTap: () => showConnectionEditor(context, ref),
                   ),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: _ActionCard(
-                      icon: LucideIcons.fileCode,
-                      title: 'Import ~/.ssh/config',
-                      body: 'Create connections from your OpenSSH config, with a preview of anything unsupported.',
-                      onTap: () => showSshConfigImport(context, ref),
-                    ),
+                  _ActionCard(
+                    icon: LucideIcons.fileCode,
+                    title: PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config',
+                    body: 'Create connections from your OpenSSH config, with a preview of anything unsupported.',
+                    onTap: () => showSshConfigImport(context, ref),
                   ),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: _ActionCard(
-                      icon: LucideIcons.key,
-                      title: 'Add an SSH key',
-                      body: 'Import an existing private key or generate a new Ed25519 key.',
-                      onTap: () => context.go('/keys'),
-                    ),
+                  _ActionCard(
+                    icon: LucideIcons.key,
+                    title: 'Add an SSH key',
+                    body: 'Import an existing private key or generate a new Ed25519 key.',
+                    onTap: () => context.go('/keys'),
                   ),
                 ],
               ),
               const SizedBox(height: Space.xl),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Press ').xSmall().muted(),
-                  KeyHint(paletteHint),
-                  const Text(' anywhere to search and run commands.').xSmall().muted(),
-                ],
-              ),
+              if (!Layout.isTouch(context))
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    const Text('Press ').xSmall().muted(),
+                    KeyHint(paletteHint),
+                    const Text(' anywhere to search and run commands.').xSmall().muted(),
+                  ],
+                ),
             ],
           ),
         ),
@@ -401,7 +400,8 @@ class _ActionCard extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Container(
-          height: 150,
+          height: Layout.isPhone(context) ? null : 160,
+          margin: Layout.isPhone(context) ? const EdgeInsets.only(bottom: Space.md) : null,
           padding: const EdgeInsets.all(Space.lg),
           decoration: BoxDecoration(
             color: theme.colorScheme.card,

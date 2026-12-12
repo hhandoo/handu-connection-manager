@@ -1,12 +1,17 @@
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import '../../../core/platform/android_bridge.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/utilities/format.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/files/user_files.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/responsive.dart';
 import '../file_source.dart';
 
 /// Payload for drags between the two panes.
@@ -110,7 +115,7 @@ class FilePaneState extends State<FilePane> {
       if (!mounted || src != widget.source) return;
       setState(() {
         _dir = dir;
-        _pathField.text = dir;
+        _pathField.text = _shown(dir);
         _entries = entries;
         if (!keepSelection) {
           _selected.clear();
@@ -137,8 +142,47 @@ class FilePaneState extends State<FilePane> {
   void _up() {
     final src = widget.source;
     if (src == null || _dir == null) return;
+    if (_dir == src.root) return;
     final parent = src.pathContext.dirname(_dir!);
     if (parent != _dir) _load(parent);
+  }
+
+  /// The folder as shown to the user: without the internal path on Android.
+  String _shown(String dir) {
+    final root = widget.source?.root;
+    if (root == null) return dir;
+    final relative = p.relative(dir, from: root);
+    return relative == '.' ? p.basename(root) : p.join(p.basename(root), relative);
+  }
+
+  /// With a finger there is no Ctrl or double-click: a tap opens a folder
+  /// and adds a file to the selection or takes it out again.
+  void _touchTap(FileEntry e) {
+    if (e.isDirectory && _selected.isEmpty) return _open(e);
+    _toggle(e);
+  }
+
+  void _toggle(FileEntry e) => setState(() {
+    if (!_selected.remove(e.path)) _selected.add(e.path);
+  });
+
+  /// Copies files from elsewhere on the phone into this folder.
+  Future<void> _addFiles() async {
+    final dir = _dir;
+    if (dir == null) return;
+    await guarded(context, () async {
+      final count = await copyPickedFilesTo(dir);
+      if (count > 0 && mounted) showSuccess(context, '$count file${count == 1 ? '' : 's'} added');
+    });
+    refresh();
+  }
+
+  Future<void> _saveToPhone(List<FileEntry> entries) async {
+    for (final e in entries.where((e) => !e.isDirectory)) {
+      final saved = await guarded(context, () => AndroidBridge.saveToPhone(e.path), errorTitle: 'Could not save');
+      if (saved != true || !mounted) return;
+      showSuccess(context, 'Saved ${e.name}');
+    }
   }
 
   void _open(FileEntry e) {
@@ -280,11 +324,18 @@ class FilePaneState extends State<FilePane> {
           onPressed: (_) => _move(targets),
           child: const Text('Move to…'),
         ),
-        MenuButton(
-          leading: const Icon(LucideIcons.lock, size: 14),
-          onPressed: (_) => _chmod(e),
-          child: const Text('Permissions…'),
-        ),
+        if (widget.source?.hasPermissions ?? false)
+          MenuButton(
+            leading: const Icon(LucideIcons.lock, size: 14),
+            onPressed: (_) => _chmod(e),
+            child: const Text('Permissions…'),
+          ),
+        if (widget.source?.root != null && !e.isDirectory)
+          MenuButton(
+            leading: const Icon(LucideIcons.fileDown, size: 14),
+            onPressed: (_) => _saveToPhone([e]),
+            child: const Text('Save to phone…'),
+          ),
         MenuButton(
           leading: const Icon(LucideIcons.clipboard, size: 14),
           onPressed: (_) => Clipboard.setData(ClipboardData(text: e.path)),
@@ -309,6 +360,83 @@ class FilePaneState extends State<FilePane> {
         child: const Text('Refresh'),
       ),
     ];
+  }
+
+  Widget _touchRow(BuildContext context, FileEntry e) {
+    final cs = Theme.of(context).colorScheme;
+    final selected = _selected.contains(e.path);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () => _touchTap(e),
+      onLongPress: () => _toggle(e),
+      child: Container(
+        padding: const EdgeInsets.only(left: Space.lg),
+        color: selected ? cs.primary.withValues(alpha: 0.18) : null,
+        child: Row(
+          children: [
+            Icon(
+              selected
+                  ? LucideIcons.circleCheck
+                  : (e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file)),
+              size: 20,
+              color: selected ? cs.primary : (e.isDirectory ? StatusColors.development : cs.mutedForeground),
+            ),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    e.name,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, color: e.isHidden ? cs.mutedForeground : null),
+                  ),
+                  Text(
+                    [
+                      if (e.size != null) formatBytes(e.size!),
+                      if (e.modified != null) formatDateTime(e.modified!),
+                    ].join('  ·  '),
+                    overflow: TextOverflow.ellipsis,
+                  ).xSmall().muted(),
+                ],
+              ),
+            ),
+            MenuIconButton(items: () => _menu(e)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _selectionBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final sel = selection;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+      decoration: BoxDecoration(
+        color: cs.card,
+        border: Border(top: BorderSide(color: cs.border)),
+      ),
+      child: Row(
+        children: [
+          IconAction(icon: LucideIcons.x, tooltip: 'Clear selection', onPressed: () => setState(_selected.clear)),
+          Expanded(child: Text('${sel.length} selected').small()),
+          if (widget.source?.root != null && sel.every((e) => !e.isDirectory))
+            IconAction(icon: LucideIcons.fileDown, tooltip: 'Save to phone…', onPressed: () => _saveToPhone(sel)),
+          IconAction(icon: LucideIcons.trash2, tooltip: 'Delete', onPressed: () => _delete(sel)),
+          const SizedBox(width: Space.xs),
+          PrimaryButton(
+            leading: Icon(widget.source?.isRemote == true ? LucideIcons.download : LucideIcons.upload, size: 14),
+            onPressed: () {
+              widget.onTransfer(sel);
+              setState(_selected.clear);
+            },
+            child: Text(widget.transferLabel ?? 'Transfer'),
+          ),
+        ],
+      ),
+    );
   }
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
@@ -358,18 +486,21 @@ class FilePaneState extends State<FilePane> {
     final visible = _visible;
     final remote = src?.isRemote ?? false;
 
+    final touch = Layout.isTouch(context);
+    final phone = Layout.isPhone(context);
     final toolbar = Container(
-      height: 38,
+      height: touch ? 48 : 38,
       padding: const EdgeInsets.symmetric(horizontal: Space.xs),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: cs.border)),
       ),
       child: Row(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-            child: Text(widget.title).xSmall().semiBold(),
-          ),
+          if (!phone)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+              child: Text(widget.title).xSmall().semiBold(),
+            ),
           IconAction(
             icon: LucideIcons.arrowUp,
             tooltip: 'Parent folder (Backspace)',
@@ -378,22 +509,37 @@ class FilePaneState extends State<FilePane> {
           IconAction(icon: LucideIcons.house, tooltip: 'Home', onPressed: src == null ? null : _init),
           Expanded(
             child: SizedBox(
-              height: 28,
+              height: touch ? 36 : 28,
               child: TextField(
                 controller: _pathField,
-                enabled: src != null,
+                enabled: src != null && src.root == null,
                 style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
                 onSubmitted: (v) => _load(v.trim()),
               ),
             ),
           ),
-          IconAction(icon: LucideIcons.refreshCw, tooltip: 'Refresh', onPressed: src == null ? null : refresh),
-          IconAction(icon: LucideIcons.folderPlus, tooltip: 'New folder', onPressed: src == null ? null : _mkdir),
-          IconAction(
-            icon: _showHidden ? LucideIcons.eye : LucideIcons.eyeOff,
-            tooltip: _showHidden ? 'Hide hidden files' : 'Show hidden files',
-            onPressed: () => setState(() => _showHidden = !_showHidden),
-          ),
+          if (src?.root != null)
+            IconAction(icon: LucideIcons.filePlus, tooltip: 'Add files from this phone', onPressed: _addFiles),
+          if (phone)
+            MenuIconButton(
+              items: () => [
+                if (src != null) ..._menu(null),
+                MenuButton(
+                  leading: Icon(_showHidden ? LucideIcons.eyeOff : LucideIcons.eye, size: 14),
+                  onPressed: (_) => setState(() => _showHidden = !_showHidden),
+                  child: Text(_showHidden ? 'Hide hidden files' : 'Show hidden files'),
+                ),
+              ],
+            )
+          else ...[
+            IconAction(icon: LucideIcons.refreshCw, tooltip: 'Refresh', onPressed: src == null ? null : refresh),
+            IconAction(icon: LucideIcons.folderPlus, tooltip: 'New folder', onPressed: src == null ? null : _mkdir),
+            IconAction(
+              icon: _showHidden ? LucideIcons.eye : LucideIcons.eyeOff,
+              tooltip: _showHidden ? 'Hide hidden files' : 'Show hidden files',
+              onPressed: () => setState(() => _showHidden = !_showHidden),
+            ),
+          ],
         ],
       ),
     );
@@ -438,6 +584,19 @@ class FilePaneState extends State<FilePane> {
       );
     } else if (_loading && _entries.isEmpty) {
       body = const LoadingState();
+    } else if (touch && visible.isEmpty) {
+      body = EmptyState(
+        icon: LucideIcons.folderOpen,
+        title: 'Empty folder',
+        message: src.root == null ? null : 'Files you download appear here. Add files from this phone to upload them.',
+        action: src.root == null ? null : OutlineButton(onPressed: _addFiles, child: const Text('Add files…')),
+      );
+    } else if (touch) {
+      body = ListView.builder(
+        itemExtent: 56,
+        itemCount: visible.length,
+        itemBuilder: (context, i) => _touchRow(context, visible[i]),
+      );
     } else {
       body = ListView.builder(
         itemExtent: 26,
@@ -540,7 +699,7 @@ class FilePaneState extends State<FilePane> {
             width: 1.5,
           ),
         ),
-        child: ContextMenu(items: src == null ? const [] : _menu(null), child: body),
+        child: touch ? body : ContextMenu(items: src == null ? const [] : _menu(null), child: body),
       ),
     );
 
@@ -564,9 +723,10 @@ class FilePaneState extends State<FilePane> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           toolbar,
-          header,
+          if (!touch) header,
           if (_loading && _entries.isNotEmpty) const LinearProgressIndicator(minHeight: 1),
           Expanded(child: pane),
+          if (touch && _selected.isNotEmpty) _selectionBar(context),
           Container(
             height: 22,
             padding: const EdgeInsets.symmetric(horizontal: Space.md),
@@ -577,7 +737,7 @@ class FilePaneState extends State<FilePane> {
             child: Text(
               src == null
                   ? ''
-                  : '${visible.length} items${_selected.isEmpty ? '' : ' · ${_selected.length} selected'}'
+                  : '${visible.length == 1 ? '1 item' : '${visible.length} items'}${_selected.isEmpty ? '' : ' · ${_selected.length} selected'}'
                         '${_selected.isEmpty ? '' : ' · ${formatBytes(selection.fold<int>(0, (s, e) => s + (e.size ?? 0)))}'}',
             ).xSmall().muted(),
           ),

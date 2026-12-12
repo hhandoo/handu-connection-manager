@@ -2,11 +2,17 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/theme/app_theme.dart';
 import '../../core/errors/app_exception.dart';
+import '../layout.dart';
+import '../widgets/responsive.dart';
 
 /// Shows a modal dialog and resolves with the value passed to
 /// `Navigator.pop`.
 Future<T?> showAppDialog<T>(BuildContext context, WidgetBuilder builder, {bool dismissible = true}) {
-  return showOverlay<T>(context, DialogConfiguration(barrierDismissible: dismissible), builder: builder).future;
+  return showOverlay<T>(
+    context,
+    DialogConfiguration(barrierDismissible: dismissible),
+    builder: (context) => MenuHost(child: Builder(builder: builder)),
+  ).future;
 }
 
 /// Dialog frame with title, scrollable body and action row. Wider and
@@ -34,75 +40,93 @@ class AppDialog extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final size = MediaQuery.sizeOf(context);
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(maxWidth: width.clamp(280, size.width - 48), maxHeight: size.height - 64),
-        child: Container(
-          decoration: BoxDecoration(
-            color: theme.colorScheme.popover,
-            border: Border.all(color: theme.colorScheme.border),
-            borderRadius: BorderRadius.circular(theme.radiusXl),
-            boxShadow: [
-              BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 32, offset: const Offset(0, 12)),
-            ],
+    final media = MediaQuery.of(context);
+    final phone = Layout.isPhone(context);
+    final margin = phone ? 12.0 : 24.0;
+    final inner = phone ? Space.lg : Space.xl;
+    // Stay clear of the on-screen keyboard, the camera cutout and the
+    // gesture bar. All are zero on a desktop.
+    final inset = media.viewPadding + media.viewInsets;
+    final size = media.size;
+    return AnimatedPadding(
+      duration: const Duration(milliseconds: 120),
+      padding: EdgeInsets.only(top: media.viewPadding.top, bottom: media.viewInsets.bottom),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxWidth: width.clamp(280, size.width - margin * 2),
+            maxHeight: (size.height - inset.vertical - (phone ? 16 : 64)).clamp(120, double.infinity),
           ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.lg, Space.md),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    if (icon != null) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(top: 2, right: Space.md),
-                        child: Icon(icon, size: 18, color: iconColor ?? theme.colorScheme.foreground),
-                      ),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(title).semiBold(),
-                          if (subtitle != null) ...[const SizedBox(height: 2), Text(subtitle!).small().muted()],
-                        ],
-                      ),
-                    ),
-                    IconButton.ghost(
-                      icon: const Icon(LucideIcons.x, size: 15),
-                      size: ButtonSize.small,
-                      density: ButtonDensity.iconDense,
-                      onPressed: () => Navigator.of(context).pop(),
-                    ),
-                  ],
-                ),
-              ),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.md),
-                  child: child,
-                ),
-              ),
-              if (actions.isNotEmpty)
-                Container(
-                  padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, Space.md),
-                  decoration: BoxDecoration(
-                    border: Border(top: BorderSide(color: theme.colorScheme.border)),
-                  ),
+          child: Container(
+            decoration: BoxDecoration(
+              color: theme.colorScheme.popover,
+              border: Border.all(color: theme.colorScheme.border),
+              borderRadius: BorderRadius.circular(theme.radiusXl),
+              boxShadow: [
+                BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 32, offset: const Offset(0, 12)),
+              ],
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: EdgeInsets.fromLTRB(inner, Space.lg, Space.lg, Space.md),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      for (var i = 0; i < actions.length; i++) ...[
-                        if (i > 0) const SizedBox(width: Space.sm),
-                        actions[i],
+                      if (icon != null) ...[
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2, right: Space.md),
+                          child: Icon(icon, size: 18, color: iconColor ?? theme.colorScheme.foreground),
+                        ),
                       ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(title).semiBold(),
+                            if (subtitle != null) ...[const SizedBox(height: 2), Text(subtitle!).small().muted()],
+                          ],
+                        ),
+                      ),
+                      IconButton.ghost(
+                        icon: const Icon(LucideIcons.x, size: 15),
+                        size: ButtonSize.small,
+                        density: ButtonDensity.iconDense,
+                        onPressed: () => Navigator.of(context).pop(),
+                      ),
                     ],
                   ),
                 ),
-            ],
+                Flexible(
+                  child: SingleChildScrollView(padding: EdgeInsets.fromLTRB(inner, 0, inner, Space.md), child: child),
+                ),
+                if (actions.isNotEmpty)
+                  Container(
+                    padding: EdgeInsets.fromLTRB(inner, Space.md, inner, Space.md),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: theme.colorScheme.border)),
+                    ),
+                    child: phone
+                        ? Wrap(
+                            alignment: WrapAlignment.end,
+                            spacing: Space.sm,
+                            runSpacing: Space.sm,
+                            children: actions.where((a) => a is! Spacer).toList(),
+                          )
+                        : Row(
+                            mainAxisAlignment: MainAxisAlignment.end,
+                            children: [
+                              for (var i = 0; i < actions.length; i++) ...[
+                                if (i > 0) const SizedBox(width: Space.sm),
+                                actions[i],
+                              ],
+                            ],
+                          ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -188,7 +212,7 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
   if (!context.mounted) return;
   showToast(
     context: context,
-    location: ToastLocation.bottomRight,
+    location: Layout.isPhone(context) ? ToastLocation.topCenter : ToastLocation.bottomRight,
     showDuration: Duration(seconds: isError ? 7 : 4),
     builder: (ctx, overlay) {
       final theme = Theme.of(ctx);

@@ -6,10 +6,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/logging/app_logger.dart';
 import '../core/platform/app_window.dart';
+import '../core/platform/platform_info.dart';
 import '../data/database/database_opener.dart';
 import '../data/repositories/drift_repositories.dart';
 import '../data/secure/secure_secret_store.dart';
@@ -54,6 +56,11 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
 
 Future<void> _start(Directory? dataDirectory) async {
   final dataDir = dataDirectory ?? await getApplicationSupportDirectory();
+  if (PlatformInfo.isAndroid) {
+    final files = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'Phone files'));
+    await files.create(recursive: true);
+    PlatformInfo.mobileFilesDirectory = files.path;
+  }
   final opened = await DatabaseOpener.open(dataDir);
   final secrets = SecureSecretStore();
   final status = await secrets.probe();

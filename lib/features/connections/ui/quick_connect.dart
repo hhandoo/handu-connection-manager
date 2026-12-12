@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../shared/layout.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/platform_info.dart';
@@ -84,6 +85,9 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
     final settings = ref.read(settingsProvider);
     final parsed = parseAddress(_address.text);
     if (parsed == null) return setState(() => _error = 'Enter user@host or host[:port].');
+    final user =
+        parsed.user ?? (settings.defaultUsername.isNotEmpty ? settings.defaultUsername : PlatformInfo.localUserName);
+    if (user.isEmpty) return setState(() => _error = 'Add the user name in front, for example root@${parsed.host}.');
     if (_auth == AuthMethod.publicKey && _keyId == null) return setState(() => _error = 'Select a key.');
     setState(() {
       _error = null;
@@ -91,8 +95,6 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
     });
     try {
       final now = DateTime.now();
-      final user =
-          parsed.user ?? (settings.defaultUsername.isNotEmpty ? settings.defaultUsername : PlatformInfo.localUserName);
       final profile = ConnectionProfile(
         id: const Uuid().v4(),
         name: _name.text.trim().isEmpty ? parsed.host : _name.text.trim(),
@@ -128,35 +130,51 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
   @override
   Widget build(BuildContext context) {
     final keys = ref.watch(sshKeysProvider).value ?? const [];
+    final address = TextField(
+      controller: _address,
+      autofocus: !widget.compact,
+      autocorrect: false,
+      enableSuggestions: false,
+      keyboardType: TextInputType.emailAddress,
+      placeholder: const Text('user@host:port'),
+      style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+      features: const [InputFeature.leading(Icon(LucideIcons.terminal, size: 14))],
+      onSubmitted: (_) => _connect(),
+    );
+    final method = AppSelect<AuthMethod>(
+      value: _auth,
+      options: AuthMethod.available(includeAgent: PlatformInfo.hasSshAgent),
+      label: (a) => a.label,
+      onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
+    );
+    final save = Checkbox(
+      state: _save ? CheckboxState.checked : CheckboxState.unchecked,
+      onChanged: (s) => setState(() => _save = s == CheckboxState.checked),
+      trailing: const Text('Save as connection').small(),
+    );
+    final name = TextField(controller: _name, placeholder: const Text('Name (optional)'));
+    final connect = PrimaryButton(
+      onPressed: _busy ? null : _connect,
+      leading: const Icon(LucideIcons.plug, size: 14),
+      child: const Text('Connect'),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _address,
-                autofocus: !widget.compact,
-                placeholder: const Text('user@host:port'),
-                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
-                features: const [InputFeature.leading(Icon(LucideIcons.terminal, size: 14))],
-                onSubmitted: (_) => _connect(),
-              ),
-            ),
-            const SizedBox(width: Space.sm),
-            SizedBox(
-              width: 150,
-              child: AppSelect<AuthMethod>(
-                value: _auth,
-                options: AuthMethod.values,
-                label: (a) => a.label,
-                onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
-              ),
-            ),
-          ],
-        ),
+        if (Layout.isPhone(context)) ...[
+          address,
+          const SizedBox(height: Space.sm),
+          method,
+        ] else
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(child: address),
+              const SizedBox(width: Space.sm),
+              SizedBox(width: 150, child: method),
+            ],
+          ),
         if (_auth == AuthMethod.publicKey) ...[
           const SizedBox(height: Space.sm),
           AppSelect<String>(
@@ -168,28 +186,21 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
           ),
         ],
         const SizedBox(height: Space.sm),
-        Row(
-          children: [
-            Checkbox(
-              state: _save ? CheckboxState.checked : CheckboxState.unchecked,
-              onChanged: (s) => setState(() => _save = s == CheckboxState.checked),
-              trailing: const Text('Save as connection').small(),
-            ),
-            if (_save) ...[
+        if (Layout.isPhone(context)) ...[
+          save,
+          if (_save) ...[const SizedBox(height: Space.sm), name],
+          const SizedBox(height: Space.md),
+          connect,
+        ] else
+          Row(
+            children: [
+              save,
               const SizedBox(width: Space.md),
-              Expanded(
-                child: TextField(controller: _name, placeholder: const Text('Name (optional)')),
-              ),
-            ] else
-              const Spacer(),
-            const SizedBox(width: Space.md),
-            PrimaryButton(
-              onPressed: _busy ? null : _connect,
-              leading: const Icon(LucideIcons.plug, size: 14),
-              child: const Text('Connect'),
-            ),
-          ],
-        ),
+              Expanded(child: _save ? name : const SizedBox.shrink()),
+              const SizedBox(width: Space.md),
+              connect,
+            ],
+          ),
         if (_error != null) ...[const SizedBox(height: Space.sm), Text(_error!).xSmall().muted()],
         if (!widget.compact) ...[
           const SizedBox(height: Space.md),

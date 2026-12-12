@@ -21,10 +21,21 @@ jobs:
             echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pubspec.yaml"
             exit 1
           fi
+      - name: The Android signing key is set up
+        env:
+          HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEY" != true ]; then
+            echo "::error::Run tool/setup_android_signing.sh once, then run this workflow again"
+            exit 1
+          fi
 
   build:
     needs: version
     uses: ./.github/workflows/ci.yml
+    secrets:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
   publish:
     needs: build
@@ -34,11 +45,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: actions/download-artifact@v8
-        with: { pattern: '{linux,windows,macos}', path: dist, merge-multiple: true }
+        with: { pattern: '{linux,windows,macos,android}', path: dist, merge-multiple: true }
       - name: Every platform is present
         run: |
           cd dist
-          for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg'; do
+          for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg' '*.apk'; do
             compgen -G "$pattern" > /dev/null || { echo "::error::No $pattern was built"; exit 1; }
           done
           sha256sum handu-connection-manager-* > SHA256SUMS

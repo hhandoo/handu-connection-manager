@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart' show SystemNavigator, SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -8,7 +9,9 @@ import '../../app/configuration/app_identity.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/platform/android_bridge.dart';
 import '../../core/platform/app_window.dart';
+import '../../core/platform/platform_info.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/secret_store.dart';
@@ -16,10 +19,13 @@ import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
 import '../../features/settings/app_lock.dart';
 import '../../features/terminal/terminal_session.dart';
+import '../../features/terminal/ui/terminal_key_bar.dart';
 import '../../features/terminal/ui/terminal_workspace.dart';
 import '../../features/terminal/workspace_controller.dart';
 import '../../features/terminal/workspace_model.dart';
+import '../layout.dart';
 import '../widgets/common.dart';
+import '../widgets/responsive.dart';
 import 'app_shortcuts.dart';
 import 'command_palette.dart';
 
@@ -40,7 +46,12 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   bool _sidebarCollapsed = false;
   bool _paletteOpen = false;
+  bool _menuOpen = false;
   final _focus = FocusNode(debugLabel: 'shell');
+
+  /// Keeps pages and terminals alive when the layout changes (rotation).
+  final _contentKey = GlobalKey();
+  final _menus = GlobalKey<MenuHostState>();
 
   bool get _onTerminal => widget.location == '/terminal';
 
@@ -56,7 +67,29 @@ class _AppShellState extends ConsumerState<AppShell> {
     super.dispose();
   }
 
-  void _go(String path) => context.go(path);
+  void _go(String path) {
+    if (_menuOpen) setState(() => _menuOpen = false);
+    context.go(path);
+  }
+
+  /// The Android back button or gesture. Pages handle their own levels
+  /// first (details, settings sections); this is what remains.
+  void _onBack() {
+    // The menu closes itself.
+    if (_menus.currentState?.isOpen ?? false) return;
+    if (ref.read(appLockProvider).locked) {
+      unawaited(AndroidBridge.moveToBackground());
+    } else if (_menuOpen) {
+      setState(() => _menuOpen = false);
+    } else if (widget.location != AppDestination.dashboard.path) {
+      _go(AppDestination.dashboard.path);
+    } else if (ref.read(workspaceProvider).tabs.isNotEmpty || ref.read(connectionManagerProvider).active.isNotEmpty) {
+      // Closing the app would end the open connections.
+      unawaited(AndroidBridge.moveToBackground());
+    } else {
+      unawaited(SystemNavigator.pop());
+    }
+  }
 
   Future<void> _run(AppCommand command) async {
     final ws = ref.read(workspaceProvider.notifier);
@@ -126,41 +159,316 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
     final compact = ref.watch(settingsProvider.select((s) => s.sidebarDensity == SidebarDensity.compact));
     final collapsed = _sidebarCollapsed || compact;
+    final content = Stack(
+      key: _contentKey,
+      fit: StackFit.expand,
+      children: [
+        Offstage(
+          offstage: !_onTerminal,
+          child: TickerMode(enabled: _onTerminal, child: const TerminalWorkspace()),
+        ),
+        // Stays in place behind the terminals: the router asks this navigator
+        // first when Back is pressed, and without it Android closes the app.
+        Offstage(
+          offstage: _onTerminal,
+          child: ExcludeFocus(excluding: _onTerminal, child: widget.child),
+        ),
+      ],
+    );
 
-    return Focus(
-      focusNode: _focus,
-      autofocus: true,
-      onKeyEvent: (_, event) => handleGlobalKey(ref, event),
-      child: ColoredBox(
-        color: theme.colorScheme.background,
-        child: Column(
-          children: [
-            TopBar(location: widget.location, onNavigate: _go),
-            Expanded(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Sidebar(location: widget.location, collapsed: collapsed, onNavigate: _go),
-                  Container(width: 1, color: theme.colorScheme.border),
-                  Expanded(
-                    child: Stack(
-                      fit: StackFit.expand,
-                      children: [
-                        Offstage(
-                          offstage: !_onTerminal,
-                          child: TickerMode(enabled: _onTerminal, child: const TerminalWorkspace()),
-                        ),
-                        if (!_onTerminal) widget.child,
-                      ],
-                    ),
-                  ),
-                ],
+    final dark = theme.brightness == Brightness.dark;
+    return PopScope(
+      canPop: !PlatformInfo.isAndroid,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _onBack();
+      },
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: (dark ? SystemUiOverlayStyle.light : SystemUiOverlayStyle.dark).copyWith(
+          systemNavigationBarColor: const Color(0x00000000),
+          systemNavigationBarIconBrightness: dark ? Brightness.light : Brightness.dark,
+        ),
+        child: MenuHost(
+          key: _menus,
+          child: Focus(
+            focusNode: _focus,
+            autofocus: true,
+            onKeyEvent: (_, event) => handleGlobalKey(ref, event),
+            child: ColoredBox(
+              color: theme.colorScheme.card,
+              child: _BelowSystemBars(
+                child: ColoredBox(
+                  color: theme.colorScheme.background,
+                  child: Layout.isPhone(context)
+                      ? _phone(context, content)
+                      : _desktop(context, content, collapsed: collapsed),
+                ),
               ),
             ),
-            const StatusBar(),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _desktop(BuildContext context, Widget content, {required bool collapsed}) => Column(
+    children: [
+      TopBar(location: widget.location, onNavigate: _go),
+      Expanded(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Sidebar(location: widget.location, collapsed: collapsed, onNavigate: _go),
+            Container(width: 1, color: Theme.of(context).colorScheme.border),
+            Expanded(child: content),
           ],
         ),
       ),
+      if (_onTerminal && Layout.isTouch(context)) const TerminalKeyBar(),
+      const StatusBar(),
+    ],
+  );
+
+  Widget _phone(BuildContext context, Widget content) {
+    final theme = Theme.of(context);
+    final hasTabs = ref.watch(workspaceProvider.select((s) => s.tabs.isNotEmpty));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Column(
+          children: [
+            PhoneTopBar(showTabs: _onTerminal && hasTabs, onNavigate: _go),
+            Expanded(child: content),
+            if (_onTerminal && hasTabs) const TerminalKeyBar(),
+            // The keyboard needs the room more than the navigation does.
+            if (MediaQuery.viewInsetsOf(context).bottom == 0)
+              PhoneNavBar(
+                location: widget.location,
+                onNavigate: _go,
+                onMenu: () => setState(() => _menuOpen = !_menuOpen),
+              ),
+          ],
+        ),
+        if (_menuOpen) ...[
+          GestureDetector(
+            onTap: () => setState(() => _menuOpen = false),
+            child: ColoredBox(color: Colors.black.withValues(alpha: 0.5)),
+          ),
+          Align(
+            alignment: Alignment.centerRight,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                border: Border(left: BorderSide(color: theme.colorScheme.border)),
+              ),
+              child: Sidebar(location: widget.location, collapsed: false, onNavigate: _go),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+/// Keeps the app clear of the status bar, the camera cutout, the gesture
+/// bar and the on-screen keyboard. Does nothing on a desktop.
+class _BelowSystemBars extends StatelessWidget {
+  const _BelowSystemBars({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    final keyboard = media.viewInsets.bottom;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        media.viewPadding.left,
+        media.viewPadding.top,
+        media.viewPadding.right,
+        keyboard > media.viewPadding.bottom ? keyboard : media.viewPadding.bottom,
+      ),
+      // Already accounted for; nothing below may add it again.
+      child: MediaQuery(
+        data: media.copyWith(padding: EdgeInsets.zero, viewPadding: EdgeInsets.zero, viewInsets: EdgeInsets.zero),
+        child: child,
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ phone
+
+/// App name or terminal tabs, with search and quick connect.
+class PhoneTopBar extends ConsumerWidget {
+  const PhoneTopBar({super.key, required this.showTabs, required this.onNavigate});
+  final bool showTabs;
+  final ValueChanged<String> onNavigate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final dispatcher = ref.read(commandDispatcherProvider);
+    final storage = ref.watch(secretStoreStatusProvider);
+    MenuButton command(String label, IconData icon, AppCommand c) =>
+        MenuButton(leading: Icon(icon, size: 16), onPressed: (_) => dispatcher.run(c), child: Text(label));
+    return Container(
+      height: 48,
+      padding: const EdgeInsets.only(left: Space.sm, right: Space.xs),
+      decoration: BoxDecoration(
+        color: theme.colorScheme.card,
+        border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+      ),
+      child: Row(
+        children: [
+          if (showTabs)
+            Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path)))
+          else ...[
+            const SizedBox(width: Space.sm),
+            const _AppMark(),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: const Text(AppIdentity.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().semiBold(),
+            ),
+          ],
+          if (storage.state != SecretStoreState.available)
+            IconAction(
+              icon: LucideIcons.triangleAlert,
+              color: theme.colorScheme.destructive,
+              tooltip: 'Passwords cannot be saved',
+              onPressed: () => onNavigate('/settings?section=security'),
+            ),
+          if (!showTabs)
+            IconAction(
+              icon: LucideIcons.search,
+              tooltip: 'Search or run a command',
+              onPressed: () => dispatcher.run(AppCommand.commandPalette),
+            ),
+          IconAction(
+            icon: showTabs ? LucideIcons.plus : LucideIcons.zap,
+            tooltip: 'Quick connect',
+            onPressed: () => dispatcher.run(AppCommand.quickConnect),
+          ),
+          if (showTabs)
+            MenuIconButton(
+              items: () => [
+                command('Search or run a command', LucideIcons.search, AppCommand.commandPalette),
+                command('Find in terminal', LucideIcons.textSearch, AppCommand.find),
+                command('Larger text', LucideIcons.zoomIn, AppCommand.zoomIn),
+                command('Smaller text', LucideIcons.zoomOut, AppCommand.zoomOut),
+                const MenuDivider(),
+                command('Duplicate tab', LucideIcons.copy, AppCommand.duplicateTab),
+                command('Split down', LucideIcons.rows2, AppCommand.splitDown),
+                command('Clear', LucideIcons.eraser, AppCommand.clearTerminal),
+                command('Reconnect', LucideIcons.refreshCw, AppCommand.reconnect),
+                const MenuDivider(),
+                command('Close', LucideIcons.x, AppCommand.closePane),
+              ],
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The destinations used most; the menu holds all of them.
+class PhoneNavBar extends ConsumerWidget {
+  const PhoneNavBar({super.key, required this.location, required this.onNavigate, required this.onMenu});
+  final String location;
+  final ValueChanged<String> onNavigate;
+  final VoidCallback onMenu;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final tabs = ref.watch(workspaceProvider.select((s) => s.tabs.length));
+    final transfers = ref.watch(transferQueueProvider).activeCount;
+    final current = AppDestination.fromLocation(location);
+
+    Widget item(String label, IconData icon, {required bool selected, required VoidCallback onTap, int badge = 0}) {
+      final color = selected ? cs.primary : cs.mutedForeground;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: badge > 0 ? '$label, $badge' : label,
+          excludeSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(icon, size: 20, color: color),
+                    if (badge > 0) ...[
+                      const SizedBox(width: 3),
+                      Text(
+                        '$badge',
+                        style: const TextStyle(fontSize: 11, color: StatusColors.online, fontWeight: FontWeight.w600),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: color),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    Widget destination(AppDestination d, String label, {int badge = 0}) =>
+        item(label, d.icon, selected: d == current, badge: badge, onTap: () => onNavigate(d.path));
+
+    return Container(
+      height: 56,
+      decoration: BoxDecoration(
+        color: cs.card,
+        border: Border(top: BorderSide(color: cs.border)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          destination(AppDestination.dashboard, 'Home'),
+          destination(AppDestination.connections, 'Servers'),
+          destination(AppDestination.terminal, 'Terminals', badge: tabs),
+          destination(AppDestination.sftp, 'Files', badge: transfers),
+          item(
+            'More',
+            LucideIcons.menu,
+            selected: !const [
+              AppDestination.dashboard,
+              AppDestination.connections,
+              AppDestination.terminal,
+              AppDestination.sftp,
+            ].contains(current),
+            onTap: onMenu,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The ">_" tile next to the app name.
+class _AppMark extends StatelessWidget {
+  const _AppMark();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      width: 22,
+      height: 22,
+      decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(theme.radiusSm)),
+      child: Icon(LucideIcons.terminal, size: 13, color: theme.colorScheme.primaryForeground),
     );
   }
 }
@@ -304,7 +612,7 @@ class _SidebarTileState extends State<_SidebarTile> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 30,
+          height: Layout.isTouch(context) ? 42 : 30,
           margin: const EdgeInsets.only(bottom: 1),
           padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
           decoration: BoxDecoration(
@@ -373,15 +681,7 @@ class TopBar extends ConsumerWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 22,
-                    height: 22,
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.primary,
-                      borderRadius: BorderRadius.circular(theme.radiusSm),
-                    ),
-                    child: Icon(LucideIcons.terminal, size: 13, color: theme.colorScheme.primaryForeground),
-                  ),
+                  const _AppMark(),
                   const SizedBox(width: Space.sm),
                   const Text(AppIdentity.name).small().semiBold(),
                 ],
@@ -460,6 +760,8 @@ class WorkspaceTabStrip extends ConsumerWidget {
         return ReorderableDragStartListener(
           key: ValueKey(tab.id),
           index: i,
+          // A finger scrolls the strip instead.
+          enabled: !Layout.isTouch(context),
           child: _WorkspaceTabChip(
             tab: tab,
             active: tab.id == state.activeTabId,
@@ -580,10 +882,10 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                 Opacity(
                   opacity: widget.active || _hover ? 1 : 0,
                   child: GestureDetector(
-                    onTap: () => ws.closeTab(widget.tab.id),
+                    onTap: !widget.active && Layout.isTouch(context) ? null : () => ws.closeTab(widget.tab.id),
                     child: Padding(
-                      padding: const EdgeInsets.all(3),
-                      child: Icon(LucideIcons.x, size: 12, color: cs.mutedForeground),
+                      padding: EdgeInsets.all(Layout.isTouch(context) ? 8 : 3),
+                      child: Icon(LucideIcons.x, size: Layout.isTouch(context) ? 15 : 12, color: cs.mutedForeground),
                     ),
                   ),
                 ),

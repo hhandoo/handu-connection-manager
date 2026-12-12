@@ -1,6 +1,7 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/theme/app_theme.dart';
+import '../layout.dart';
 
 /// Small filled circle used for connection state.
 class StatusDot extends StatelessWidget {
@@ -57,24 +58,41 @@ class PageHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final decoration = BoxDecoration(
+      border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+    );
+    final text = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [Text(title).large().semiBold(), if (subtitle != null) Text(subtitle!).small().muted()],
+    );
+    if (Layout.isPhone(context)) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.md),
+        decoration: decoration,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            text,
+            if (actions.isNotEmpty) ...[
+              const SizedBox(height: Space.sm),
+              Wrap(spacing: Space.sm, runSpacing: Space.sm, children: actions),
+            ],
+          ],
+        ),
+      );
+    }
     return Container(
       padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.md),
-      decoration: BoxDecoration(
-        border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
-      ),
+      decoration: decoration,
       child: Row(
         children: [
           if (icon != null) ...[
             Icon(icon, size: 18, color: theme.colorScheme.mutedForeground),
             const SizedBox(width: Space.sm),
           ],
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [Text(title).large().semiBold(), if (subtitle != null) Text(subtitle!).small().muted()],
-            ),
-          ),
+          Expanded(child: text),
           for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: Space.sm), actions[i]],
         ],
       ),
@@ -96,7 +114,8 @@ class EmptyState extends StatelessWidget {
     return Center(
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 380),
-        child: Padding(
+        // Scrolls where there is little height: a phone held sideways.
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(Space.xl),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -226,7 +245,14 @@ class SettingRow extends StatelessWidget {
           ),
         ),
         const SizedBox(width: Space.lg),
-        control,
+        // Wide selects give way on a phone; switches keep their size.
+        if (Layout.isPhone(context))
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+            child: control,
+          )
+        else
+          control,
       ],
     ),
   );
@@ -280,28 +306,54 @@ class IconAction extends StatelessWidget {
   final Color? color;
 
   @override
-  Widget build(BuildContext context) => Tooltip(
-    tooltip: (_) => TooltipContainer(child: Text(tooltip)),
-    child: IconButton.ghost(
-      icon: Icon(icon, size: size, color: color),
-      size: ButtonSize.small,
-      density: ButtonDensity.iconDense,
-      onPressed: onPressed,
-    ),
+  Widget build(BuildContext context) {
+    final touch = Layout.isTouch(context);
+    return Tooltip(
+      tooltip: (_) => TooltipContainer(child: Text(tooltip)),
+      child: IconButton.ghost(
+        icon: Icon(icon, size: touch ? size + 3 : size, color: color),
+        size: touch ? ButtonSize.normal : ButtonSize.small,
+        density: touch ? ButtonDensity.icon : ButtonDensity.iconDense,
+        onPressed: onPressed,
+      ),
+    );
+  }
+}
+
+/// A name followed by its [Pill]s. The name is cut short when it is too long,
+/// and pills that do not fit beside it move to the next line.
+class TitleWithPills extends StatelessWidget {
+  const TitleWithPills({super.key, required this.title, required this.pills});
+  final Widget title;
+  final List<Widget> pills;
+
+  @override
+  Widget build(BuildContext context) => Wrap(
+    spacing: 4,
+    runSpacing: 4,
+    crossAxisAlignment: WrapCrossAlignment.center,
+    children: [
+      Padding(padding: const EdgeInsets.only(right: 4), child: title),
+      ...pills,
+    ],
   );
 }
 
 /// Compact coloured label (environment, tags).
 class Pill extends StatelessWidget {
-  const Pill({super.key, required this.label, this.color});
+  const Pill({super.key, required this.label, this.color, this.maxWidth = double.infinity});
   final String label;
   final Color? color;
+
+  /// Longer labels are cut short.
+  final double maxWidth;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final c = color ?? theme.colorScheme.mutedForeground;
     return Container(
+      constraints: BoxConstraints(maxWidth: maxWidth),
       padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
       decoration: BoxDecoration(
         color: c.withValues(alpha: 0.12),
@@ -310,6 +362,8 @@ class Pill extends StatelessWidget {
       ),
       child: Text(
         label,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
         style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w500, height: 1.4),
       ),
     );
@@ -323,6 +377,8 @@ class KeyHint extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // Phones have no keyboard to press it on.
+    if (Layout.isTouch(context)) return const SizedBox.shrink();
     final theme = Theme.of(context);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),

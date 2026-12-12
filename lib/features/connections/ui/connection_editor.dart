@@ -9,7 +9,9 @@ import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_config_parser.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/responsive.dart';
 import '../../credentials/ui/key_dialogs.dart';
 
 /// Create or edit a connection. Returns the saved profile.
@@ -238,12 +240,17 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     String? placeholder,
     String? help,
     bool mono = false,
+    bool number = false,
     int? maxLines = 1,
   }) => LabeledField(
     label: label,
     help: _errors[errorKey] ?? help,
     child: TextField(
       controller: c,
+      // Host names and commands must arrive exactly as typed.
+      autocorrect: false,
+      enableSuggestions: false,
+      keyboardType: number ? TextInputType.number : null,
       placeholder: placeholder == null ? null : Text(placeholder),
       maxLines: maxLines,
       style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
@@ -263,6 +270,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     final termProfiles = ref.watch(terminalProfilesProvider).value ?? const [];
     final sortedGroups = [...groups]..sort((a, b) => tree.path(a.id).compareTo(tree.path(b.id)));
 
+    final host = _field('Host', _host, errorKey: 'host', placeholder: 'server.example.com or 10.0.0.5');
     return AppDialog(
       title: widget.existing == null ? 'New connection' : 'Edit connection',
       subtitle: widget.existing?.displayAddress,
@@ -280,54 +288,41 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _section('Server'),
+          if (Layout.isPhone(context)) host,
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Expanded(
-                flex: 5,
-                child: _field('Host', _host, errorKey: 'host', placeholder: 'server.example.com or 10.0.0.5'),
-              ),
-              const SizedBox(width: Space.md),
-              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port')),
+              if (!Layout.isPhone(context)) ...[Expanded(flex: 5, child: host), const SizedBox(width: Space.md)],
+              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port', number: true)),
               const SizedBox(width: Space.md),
               Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user')),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          FieldRow(
             children: [
-              Expanded(child: _field('Name', _name, placeholder: 'Defaults to the host')),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: LabeledField(
-                  label: 'Group',
-                  child: AppSelect<String?>(
-                    value: _groupId,
-                    options: [null, ...sortedGroups.map((g) => g.id)],
-                    label: (id) => id == null ? 'No group' : tree.path(id),
-                    onChanged: (v) => setState(() => _groupId = v),
-                  ),
+              _field('Name', _name, placeholder: 'Defaults to the host'),
+              LabeledField(
+                label: 'Group',
+                child: AppSelect<String?>(
+                  value: _groupId,
+                  options: [null, ...sortedGroups.map((g) => g.id)],
+                  label: (id) => id == null ? 'No group' : tree.path(id),
+                  onChanged: (v) => setState(() => _groupId = v),
                 ),
               ),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          FieldRow(
             children: [
-              Expanded(
-                child: _field('Tags', _tags, placeholder: 'web, eu-west, docker', help: 'Comma separated'),
-              ),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: LabeledField(
-                  label: 'Environment',
-                  child: AppSelect<EnvironmentTag>(
-                    value: _env,
-                    options: EnvironmentTag.values,
-                    label: (e) => e == EnvironmentTag.none ? 'Not set' : e.label,
-                    icon: (e) => StatusDot(color: AppTheme.environmentColor(e.name), size: 7),
-                    onChanged: (v) => setState(() => _env = v ?? EnvironmentTag.none),
-                  ),
+              _field('Tags', _tags, placeholder: 'web, eu-west, docker', help: 'Comma separated'),
+              LabeledField(
+                label: 'Environment',
+                child: AppSelect<EnvironmentTag>(
+                  value: _env,
+                  options: EnvironmentTag.values,
+                  label: (e) => e == EnvironmentTag.none ? 'Not set' : e.label,
+                  icon: (e) => StatusDot(color: AppTheme.environmentColor(e.name), size: 7),
+                  onChanged: (v) => setState(() => _env = v ?? EnvironmentTag.none),
                 ),
               ),
             ],
@@ -343,7 +338,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             label: 'Method',
             child: AppSelect<AuthMethod>(
               value: _auth,
-              options: AuthMethod.values,
+              options: AuthMethod.available(includeAgent: PlatformInfo.hasSshAgent || _auth == AuthMethod.agent),
               label: (a) => a.label,
               onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
             ),
@@ -370,6 +365,9 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                 child: TextField(
                   controller: _password,
                   obscureText: true,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  enableIMEPersonalizedLearning: false,
                   features: const [InputFeature.passwordToggle()],
                 ),
               ),
@@ -421,50 +419,41 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             ),
           if (_auth == AuthMethod.agent)
             Text(
-              PlatformInfo.isWindows
+              !PlatformInfo.hasSshAgent
+                  ? 'ssh-agent is not available on Android. Choose a password or a saved key instead.'
+                  : PlatformInfo.isWindows
                   ? 'Uses keys from the Windows OpenSSH agent (\\\\.\\pipe\\openssh-ssh-agent).'
                   : 'Uses keys from the agent at SSH_AUTH_SOCK. Start ssh-agent and add keys with ssh-add.',
             ).xSmall().muted(),
           _section('Connection'),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          FieldRow(
             children: [
-              Expanded(
-                child: LabeledField(
-                  label: 'Jump host (saved)',
-                  help: _errors['jump'],
-                  child: AppSelect<String?>(
-                    value: _jumpHostId,
-                    options: [null, ...profiles.map((p) => p.id)],
-                    label: (id) =>
-                        id == null ? 'None' : (profiles.where((p) => p.id == id).firstOrNull?.name ?? 'Missing'),
-                    onChanged: (v) => setState(() => _jumpHostId = v),
-                  ),
+              LabeledField(
+                label: 'Jump host (saved)',
+                help: _errors['jump'],
+                child: AppSelect<String?>(
+                  value: _jumpHostId,
+                  options: [null, ...profiles.map((p) => p.id)],
+                  label: (id) =>
+                      id == null ? 'None' : (profiles.where((p) => p.id == id).firstOrNull?.name ?? 'Missing'),
+                  onChanged: (v) => setState(() => _jumpHostId = v),
                 ),
               ),
-              const SizedBox(width: Space.md),
-              Expanded(child: _field('or ProxyJump', _proxyJump, placeholder: 'user@bastion:22,other', mono: true)),
+              _field('or ProxyJump', _proxyJump, placeholder: 'user@bastion:22,other', mono: true),
             ],
           ),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          FieldRow(
             children: [
-              Expanded(child: _field('Connect timeout (s)', _timeout, errorKey: 'timeout')),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: _field('Keep-alive interval (s)', _keepAlive, errorKey: 'keepAlive', help: '0 disables'),
-              ),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: LabeledField(
-                  label: 'Terminal profile',
-                  child: AppSelect<String?>(
-                    value: _terminalProfileId,
-                    options: [null, ...termProfiles.map((t) => t.id)],
-                    label: (id) =>
-                        id == null ? 'Default' : (termProfiles.where((t) => t.id == id).firstOrNull?.name ?? 'Default'),
-                    onChanged: (v) => setState(() => _terminalProfileId = v),
-                  ),
+              _field('Connect timeout (s)', _timeout, errorKey: 'timeout', number: true),
+              _field('Keep-alive interval (s)', _keepAlive, errorKey: 'keepAlive', number: true, help: '0 disables'),
+              LabeledField(
+                label: 'Terminal profile',
+                child: AppSelect<String?>(
+                  value: _terminalProfileId,
+                  options: [null, ...termProfiles.map((t) => t.id)],
+                  label: (id) =>
+                      id == null ? 'Default' : (termProfiles.where((t) => t.id == id).firstOrNull?.name ?? 'Default'),
+                  onChanged: (v) => setState(() => _terminalProfileId = v),
                 ),
               ),
             ],

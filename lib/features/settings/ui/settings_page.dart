@@ -1,13 +1,10 @@
 import 'dart:io';
-import 'dart:convert';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:logging/logging.dart' show Level;
 import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:uuid/uuid.dart';
@@ -23,8 +20,10 @@ import '../../../core/platform/platform_info.dart';
 import '../../../data/database/database_opener.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/files/user_files.dart';
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/app_select.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../connections/ui/import_dialogs.dart';
 import '../app_lock.dart';
@@ -52,78 +51,116 @@ class SettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    final current = SettingsSection.values.where((s) => s.name == section).firstOrNull ?? SettingsSection.general;
-    return Row(
+    final phone = Layout.isPhone(context);
+    final chosen = SettingsSection.values.where((s) => s.name == section).firstOrNull;
+    final current = chosen ?? SettingsSection.general;
+    // A phone shows either the list of sections or one section.
+    final showList = !phone || chosen == null;
+    final showSection = !phone || chosen != null;
+    final row = Row(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Container(
-          width: 210,
-          decoration: BoxDecoration(
-            border: Border(right: BorderSide(color: theme.colorScheme.border)),
-          ),
-          child: ListView(
-            padding: const EdgeInsets.all(Space.sm),
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(Space.sm, Space.sm, Space.sm, Space.md),
-                child: const Text('Settings').semiBold(),
-              ),
-              for (final s in SettingsSection.values)
-                GestureDetector(
-                  onTap: () => context.go('/settings?section=${s.name}'),
-                  child: MouseRegion(
-                    cursor: SystemMouseCursors.click,
-                    child: Container(
-                      height: 30,
-                      padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                      decoration: BoxDecoration(
-                        color: s == current ? theme.colorScheme.muted : null,
-                        borderRadius: BorderRadius.circular(theme.radiusMd),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            s.icon,
-                            size: 14,
-                            color: s == current ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
+        if (showList)
+          _fit(
+            expand: phone,
+            child: Container(
+              width: phone ? null : 210,
+              decoration: phone
+                  ? null
+                  : BoxDecoration(
+                      border: Border(right: BorderSide(color: theme.colorScheme.border)),
+                    ),
+              child: ListView(
+                padding: EdgeInsets.all(phone ? Space.md : Space.sm),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Space.sm, Space.sm, Space.sm, Space.md),
+                    child: const Text('Settings').semiBold(),
+                  ),
+                  for (final s in SettingsSection.values)
+                    // Shortcuts need a keyboard.
+                    if (!phone || s != SettingsSection.shortcuts)
+                      GestureDetector(
+                        onTap: () => context.go('/settings?section=${s.name}'),
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          child: Container(
+                            height: phone ? 46 : 30,
+                            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                            decoration: BoxDecoration(
+                              color: !phone && s == current ? theme.colorScheme.muted : null,
+                              borderRadius: BorderRadius.circular(theme.radiusMd),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  s.icon,
+                                  size: 14,
+                                  color: s == current ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
+                                ),
+                                const SizedBox(width: Space.sm),
+                                Expanded(
+                                  child: Text(s.label, style: TextStyle(fontSize: phone ? 15 : 13)),
+                                ),
+                                if (phone)
+                                  Icon(LucideIcons.chevronRight, size: 16, color: theme.colorScheme.mutedForeground),
+                              ],
+                            ),
                           ),
-                          const SizedBox(width: Space.sm),
-                          Text(s.label, style: const TextStyle(fontSize: 13)),
-                        ],
+                        ),
                       ),
+                ],
+              ),
+            ),
+          ),
+        if (showSection)
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
+              children: [
+                if (phone)
+                  Align(
+                    alignment: Alignment.centerLeft,
+                    child: GhostButton(
+                      size: ButtonSize.small,
+                      leading: const Icon(LucideIcons.arrowLeft, size: 16),
+                      onPressed: () => context.go('/settings'),
+                      child: const Text('All settings'),
                     ),
                   ),
+                Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 760),
+                    child: switch (current) {
+                      SettingsSection.general => const _General(),
+                      SettingsSection.appearance => const _Appearance(),
+                      SettingsSection.terminal => const _TerminalSettings(),
+                      SettingsSection.ssh => const _SshSettings(),
+                      SettingsSection.security => const _Security(),
+                      SettingsSection.data => const _Data(),
+                      SettingsSection.diagnostics => const _Diagnostics(),
+                      SettingsSection.shortcuts => const _Shortcuts(),
+                      SettingsSection.about => const _About(),
+                    },
+                  ),
                 ),
-            ],
+              ],
+            ),
           ),
-        ),
-        Expanded(
-          child: ListView(
-            padding: const EdgeInsets.all(Space.xl),
-            children: [
-              Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 760),
-                  child: switch (current) {
-                    SettingsSection.general => const _General(),
-                    SettingsSection.appearance => const _Appearance(),
-                    SettingsSection.terminal => const _TerminalSettings(),
-                    SettingsSection.ssh => const _SshSettings(),
-                    SettingsSection.security => const _Security(),
-                    SettingsSection.data => const _Data(),
-                    SettingsSection.diagnostics => const _Diagnostics(),
-                    SettingsSection.shortcuts => const _Shortcuts(),
-                    SettingsSection.about => const _About(),
-                  },
-                ),
-              ),
-            ],
-          ),
-        ),
       ],
+    );
+    if (!phone) return row;
+    return PopScope(
+      canPop: chosen == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) context.go('/settings');
+      },
+      child: row,
     );
   }
 }
+
+Widget _fit({required bool expand, required Widget child}) => expand ? Expanded(child: child) : child;
 
 typedef _Update = Future<void> Function(AppSettings Function(AppSettings));
 
@@ -219,20 +256,21 @@ class _General extends ConsumerWidget {
                   ),
                 ),
               ),
-              SettingRow(
-                title: 'Command palette key',
-                description:
-                    '${PlatformInfo.isMacOS ? '⌘' : 'Ctrl+Shift'} + this letter${PlatformInfo.isMacOS ? '' : ' (plain Ctrl + letter also works outside terminals)'}',
-                control: SizedBox(
-                  width: 80,
-                  child: AppSelect<String>(
-                    value: s.commandPaletteShortcut,
-                    options: const ['K', 'P', 'J', 'G', 'Y'],
-                    label: (v) => v,
-                    onChanged: (v) => update((x) => x.copyWith(commandPaletteShortcut: v)),
+              if (!Layout.isTouch(context))
+                SettingRow(
+                  title: 'Command palette key',
+                  description:
+                      '${PlatformInfo.isMacOS ? '⌘' : 'Ctrl+Shift'} + this letter${PlatformInfo.isMacOS ? '' : ' (plain Ctrl + letter also works outside terminals)'}',
+                  control: SizedBox(
+                    width: 80,
+                    child: AppSelect<String>(
+                      value: s.commandPaletteShortcut,
+                      options: const ['K', 'P', 'J', 'G', 'Y'],
+                      label: (v) => v,
+                      onChanged: (v) => update((x) => x.copyWith(commandPaletteShortcut: v)),
+                    ),
                   ),
                 ),
-              ),
               SettingRow(
                 title: 'Reconnect automatically',
                 description: 'When a connection drops unexpectedly (not when the shell exits).',
@@ -291,8 +329,8 @@ class _Appearance extends ConsumerWidget {
               ),
               SettingRow(
                 title: 'Accent colour',
-                control: Row(
-                  mainAxisSize: MainAxisSize.min,
+                control: Wrap(
+                  runSpacing: 6,
                   children: [
                     for (final a in AccentColor.values)
                       GestureDetector(
@@ -319,18 +357,19 @@ class _Appearance extends ConsumerWidget {
                   ],
                 ),
               ),
-              SettingRow(
-                title: 'Sidebar',
-                control: SizedBox(
-                  width: 160,
-                  child: AppSelect<SidebarDensity>(
-                    value: s.sidebarDensity,
-                    options: SidebarDensity.values,
-                    label: (v) => v == SidebarDensity.compact ? 'Icons only' : 'Icons and labels',
-                    onChanged: (v) => update((x) => x.copyWith(sidebarDensity: v)),
+              if (!Layout.isPhone(context))
+                SettingRow(
+                  title: 'Sidebar',
+                  control: SizedBox(
+                    width: 160,
+                    child: AppSelect<SidebarDensity>(
+                      value: s.sidebarDensity,
+                      options: SidebarDensity.values,
+                      label: (v) => v == SidebarDensity.compact ? 'Icons only' : 'Icons and labels',
+                      onChanged: (v) => update((x) => x.copyWith(sidebarDensity: v)),
+                    ),
                   ),
                 ),
-              ),
             ],
           ),
         ),
@@ -392,6 +431,36 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
     Future<void> setT(TerminalProfile Function(TerminalProfile) f) => custom == null
         ? update((x) => x.copyWith(terminal: f(x.terminal)))
         : ref.read(terminalProfileRepositoryProvider).upsert(f(custom));
+    final phone = Layout.isPhone(context);
+    final chooser = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _fit(
+          expand: phone,
+          child: SizedBox(
+            width: phone ? null : 200,
+            child: AppSelect<String?>(
+              value: custom?.id,
+              options: [null, ...profiles.map((p) => p.id)],
+              label: (id) => id == null ? 'Default' : profiles.where((p) => p.id == id).firstOrNull?.name ?? '',
+              onChanged: (v) => setState(() => _profileId = v),
+            ),
+          ),
+        ),
+        const SizedBox(width: Space.sm),
+        if (custom != null) ...[
+          IconAction(icon: LucideIcons.pencil, tooltip: 'Rename profile', onPressed: () => _rename(custom)),
+          IconAction(icon: LucideIcons.trash2, tooltip: 'Delete profile', onPressed: () => _delete(custom)),
+          const SizedBox(width: Space.sm),
+        ],
+        OutlineButton(
+          size: ButtonSize.small,
+          leading: const Icon(LucideIcons.plus, size: 14),
+          onPressed: () => _create(t),
+          child: const Text('New profile'),
+        ),
+      ],
+    );
     final spec = TerminalThemes.byId(t.themeId);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -399,35 +468,16 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
         _title('Terminal', 'The default profile applies to every connection that does not choose another one.'),
         SectionCard(
           title: 'Profile',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
+          trailing: phone ? null : chooser,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (phone) ...[chooser, const SizedBox(height: Space.sm)],
               SizedBox(
-                width: 200,
-                child: AppSelect<String?>(
-                  value: custom?.id,
-                  options: [null, ...profiles.map((p) => p.id)],
-                  label: (id) => id == null ? 'Default' : profiles.where((p) => p.id == id).firstOrNull?.name ?? '',
-                  onChanged: (v) => setState(() => _profileId = v),
-                ),
-              ),
-              const SizedBox(width: Space.sm),
-              if (custom != null) ...[
-                IconAction(icon: LucideIcons.pencil, tooltip: 'Rename profile', onPressed: () => _rename(custom)),
-                IconAction(icon: LucideIcons.trash2, tooltip: 'Delete profile', onPressed: () => _delete(custom)),
-                const SizedBox(width: Space.sm),
-              ],
-              OutlineButton(
-                size: ButtonSize.small,
-                leading: const Icon(LucideIcons.plus, size: 14),
-                onPressed: () => _create(t),
-                child: const Text('New profile'),
+                height: 120,
+                child: _TerminalPreview(key: ValueKey(custom?.id), profile: t),
               ),
             ],
-          ),
-          child: SizedBox(
-            height: 120,
-            child: _TerminalPreview(key: ValueKey(custom?.id), profile: t),
           ),
         ),
         const SizedBox(height: Space.md),
@@ -603,6 +653,8 @@ class _CommitTextFieldState extends State<_CommitTextField> {
   Widget build(BuildContext context) => TextField(
     controller: _c,
     focusNode: _focus,
+    autocorrect: false,
+    enableSuggestions: false,
     placeholder: widget.placeholder == null ? null : Text(widget.placeholder!),
     onSubmitted: widget.onCommit,
   );
@@ -661,7 +713,9 @@ class _SshSettings extends ConsumerWidget {
             children: [
               SettingRow(
                 title: 'Default username',
-                description: 'Empty uses your local user name (${PlatformInfo.localUserName}).',
+                description: PlatformInfo.localUserName.isEmpty
+                    ? 'Filled in for new connections.'
+                    : 'Empty uses your local user name (${PlatformInfo.localUserName}).',
                 control: SizedBox(
                   width: 200,
                   child: _CommitTextField(
@@ -874,22 +928,28 @@ class _Data extends ConsumerWidget {
   const _Data();
 
   Future<void> _backupDb(BuildContext context, WidgetRef ref) async {
-    final uri = await FilePicker.pickDirectory(dialogTitle: 'Choose a folder for the database backup');
-    if (uri == null || !context.mounted) return;
-    final dir = uri.toFilePath();
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').substring(0, 19);
-    final path = p.join(dir, 'handu-connection-manager-$stamp.sqlite');
-    final ok = await guarded(context, () async {
-      await ref.read(databaseProvider).backupTo(path);
-      return true;
-    }, errorTitle: 'Backup failed');
-    if (ok == true && context.mounted) showSuccess(context, 'Database backed up to $path');
+    final saved = await guarded(
+      context,
+      () => saveFileAs(
+        fileName: 'handu-connection-manager-$stamp.sqlite',
+        directoryTitle: 'Choose a folder for the database backup',
+        write: (path) => ref.read(databaseProvider).backupTo(path),
+      ),
+      errorTitle: 'Backup failed',
+    );
+    if (saved != null && context.mounted) showSuccess(context, 'Database backed up to $saved');
   }
 
   Future<void> _restoreDb(BuildContext context, WidgetRef ref) async {
-    final picked = await FilePicker.pickFiles(dialogTitle: 'Select a database backup');
-    final path = picked.firstOrNull?.path;
-    if (path == null || !context.mounted) return;
+    await guarded(
+      context,
+      () => withPickedFile(title: 'Select a database backup', read: (path) => _scheduleRestore(context, ref, path)),
+    );
+  }
+
+  Future<void> _scheduleRestore(BuildContext context, WidgetRef ref, String path) async {
+    if (!context.mounted) return;
     final problem = DatabaseOpener.validateBackup(path);
     if (problem != null) return showError(context, AppException(FailureKind.validation, 'Cannot restore: $problem'));
     final ok = await confirmDialog(
@@ -904,7 +964,7 @@ class _Data extends ConsumerWidget {
     );
     if (!ok || !context.mounted) return;
     final dbPath = ref.read(startupInfoProvider).databasePath;
-    await guarded(context, () => File(path).copy(DatabaseOpener.pendingRestorePath(dbPath)));
+    await File(path).copy(DatabaseOpener.pendingRestorePath(dbPath));
     if (context.mounted) showInfo(context, 'Restart ${AppIdentity.name} to complete the restore.');
   }
 
@@ -1099,11 +1159,11 @@ class _DiagnosticsState extends ConsumerState<_Diagnostics> {
               GhostButton(
                 size: ButtonSize.small,
                 onPressed: () async {
-                  final uri = await FilePicker.saveFile(
+                  final saved = await saveTextAs(
                     fileName: 'handu-connection-manager-diagnostics.txt',
-                    bytes: utf8.encode(_report()),
+                    content: _report(),
                   );
-                  if (uri != null && context.mounted) showSuccess(context, 'Saved ${uri.toFilePath()}');
+                  if (saved != null && context.mounted) showSuccess(context, 'Saved $saved');
                 },
                 child: const Text('Save report…'),
               ),
@@ -1273,6 +1333,29 @@ class _LinkRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final link = text ?? url.replaceFirst('https://', '');
+    if (Layout.isPhone(context)) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: () => _open(context),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: Space.sm),
+          child: Row(
+            children: [
+              Icon(icon, size: 18),
+              const SizedBox(width: Space.md),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(label).small(), Text(link).xSmall().muted()],
+                ),
+              ),
+              const Icon(LucideIcons.externalLink, size: 15),
+            ],
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
@@ -1280,11 +1363,7 @@ class _LinkRow extends StatelessWidget {
           Icon(icon, size: 16),
           const SizedBox(width: Space.sm),
           Expanded(child: Text(label).small()),
-          LinkButton(
-            size: ButtonSize.small,
-            onPressed: () => _open(context),
-            child: Text(text ?? url.replaceFirst('https://', '')),
-          ),
+          LinkButton(size: ButtonSize.small, onPressed: () => _open(context), child: Text(link)),
         ],
       ),
     );

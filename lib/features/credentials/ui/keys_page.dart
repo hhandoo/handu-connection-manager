@@ -1,6 +1,3 @@
-import 'dart:convert';
-
-import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -11,7 +8,9 @@ import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/responsive.dart';
 import 'key_dialogs.dart';
 
 class KeysPage extends ConsumerWidget {
@@ -61,7 +60,7 @@ class KeysPage extends ConsumerWidget {
               ? EmptyState(
                   icon: LucideIcons.key,
                   title: 'No SSH keys',
-                  message: 'Import an existing private key (for example ~/.ssh/id_ed25519) or generate a new one.',
+                  message: 'Import an existing private key (for example id_ed25519) or generate a new one.',
                   action: PrimaryButton(
                     onPressed: () => showGenerateKeyDialog(context, ref),
                     child: const Text('Generate a key'),
@@ -100,28 +99,8 @@ class _KeyCard extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Icon(LucideIcons.key, size: 16, color: theme.colorScheme.primary),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: Row(
-                  children: [
-                    Flexible(child: Text(k.label, overflow: TextOverflow.ellipsis).small().semiBold()),
-                    const SizedBox(width: Space.sm),
-                    Pill(label: k.algorithm),
-                    if (k.encrypted) ...[
-                      const SizedBox(width: 4),
-                      Pill(
-                        label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
-                        color: StatusColors.staging,
-                      ),
-                    ],
-                    const SizedBox(width: 4),
-                    Pill(label: k.source.name),
-                  ],
-                ),
-              ),
+          ActionRow(
+            actions: [
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy public key',
@@ -135,8 +114,8 @@ class _KeyCard extends ConsumerWidget {
                 tooltip: 'Save public key…',
                 onPressed: () async {
                   final name = k.label.endsWith('.pub') ? k.label : '${k.label}.pub';
-                  final uri = await FilePicker.saveFile(fileName: name, bytes: utf8.encode('${k.publicKey}\n'));
-                  if (uri != null && context.mounted) showSuccess(context, 'Saved ${uri.toFilePath()}');
+                  final saved = await saveTextAs(fileName: name, content: '${k.publicKey}\n');
+                  if (saved != null && context.mounted) showSuccess(context, 'Saved $saved');
                 },
               ),
               IconAction(
@@ -178,6 +157,26 @@ class _KeyCard extends ConsumerWidget {
                 },
               ),
             ],
+            child: Row(
+              children: [
+                Icon(LucideIcons.key, size: 16, color: theme.colorScheme.primary),
+                const SizedBox(width: Space.md),
+                Expanded(
+                  child: TitleWithPills(
+                    title: Text(k.label, overflow: TextOverflow.ellipsis).small().semiBold(),
+                    pills: [
+                      Pill(label: k.algorithm),
+                      if (k.encrypted)
+                        Pill(
+                          label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
+                          color: StatusColors.staging,
+                        ),
+                      Pill(label: k.source.name),
+                    ],
+                  ),
+                ),
+              ],
+            ),
           ),
           const SizedBox(height: Space.sm),
           SelectableText(

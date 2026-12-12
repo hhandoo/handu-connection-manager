@@ -3,13 +3,16 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/platform/platform_info.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/responsive.dart';
 import 'connection_actions.dart';
 import 'connection_editor.dart';
 import 'import_dialogs.dart';
@@ -55,6 +58,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
     super.didUpdateWidget(old);
     if (old.groupId != widget.groupId) _groupId = widget.groupId;
     if (old.filter != widget.filter) _selected = null;
+    if (widget.selectId != null && old.selectId != widget.selectId) _selected = widget.selectId;
   }
 
   @override
@@ -148,55 +152,86 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       ],
     );
 
-    final toolbar = Padding(
-      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _search,
-              placeholder: const Text('Search name, host, user, tag, group…'),
-              features: const [InputFeature.leading(Icon(LucideIcons.search, size: 14))],
-              onChanged: (_) => setState(() {}),
-            ),
+    final search = TextField(
+      controller: _search,
+      placeholder: const Text('Search name, host, user, tag, group…'),
+      features: const [InputFeature.leading(Icon(LucideIcons.search, size: 14))],
+      onChanged: (_) => setState(() {}),
+    );
+    final filters = [
+      if (tags.isNotEmpty) ...[
+        SizedBox(
+          width: 140,
+          child: AppSelect<String?>(
+            value: _tag,
+            options: [null, ...tags],
+            label: (t) => t == null ? 'All tags' : '#$t',
+            onChanged: (v) => setState(() => _tag = v),
           ),
-          const SizedBox(width: Space.sm),
-          if (tags.isNotEmpty) ...[
-            SizedBox(
-              width: 140,
-              child: AppSelect<String?>(
-                value: _tag,
-                options: [null, ...tags],
-                label: (t) => t == null ? 'All tags' : '#$t',
-                onChanged: (v) => setState(() => _tag = v),
-              ),
-            ),
-            const SizedBox(width: Space.sm),
-          ],
-          SizedBox(
-            width: 150,
-            child: AppSelect<EnvironmentTag?>(
-              value: _env,
-              options: [null, ...EnvironmentTag.values.where((e) => e != EnvironmentTag.none)],
-              label: (e) => e == null ? 'Any environment' : e.label,
-              onChanged: (v) => setState(() => _env = v),
-            ),
-          ),
-          if (widget.filter != ConnectionFilter.recent) ...[
-            const SizedBox(width: Space.sm),
-            SizedBox(
-              width: 150,
-              child: AppSelect<ConnectionSort>(
-                value: _sort,
-                options: ConnectionSort.values,
-                label: (s) => s.label,
-                icon: (_) => const Icon(LucideIcons.arrowUpDown, size: 12),
-                onChanged: (v) => setState(() => _sort = v ?? ConnectionSort.name),
-              ),
-            ),
-          ],
-        ],
+        ),
+        const SizedBox(width: Space.sm),
+      ],
+      SizedBox(
+        width: 150,
+        child: AppSelect<EnvironmentTag?>(
+          value: _env,
+          options: [null, ...EnvironmentTag.values.where((e) => e != EnvironmentTag.none)],
+          label: (e) => e == null ? 'Any environment' : e.label,
+          onChanged: (v) => setState(() => _env = v),
+        ),
       ),
+      if (widget.filter != ConnectionFilter.recent) ...[
+        const SizedBox(width: Space.sm),
+        SizedBox(
+          width: 150,
+          child: AppSelect<ConnectionSort>(
+            value: _sort,
+            options: ConnectionSort.values,
+            label: (s) => s.label,
+            icon: (_) => const Icon(LucideIcons.arrowUpDown, size: 12),
+            onChanged: (v) => setState(() => _sort = v ?? ConnectionSort.name),
+          ),
+        ),
+      ],
+    ];
+    final phone = Layout.isPhone(context);
+    // Below this the search field would be squeezed out by the filters.
+    final toolbar = LayoutBuilder(
+      builder: (context, constraints) => phone || constraints.maxWidth < 660
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Padding(padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm), child: search),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+                  child: Row(
+                    children: [
+                      if (phone && showTree) ...[
+                        OutlineButton(
+                          leading: const Icon(LucideIcons.folder, size: 14),
+                          onPressed: () => _chooseGroup(context),
+                          child: Text(_groupId == null ? 'All groups' : tree.path(_groupId)),
+                        ),
+                        const SizedBox(width: Space.sm),
+                      ],
+                      ...filters,
+                    ],
+                  ),
+                ),
+              ],
+            )
+          : Padding(
+              padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
+              child: Row(
+                children: [
+                  Expanded(child: search),
+                  const SizedBox(width: Space.sm),
+                  ...filters,
+                ],
+              ),
+            ),
     );
 
     Widget listView;
@@ -212,7 +247,9 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
         icon: widget.filter == ConnectionFilter.favorites ? LucideIcons.star : LucideIcons.server,
         title: all.isEmpty ? 'No connections yet' : 'Nothing matches',
         message: all.isEmpty
-            ? 'Create a connection or import your ~/.ssh/config.'
+            ? PlatformInfo.isAndroid
+                  ? 'Create a connection or import an SSH config file.'
+                  : 'Create a connection or import your ~/.ssh/config.'
             : (widget.filter == ConnectionFilter.favorites
                   ? 'Star connections to see them here.'
                   : 'Try a different search or filter.'),
@@ -238,6 +275,41 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       );
     }
 
+    if (phone) {
+      if (selected != null) {
+        // The details take the whole page; "back" returns to the list.
+        return PopScope(
+          canPop: false,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setState(() => _selected = null);
+          },
+          child: _ConnectionDetails(profile: selected, tree: tree, onClose: () => setState(() => _selected = null)),
+        );
+      }
+      final groupsOnly = widget.filter == ConnectionFilter.groups;
+      if (groupsOnly && _groupId == null) {
+        return _GroupTreePanel(
+          groups: groups,
+          connections: all,
+          selected: null,
+          onSelect: (id) => id == null ? context.go('/connections') : setState(() => _groupId = id),
+        );
+      }
+      return PopScope(
+        canPop: !groupsOnly,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) setState(() => _groupId = null);
+        },
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            header,
+            toolbar,
+            Expanded(child: listView),
+          ],
+        ),
+      );
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -285,6 +357,29 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
     );
   }
 
+  /// The group tree in a dialog, for screens without room for a side list.
+  Future<void> _chooseGroup(BuildContext context) => showAppDialog<void>(
+    context,
+    (ctx) => AppDialog(
+      title: 'Groups',
+      icon: LucideIcons.folder,
+      child: SizedBox(
+        height: 380,
+        child: Consumer(
+          builder: (_, ref, _) => _GroupTreePanel(
+            groups: ref.watch(groupsProvider).value ?? const [],
+            connections: ref.watch(connectionsProvider).value ?? const [],
+            selected: _groupId,
+            onSelect: (id) {
+              setState(() => _groupId = id);
+              Navigator.of(ctx).pop();
+            },
+          ),
+        ),
+      ),
+    ),
+  );
+
   Future<void> _importMenu(BuildContext context) async {
     final choice = await showAppDialog<int>(
       context,
@@ -298,7 +393,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
             _ImportChoice(
               icon: LucideIcons.fileCode,
               title: 'OpenSSH config',
-              body: 'Hosts from ~/.ssh/config including Include files, ProxyJump and IdentityFile.',
+              body:
+                  'Hosts from ${PlatformInfo.isAndroid ? 'an OpenSSH config file' : '~/.ssh/config'} including Include files, ProxyJump and IdentityFile.',
               onTap: () => Navigator.of(ctx).pop(0),
             ),
             const SizedBox(height: Space.sm),
@@ -458,7 +554,9 @@ class _GroupTreePanel extends ConsumerWidget {
               if (groups.isEmpty)
                 Padding(
                   padding: const EdgeInsets.all(Space.md),
-                  child: const Text('Groups can be nested. Right-click a group for more actions.').xSmall().muted(),
+                  child: Text(
+                    'Groups can be nested. ${Layout.isTouch(context) ? 'Hold' : 'Right-click'} a group for more actions.',
+                  ).xSmall().muted(),
                 ),
             ],
           ),
@@ -601,7 +699,7 @@ class _GroupRowBase extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Container(
-          height: 28,
+          height: Layout.isTouch(context) ? 42 : 28,
           padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm),
           decoration: BoxDecoration(
             color: selected ? theme.colorScheme.muted : null,
@@ -667,8 +765,12 @@ class _ConnectionDetails extends ConsumerWidget {
       children: [
         Row(
           children: [
+            if (Layout.isPhone(context)) IconAction(icon: LucideIcons.arrowLeft, tooltip: 'Back', onPressed: onClose),
             Expanded(child: Text(p.name).semiBold()),
-            IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: onClose),
+            if (Layout.isPhone(context))
+              MenuIconButton(items: () => connectionMenu(context, ref, p))
+            else
+              IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: onClose),
           ],
         ),
         Text(

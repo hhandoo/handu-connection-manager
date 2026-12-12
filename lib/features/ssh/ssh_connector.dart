@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../app/configuration/app_identity.dart';
+import '../../core/platform/platform_info.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/redaction.dart';
@@ -335,7 +336,9 @@ class SshConnector {
         throw AppException(
           FailureKind.authentication,
           'No SSH agent is available.',
-          hint: 'Start ssh-agent (or the OpenSSH Authentication Agent service on Windows) and add a key with ssh-add.',
+          hint: PlatformInfo.hasSshAgent
+              ? 'Start ssh-agent (or the OpenSSH Authentication Agent service on Windows) and add a key with ssh-add.'
+              : 'Android has no SSH agent. Edit the connection and choose a password or a saved key.',
         );
       }
     }

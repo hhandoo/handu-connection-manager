@@ -14,11 +14,10 @@ import 'package:handu_connection_manager/domain/services/known_hosts.dart';
 import 'package:handu_connection_manager/features/settings/app_lock.dart';
 import 'package:handu_connection_manager/features/ssh/ssh_interaction.dart';
 import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
 import 'package:handu_connection_manager/shared/widgets/common.dart';
 
+import '../support/app_harness.dart';
 import '../support/fonts.dart';
-import '../support/test_env.dart';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -26,117 +25,6 @@ void main() {
   // Tests default to Android, where shadcn_flutter scales everything up.
   void testApp(String name, Future<void> Function(WidgetTester tester) body) =>
       testWidgets(name, body, variant: TargetPlatformVariant.only(TargetPlatform.linux));
-
-  final at = DateTime(2026, 1, 2);
-
-  Future<void> seed(TestEnv env) async {
-    await env.groups.upsert(const ConnectionGroup(id: 'g', name: 'Production'));
-    final cred = await env.vault.savePassword(
-      label: 'Deploy password',
-      username: 'deploy',
-      password: 'S3cret-Passw0rd',
-    );
-    for (var i = 0; i < 30; i++) {
-      await env.connections.upsert(
-        ConnectionProfile(
-          id: 'c$i',
-          name: i == 0
-              ? 'A very long connection name that must be ellipsised instead of overflowing its row'
-              : 'server-$i',
-          host: 'host-$i.example.com',
-          username: 'deploy',
-          groupId: i.isEven ? 'g' : null,
-          credentialId: cred.id,
-          tags: const ['web', 'eu', 'long-tag-name-number-three'],
-          favorite: i < 3,
-          environment: EnvironmentTag.values[i % EnvironmentTag.values.length],
-          createdAt: at,
-          updatedAt: at,
-          lastConnectedAt: at,
-        ),
-      );
-    }
-    await env.history.add(
-      SessionHistoryEntry(
-        id: 'h',
-        connectionId: 'c1',
-        host: 'host-1',
-        port: 22,
-        username: 'u',
-        startedAt: at,
-        outcome: SessionOutcome.failed,
-        errorMessage: 'Timed out',
-      ),
-    );
-    await env.forwards.upsert(
-      PortForwardRule(
-        id: 'f',
-        connectionId: 'c1',
-        type: ForwardType.local,
-        bindPort: 8080,
-        targetHost: 'db.internal',
-        targetPort: 5432,
-        createdAt: at,
-      ),
-    );
-    await env.snippets.upsert(
-      CommandSnippet(
-        id: 's',
-        name: 'Disk usage',
-        command: 'df -h {{path:/}}',
-        folder: 'Ops',
-        createdAt: at,
-        updatedAt: at,
-      ),
-    );
-    await env.knownHosts.add(
-      KnownHost(
-        id: 'k',
-        hostPattern: 'host-1.example.com',
-        keyType: 'ssh-ed25519',
-        fingerprint: 'SHA256:AAAA',
-        createdAt: at,
-      ),
-    );
-  }
-
-  Future<void> settle(WidgetTester tester) async {
-    for (var i = 0; i < 8; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-  }
-
-  Future<TestEnv> pumpApp(
-    WidgetTester tester, {
-    bool data = false,
-    Size size = const Size(1360, 860),
-    String location = '/dashboard',
-    AppSettings settings = const AppSettings(),
-    Future<void> Function(TestEnv env)? before,
-  }) async {
-    tester.view.physicalSize = size;
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.reset);
-    final env = TestEnv();
-    await tester.runAsync(() async {
-      if (data) await seed(env);
-      await before?.call(env);
-    });
-    await tester.pumpWidget(
-      ProviderScope(
-        overrides: [
-          databaseProvider.overrideWithValue(env.db),
-          secretStoreProvider.overrideWithValue(env.secrets),
-          initialSettingsProvider.overrideWithValue(settings),
-          sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
-          startupInfoProvider.overrideWithValue(const StartupInfo(databasePath: '/tmp/x.sqlite', version: '1.0.0')),
-        ],
-        child: HanduConnectionManagerApp(initialLocation: location),
-      ),
-    );
-    await settle(tester);
-    return env;
-  }
 
   /// Cmd+key on macOS, Ctrl+Shift+key (or Ctrl+key) elsewhere. The key map
   /// follows the machine the tests run on, not the test's target platform.
@@ -151,12 +39,6 @@ void main() {
     for (final m in modifiers.reversed) {
       await tester.sendKeyUpEvent(m);
     }
-  }
-
-  Future<void> finish(WidgetTester tester, TestEnv env) async {
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 5));
-    await tester.runAsync(env.dispose);
   }
 
   for (final (name, size) in [('default', const Size(1360, 860)), ('minimum', const Size(960, 600))]) {
@@ -174,6 +56,7 @@ void main() {
           await settle(tester);
           final error = tester.takeException();
           expect(error, isNull, reason: '${d.path} at $size: $error');
+          expectNoOverflow(tester, reason: '${d.path} at $size');
         }
         for (final s in [
           'general',
