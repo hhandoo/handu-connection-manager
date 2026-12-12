@@ -74,11 +74,15 @@ class _Block {
 /// accumulate). `Host *` defaults therefore apply when placed last, as in
 /// a normal config. Wildcard-only patterns never create entries.
 class SshConfigParser {
-  SshConfigParser({required this.fs, required this.homeDirectory, required this.localUser});
+  SshConfigParser({required this.fs, required this.homeDirectory, required this.localUser, p.Context? paths})
+    : _paths = paths ?? p.context;
 
   final SshConfigFileSystem fs;
   final String homeDirectory;
   final String localUser;
+
+  /// Path rules of the platform the config belongs to.
+  final p.Context _paths;
 
   static const _maxIncludeDepth = 16;
 
@@ -162,7 +166,7 @@ class SshConfigParser {
   void _parseInto(String text, String source, List<_Block> blocks, List<String> warnings, int depth) {
     final lines = const LineSplitter().convert(text);
     for (var i = 0; i < lines.length; i++) {
-      final where = '${p.basename(source)}:${i + 1}';
+      final where = '${_paths.basename(source)}:${i + 1}';
       final tokens = tokenize(lines[i]);
       if (tokens.isEmpty) continue;
       var key = tokens.first;
@@ -214,9 +218,19 @@ class SshConfigParser {
 
   String _resolveIncludePath(String pattern) {
     var path = pattern;
-    if (path.startsWith('~')) path = p.join(homeDirectory, path.substring(path.startsWith('~/') ? 2 : 1));
-    if (!p.isAbsolute(path)) path = p.join(homeDirectory, '.ssh', path);
-    return p.normalize(path);
+    if (path.startsWith('~')) path = _expandHome(path);
+    if (!_paths.isAbsolute(path)) path = _paths.join(homeDirectory, '.ssh', path);
+    return _paths.normalize(path);
+  }
+
+  /// `~/x` (or `~\x` on Windows) to a path in the home directory. The
+  /// separator is dropped first: joining `\x` would discard the home part.
+  String _expandHome(String path) {
+    var rest = path.substring(1);
+    while (rest.startsWith('/') || rest.startsWith(_paths.separator)) {
+      rest = rest.substring(1);
+    }
+    return _paths.normalize(_paths.join(homeDirectory, rest));
   }
 
   SshConfigParseResult _resolve(List<_Block> blocks, List<String> warnings) {
@@ -353,7 +367,7 @@ class SshConfigParser {
   String _expand(String value, SshConfigHost h, {bool hostOnly = false}) {
     var v = value;
     if (!hostOnly && v.startsWith('~')) {
-      v = p.join(homeDirectory, v.substring(v.startsWith('~/') ? 2 : 1));
+      v = _expandHome(v);
     }
     final buffer = StringBuffer();
     for (var i = 0; i < v.length; i++) {

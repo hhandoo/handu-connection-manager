@@ -23,7 +23,9 @@ class PlatformInfo {
 
   static String get homeDirectory {
     final env = Platform.environment;
-    return env['HOME'] ?? env['USERPROFILE'] ?? Directory.current.path;
+    // Git Bash sets HOME to a path like /c/Users/me that Windows cannot open.
+    final home = isWindows ? env['USERPROFILE'] ?? env['HOME'] : env['HOME'];
+    return home ?? Directory.current.path;
   }
 
   static String get defaultSshDirectory => p.join(homeDirectory, '.ssh');

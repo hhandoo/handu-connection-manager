@@ -10,7 +10,7 @@ version tag also publishes the results; see [RELEASING.md](RELEASING.md).
 | Windows | `flutter build windows --release`, then `iscc /DAppVersion=0.1.0 packaging\windows\handu_connection_manager.iss` | setup `.exe` |
 
 The Linux script builds the `.rpm` and `.AppImage` only if `rpmbuild` and
-`appimagetool` are installed. A build only runs on systems whose
+`appimagetool` are installed (`appimagetool` also needs `desktop-file-utils`). A build only runs on systems whose
 glibc is at least as new as the one it needs; the script prints that version.
 Builds from Debian 13 or Ubuntu 24.04 need glibc 2.38, so they do not start on
 Debian 12 or Ubuntu 22.04. Build on an older system to support those. Arch users can use the `.AppImage` or `.tar.gz`.

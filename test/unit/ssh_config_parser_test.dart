@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
 import 'package:handu_connection_manager/domain/services/ssh_config_parser.dart';
 import 'package:handu_connection_manager/features/connections/ssh_config_exporter.dart';
+import 'package:path/path.dart' as p;
 
 class _FakeFs implements SshConfigFileSystem {
   _FakeFs(this.files);
@@ -16,7 +17,10 @@ class _FakeFs implements SshConfigFileSystem {
 }
 
 SshConfigParser _parser([Map<String, String> files = const {}]) =>
-    SshConfigParser(fs: _FakeFs(files), homeDirectory: '/home/me', localUser: 'me');
+    SshConfigParser(fs: _FakeFs(files), homeDirectory: '/home/me', localUser: 'me', paths: p.posix);
+
+SshConfigParser _windowsParser([Map<String, String> files = const {}]) =>
+    SshConfigParser(fs: _FakeFs(files), homeDirectory: r'C:\Users\me', localUser: 'me', paths: p.windows);
 
 void main() {
   SshConfigHost one(String config) => _parser().parseString(config).hosts.single;
@@ -68,6 +72,23 @@ void main() {
 
     final loop = _parser({'/home/me/.ssh/config': 'Include config\nHost x\n'}).parseFile('/home/me/.ssh/config');
     expect(loop.warnings.join(), contains('too deep'));
+  });
+
+  test('Windows paths: home directory, drive letters and includes', () {
+    for (final (written, expected) in [
+      ('~/.ssh/id_ed25519', r'C:\Users\me\.ssh\id_ed25519'),
+      (r'~\.ssh\id_ed25519', r'C:\Users\me\.ssh\id_ed25519'),
+      (r'D:\keys\id', r'D:\keys\id'),
+    ]) {
+      final r = _windowsParser().parseString('Host a\n IdentityFile $written\n');
+      expect(r.hosts.single.identityFiles, [expected]);
+    }
+    final r = _windowsParser({
+      r'C:\Users\me\.ssh\config': 'Include conf.d/work\nHost main\n',
+      r'C:\Users\me\.ssh\conf.d\work': 'Host included\n',
+    }).parseFile(r'C:\Users\me\.ssh\config');
+    expect(r.hosts.map((h) => h.alias), containsAll(['included', 'main']));
+    expect(r.warnings, isEmpty);
   });
 
   test('forwards: all three kinds, bind addresses and IPv6', () {

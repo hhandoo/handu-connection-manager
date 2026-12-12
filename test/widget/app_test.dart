@@ -8,6 +8,7 @@ import 'package:handu_connection_manager/shared/dialogs/app_dialogs.dart';
 import 'package:handu_connection_manager/app/app.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/core/platform/platform_info.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
 import 'package:handu_connection_manager/domain/services/known_hosts.dart';
 import 'package:handu_connection_manager/features/settings/app_lock.dart';
@@ -137,6 +138,21 @@ void main() {
     return env;
   }
 
+  /// Cmd+key on macOS, Ctrl+Shift+key (or Ctrl+key) elsewhere. The key map
+  /// follows the machine the tests run on, not the test's target platform.
+  Future<void> pressShortcut(WidgetTester tester, LogicalKeyboardKey key, {bool shift = true}) async {
+    final modifiers = PlatformInfo.isMacOS
+        ? [LogicalKeyboardKey.metaLeft]
+        : [LogicalKeyboardKey.controlLeft, if (shift) LogicalKeyboardKey.shiftLeft];
+    for (final m in modifiers) {
+      await tester.sendKeyDownEvent(m);
+    }
+    await tester.sendKeyEvent(key);
+    for (final m in modifiers.reversed) {
+      await tester.sendKeyUpEvent(m);
+    }
+  }
+
   Future<void> finish(WidgetTester tester, TestEnv env) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 5));
@@ -201,11 +217,7 @@ void main() {
 
   testApp('a connection can be created from the editor and is validated', (tester) async {
     final env = await pumpApp(tester, location: '/connections');
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyN);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await pressShortcut(tester, LogicalKeyboardKey.keyN);
     await settle(tester);
     Finder field(String label) => find.descendant(
       of: find.ancestor(of: find.textContaining(label), matching: find.byType(LabeledField)).first,
@@ -266,9 +278,7 @@ void main() {
 
   testApp('command palette opens from the keyboard, filters and navigates', (tester) async {
     final env = await pumpApp(tester, data: true);
-    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
-    await tester.sendKeyEvent(LogicalKeyboardKey.keyK);
-    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await pressShortcut(tester, LogicalKeyboardKey.keyK, shift: false);
     await settle(tester);
     await tester.enterText(find.byType(TextField).last, 'known hosts');
     await settle(tester);
