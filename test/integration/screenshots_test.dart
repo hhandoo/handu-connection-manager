@@ -198,7 +198,6 @@ void main() {
       await wait(const Duration(seconds: 1));
       await shot('port-forwarding');
 
-
       await container.read(settingsProvider.notifier).update((s) => s.copyWith(themePreference: ThemePreference.light));
       go('/connections');
       await wait(const Duration(seconds: 1));
@@ -208,7 +207,6 @@ void main() {
       // The phone layout: one pane, and the extra row of keys.
       second.sendText('q');
       workspace.closeSession(second.id);
-      session.sendText('clear; ls -l --color=always\n');
       tester.view
         ..physicalSize = const Size(412, 892)
         ..devicePixelRatio = 1;
@@ -218,6 +216,8 @@ void main() {
       await wait(const Duration(seconds: 1));
       await shot('phone-connections');
       go('/terminal');
+      // Printed at the phone's width, so nothing wraps.
+      session.sendText('clear; ls --color=always; df -h / | cat\n');
       await wait(const Duration(seconds: 1));
       await shot('phone-terminal');
 
