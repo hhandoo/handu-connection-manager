@@ -198,7 +198,6 @@ void main() {
       await wait(const Duration(seconds: 1));
       await shot('port-forwarding');
 
-
       await container.read(settingsProvider.notifier).update((s) => s.copyWith(themePreference: ThemePreference.light));
       go('/connections');
       await wait(const Duration(seconds: 1));
