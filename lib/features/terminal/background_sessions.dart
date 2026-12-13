@@ -50,7 +50,10 @@ class BackgroundSessions {
     for (final s in sessions.difference(_watched)) {
       s.addListener(_update);
     }
-    // Closed sessions are disposed and have dropped their listeners.
+    // Closed sessions are disposed only after the next frame.
+    for (final s in _watched.difference(sessions)) {
+      s.removeListener(_update);
+    }
     _watched
       ..clear()
       ..addAll(sessions);

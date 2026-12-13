@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
@@ -125,7 +126,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   void closeSession(String sessionId) {
     final tab = state.tabs.where((t) => PaneTree.contains(t.root, sessionId)).firstOrNull;
     final s = _sessions.remove(sessionId);
-    s?.dispose();
+    if (s != null) _retire(s);
     if (tab == null) return;
     final root = PaneTree.remove(tab.root, sessionId);
     if (root == null) {
@@ -137,6 +138,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     _schedulePersist();
   }
 
+  /// Ends a closed session now and disposes it once its pane is gone.
+  ///
+  /// The pane's terminal view still uses the session's controller until the
+  /// next frame rebuilds the workspace without it, and may even be attached
+  /// again first: when the same frame switches between the desktop and the
+  /// phone layout, the shell moves the whole workspace to its new place.
+  /// Disposing after the next frame's build leaves that view nothing
+  /// disposed to touch.
+  void _retire(TerminalSession s) {
+    unawaited(s.close());
+    final scheduler = SchedulerBinding.instance;
+    // A frame callback runs at the start of the next frame, so its post-frame
+    // callback runs after that frame's build even when closing happens in
+    // the middle of one.
+    scheduler.scheduleFrameCallback((_) => scheduler.addPostFrameCallback((_) => s.dispose()));
+  }
+
   void closeFocused() {
     final s = focusedSession;
     if (s != null) closeSession(s.id);
@@ -146,7 +164,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     final tab = state.tabs.where((t) => t.id == tabId).firstOrNull;
     if (tab == null) return;
     for (final leaf in tab.leaves) {
-      _sessions.remove(leaf.sessionId)?.dispose();
+      final s = _sessions.remove(leaf.sessionId);
+      if (s != null) _retire(s);
     }
     _removeTab(tabId);
     _schedulePersist();
