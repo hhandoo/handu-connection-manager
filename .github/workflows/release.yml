@@ -1,26 +1,70 @@
-# Publishes a GitHub release when a version tag is pushed. Start one with
-# tool/release.sh; see docs/RELEASING.md.
+# Publishes a GitHub release for every push to main, and for a version tag
+# pushed by tool/release.sh. See docs/RELEASING.md.
+#
+# A push to main gets the next patch version after the latest release
+# (v0.2.0, then v0.2.1, …), or the version in pubspec.yaml when that is
+# higher: raise it there to start a new minor or major version. Pushes that
+# change only documentation, and commits whose message contains
+# "[skip release]", publish nothing.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+# One release at a time, in the order of the pushes.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   version:
+    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
     runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.pick.outputs.version }}
+      tag: ${{ steps.pick.outputs.tag }}
     steps:
       - uses: actions/checkout@v7
-      - name: Tag matches pubspec.yaml
+        with: { fetch-depth: 0, fetch-tags: true }
+      - name: Choose the version
+        id: pick
         run: |
-          version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
-          if [ "$GITHUB_REF_NAME" != "v$version" ]; then
-            echo "::error::Tag $GITHUB_REF_NAME does not match version $version in pubspec.yaml"
-            exit 1
+          base=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
+          if [[ $GITHUB_REF == refs/tags/v* ]]; then
+            version=${GITHUB_REF_NAME#v}
+            if [ "$version" != "$base" ]; then
+              echo "::error::Tag $GITHUB_REF_NAME does not match version $base in pubspec.yaml"
+              exit 1
+            fi
+          elif git tag --points-at HEAD | grep -q '^v'; then
+            # tool/release.sh pushed this commit with its tag: that run releases it.
+            echo "This commit is already tagged $(git tag --points-at HEAD | grep '^v' | head -n 1)"
+            exit 0
+          else
+            latest=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+            if [ -z "$latest" ] || { [ "$base" != "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n 1)" = "$base" ]; }; then
+              version=$base
+            else
+              IFS=. read -r major minor patch <<< "$latest"
+              version="$major.$minor.$((patch + 1))"
+            fi
+            if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+              echo "::error::v$version already exists"
+              exit 1
+            fi
           fi
+          # Android installs an update only when this number grows; 0.1.0 was 1.
+          build=$((GITHUB_RUN_NUMBER + 100))
+          echo "version=$version+$build" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "Releasing v$version (build $build)"
       - name: The Android signing key is set up
         env:
           HAS_KEY: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' && secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
@@ -32,13 +76,16 @@ jobs:
 
   build:
     needs: version
+    if: needs.version.outputs.tag != ''
     uses: ./.github/workflows/ci.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
     secrets:
       ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
 
   publish:
-    needs: build
+    needs: [version, build]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -57,10 +104,12 @@ jobs:
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.version.outputs.tag }}
         run: |
           # Versions such as 1.0.0-beta.1 are marked as pre-releases.
           flags=()
-          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --verify-tag --title "Handu Connection Manager ${GITHUB_REF_NAME#v}" \
+          case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          # For a push to main, this also creates the tag on the commit built.
+          gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
+            --title "Handu Connection Manager ${TAG#v}" \
             --notes-file .github/release-notes.md --generate-notes "${flags[@]}"
