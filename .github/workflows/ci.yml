@@ -1,11 +1,11 @@
 name: CI
 
+# Checks every pull request on all four systems. Pushes to main are built by
+# release.yml, which runs these same jobs and then publishes the release, so
+# installers only ever come from main.
 on:
-  push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
-  # release.yml runs these same jobs before publishing.
   workflow_call:
     inputs:
       # The release's version, `1.2.3+45`; empty for an ordinary CI run.
@@ -94,7 +94,10 @@ jobs:
           curl -fsSL -o "$APPIMAGETOOL" https://github.com/AppImage/appimagetool/releases/download/1.9.0/appimagetool-x86_64.AppImage
           chmod +x "$APPIMAGETOOL"
           tool/package_linux.sh
+      # Only a release (from main) keeps its installers; other runs just check
+      # that they build.
       - uses: actions/upload-artifact@v7
+        if: inputs.version != ''
         with: { name: linux, path: dist/, if-no-files-found: error }
 
   build-windows:
@@ -132,7 +135,10 @@ jobs:
           if (-not $iscc) { throw 'Inno Setup was not found' }
           & $iscc.FullName "/DAppVersion=$version" packaging\windows\handu_connection_manager.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      # Only a release (from main) keeps its installers; other runs just check
+      # that they build.
       - uses: actions/upload-artifact@v7
+        if: inputs.version != ''
         with: { name: windows, path: dist/, if-no-files-found: error }
 
   build-macos:
@@ -156,7 +162,10 @@ jobs:
       - name: Check that the app runs on Intel and Apple Silicon
         run: lipo build/macos/Build/Products/Release/handu_connection_manager.app/Contents/MacOS/handu_connection_manager -verify_arch x86_64 arm64
       - run: tool/package_macos.sh
+      # Only a release (from main) keeps its installers; other runs just check
+      # that they build.
       - uses: actions/upload-artifact@v7
+        if: inputs.version != ''
         with: { name: macos, path: dist/, if-no-files-found: error }
 
   build-android:
@@ -191,7 +200,7 @@ jobs:
       # Only releases get the real key. Other builds use a debug key, so they
       # can be installed for testing but cannot replace a released app.
       - name: Set up the release key
-        if: startsWith(github.ref, 'refs/tags/v') || inputs.version != ''
+        if: inputs.version != ''
         env:
           KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
           KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -210,5 +219,8 @@ jobs:
       - name: Remove the release key
         if: always()
         run: rm -f android/key.properties "$RUNNER_TEMP/release.p12"
+      # Only a release (from main) keeps its installers; other runs just check
+      # that they build.
       - uses: actions/upload-artifact@v7
+        if: inputs.version != ''
         with: { name: android, path: dist/, if-no-files-found: error }

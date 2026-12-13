@@ -1,8 +1,8 @@
 # Packaging
 
 Each desktop platform must be built on that platform; Android builds on any of
-them. CI does all four. Pushing a
-version tag also publishes the results; see [RELEASING.md](RELEASING.md).
+them. CI does all four, and every push to `main`
+publishes the results as a release; see [RELEASING.md](RELEASING.md).
 
 | Platform | Commands | Output in `dist/` |
 | --- | --- | --- |
