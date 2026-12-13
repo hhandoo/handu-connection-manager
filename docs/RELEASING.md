@@ -44,3 +44,21 @@ version number.
   first time. See [PACKAGING.md](PACKAGING.md) for what signing needs.
 - Android's version code comes from the version: 1.4.2 becomes 10402. Keep the
   second and third numbers below 100.
+
+## In-app updates
+
+Installed copies check `https://api.github.com/repos/hhandoo/handu-connection-manager/releases/latest`
+about once a day and offer the new version. For that to keep working:
+
+- Keep the file names the release workflow produces
+  (`handu-connection-manager-<version>-…`): the app picks its file by them.
+- Keep `SHA256SUMS` in every release. Without it the app refuses to install
+  the release and sends the user to the release page.
+- Tag versions as `vMAJOR.MINOR.PATCH`. Pre-releases are not offered.
+- Sign Android builds with the same key every time (see above), or Android
+  refuses the update.
+- Never change the Windows installer's `AppId`.
+
+Copies released before the updater existed (0.1.0) cannot check for updates:
+their users install the new version once by hand, over the old one. Their
+data is kept, and the database is upgraded with a copy made first.

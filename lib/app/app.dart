@@ -1,3 +1,5 @@
+import '../features/updates/update_providers.dart';
+
 import 'dart:async';
 import 'dart:ui' show AppExitResponse;
 
@@ -43,6 +45,9 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
     // nothing on servers by itself.
     ref.read(jobEngineProvider);
     ref.read(retentionServiceProvider).start();
+    // The first check waits a minute after start, and runs only when the
+    // setting is on (Settings → About → Updates).
+    ref.read(updateProvider.notifier).start();
     _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     if (widget.restoreWorkspace) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {

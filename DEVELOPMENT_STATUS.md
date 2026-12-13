@@ -20,7 +20,7 @@ their screenshots); [FEATURE_MATRIX.md](FEATURE_MATRIX.md) tracks every row.
 | --- | --- |
 | `flutter analyze` | No issues |
 | `flutter test` (Debian 13, OpenSSH 10.0) | 144 passed, 5 skipped (version 0.1.0) |
-| `flutter test` (Ubuntu 24.04, OpenSSH 9.6) | 587 passed, 3 skipped (with the phase 1 work and phase 2 steps 2.1 and 2.2) |
+| `flutter test` (Ubuntu 24.04, OpenSSH 9.6) | 602 passed, 3 skipped (with the phase 1 work, phase 2 steps 2.1 and 2.2, and in-app updates) |
 | Skipped here, run in CI | 3 password-login tests (they need a server that checks passwords) |
 | Linux | Builds and starts (Debian 13, KDE). `flutter test integration_test -d linux` passed: native window, GNOME Keyring, connect, restart, reconnect |
 | macOS, Windows | Build, tests and packaging passed in CI for the desktop version. Not used by hand |
@@ -90,6 +90,7 @@ OpenSSH server.
 | Server Monitor page (step 2.2, Infrastructure → Server monitor, or "Monitor" on a connection): an overview of up to 8 watched servers with their figures, sparklines and fullest disk; a server's page with tiles, CPU, memory, network and load charts, System and Processors cards, disks, interfaces with errors and drops, temperatures, and a sortable process table that is read only while it is open | Tested (unit with fake time, widget at desktop and phone sizes in dark and light, OpenSSH); looked at in screenshots |
 | Polling: every 2 to 60 seconds (default 5), one poll at a time per server. Nothing is polled while the app is hidden or minimised, after leaving the page, or while paused; a server set to Off is never connected. Network failures are retried after 5 s, doubling to a minute; a refused login or host key stops polling until Retry | Tested (unit with fake time, widget, OpenSSH) |
 | History, comparison and export: one averaged sample a minute per polled server in the local database, kept 7 days by default (Settings); charts for 1 hour to 7 days; up to 4 servers compared on one chart from saved history, without connecting; the live window or a range exported as CSV, JSON or a Markdown summary, saved where the user chooses, with figures and the server name only | Tested (unit, widget) |
+| Updates (Settings → About → Updates): about once a day, starting a minute after the app opens, the app asks GitHub for the latest release and shows a banner when it is newer ("Update now", "What's new", "Later", "Skip this version"; "Check now" in Settings; the check can be turned off). "Update now" downloads the file for this kind of installation, checks it against the release's SHA256SUMS, and puts it in place: the Windows installer runs silently and restarts the app; on macOS the app bundle, on Linux the AppImage or the archive's folder is replaced after the app closes, and the new version starts; .deb and .rpm installs ask for the administrator's password; Android hands the APK to the system installer. A copy run from source opens the release page instead | Check, banner, skipping, download and checksum tested (unit, widget). **Replacing the installed version has not been tried on any real installation yet**; it needs a published release to try against |
 | Fixed: the first lines of a failed command's error output were shown in error messages as the server sent them; characters that reorder text or move the cursor are now replaced, as for other text from servers | Tested (unit) |
 | A server set to Off is not polled. The scripts are read-only, read no command lines or environments, and run under time and size limits; `df` cannot hang a poll | Tested (unit, OpenSSH) |
 | Names that other people on a server choose cannot pass for other entries: a program that renames itself with a line break cannot pose as another process or hide one, and a FUSE mount point cannot add a made-up disk row. Text from servers (process names, mount points, SSH greetings, HTTP status text) is shown without control characters or characters that reorder text | Tested (unit, and a process renamed on this computer) |
@@ -106,7 +107,6 @@ recorded.
 - Font ligatures: not configured or checked.
 - Shortcuts: only the command palette key can be changed.
 - Window size and position are not remembered.
-- Update checks: there is no update server, so there is no setting either.
 - Windows on ARM64: no build is set up.
 - Play Store and F-Droid: not set up. The APK is for direct download.
 - iOS.

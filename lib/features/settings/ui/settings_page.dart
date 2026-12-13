@@ -24,6 +24,7 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../connections/ui/import_dialogs.dart';
+import '../../updates/update_ui.dart';
 import '../app_lock.dart';
 import 'diagnostics_section.dart';
 import 'platform_section.dart';
@@ -1252,6 +1253,7 @@ class _About extends ConsumerWidget {
             ],
           ),
         ),
+        const UpdateSection(),
         const SizedBox(height: Space.md),
         const SectionCard(
           title: 'Project',

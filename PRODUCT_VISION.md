@@ -12,7 +12,7 @@ handing any of it to a cloud service.
 ## Principles
 
 1. **Local only.** No account, no Handu backend, no cloud database, no hosted
-   AI, no telemetry, no remote configuration and no automatic updates. All data
+   AI, no telemetry, no remote configuration and no automatic updates (the app checks GitHub for a new version once a day, and installs it only when the user says so). All data
    stays on the user's computer. The app starts and works offline; it reaches
    the network only when the user connects to their own infrastructure or opens
    something they asked for. Every such operation is listed in

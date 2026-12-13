@@ -1,0 +1,177 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+
+import 'dart:ui' show AppExitType;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import '../../app/providers.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
+import 'update_model.dart';
+import 'update_service.dart';
+
+final _log = Logger('updates');
+
+final releaseSourceProvider = Provider<ReleaseSource>((ref) => GitHubReleaseSource());
+final installKindProvider = Provider<InstallKind>((ref) => detectInstallKind());
+final updateInstallerProvider = Provider<UpdateInstaller>((ref) => const UpdateInstaller());
+
+enum UpdatePhase { idle, checking, upToDate, available, downloading, installing, failed }
+
+class UpdateState {
+  const UpdateState({this.phase = UpdatePhase.idle, this.release, this.progress = 0, this.error, this.checkedAt});
+
+  final UpdatePhase phase;
+
+  /// The newer release, when there is one.
+  final ReleaseInfo? release;
+
+  /// 0 to 1 while downloading.
+  final double progress;
+  final AppException? error;
+  final DateTime? checkedAt;
+
+  UpdateState copyWith({UpdatePhase? phase, double? progress, AppException? error, DateTime? checkedAt}) => UpdateState(
+    phase: phase ?? this.phase,
+    release: release,
+    progress: progress ?? this.progress,
+    error: error,
+    checkedAt: checkedAt ?? this.checkedAt,
+  );
+}
+
+final updateProvider = NotifierProvider<UpdateController, UpdateState>(UpdateController.new);
+
+/// Asks GitHub for the latest release, announces a newer one, and on the
+/// user's word downloads it and replaces this version.
+class UpdateController extends Notifier<UpdateState> {
+  /// How often the automatic check runs, and how long after the app starts
+  /// the first one waits (so starting the app opens no connection).
+  static const every = Duration(hours: 24);
+  static const firstDelay = Duration(minutes: 1);
+
+  Timer? _timer;
+
+  @override
+  UpdateState build() {
+    ref.onDispose(() => _timer?.cancel());
+    return const UpdateState();
+  }
+
+  AppVersion? get current => AppVersion.tryParse(ref.read(startupInfoProvider).version);
+
+  InstallKind get installKind => ref.read(installKindProvider);
+
+  /// Starts the automatic checks, when the setting is on.
+  void start() {
+    _timer?.cancel();
+    _timer = Timer(firstDelay, _automatic);
+  }
+
+  Future<void> _automatic() async {
+    _timer = Timer(const Duration(hours: 1), _automatic);
+    final s = ref.read(settingsProvider);
+    if (!s.checkForUpdates) return;
+    final last = DateTime.fromMillisecondsSinceEpoch(s.lastUpdateCheckMs);
+    if (DateTime.now().difference(last) < every) return;
+    await check(manual: false);
+  }
+
+  /// Asks for the latest release. An automatic check fails quietly (it is
+  /// logged) and does not announce a version the user skipped.
+  Future<void> check({bool manual = true}) async {
+    if (state.phase == UpdatePhase.checking ||
+        state.phase == UpdatePhase.downloading ||
+        state.phase == UpdatePhase.installing) {
+      return;
+    }
+    state = UpdateState(phase: UpdatePhase.checking, checkedAt: state.checkedAt);
+    try {
+      final latest = await ref.read(releaseSourceProvider).latest();
+      final now = DateTime.now();
+      await ref
+          .read(settingsProvider.notifier)
+          .update((s) => s.copyWith(lastUpdateCheckMs: now.millisecondsSinceEpoch));
+      final mine = current;
+      final newer = latest != null && mine != null && latest.version > mine;
+      final skipped = !manual && newer && ref.read(settingsProvider).skippedUpdateVersion == '${latest.version}';
+      state = newer && !skipped
+          ? UpdateState(phase: UpdatePhase.available, release: latest, checkedAt: now)
+          : UpdateState(phase: UpdatePhase.upToDate, checkedAt: now);
+    } on Object catch (e) {
+      final error = AppException.from(e, action: 'Checking for updates');
+      _log.warn('Update check failed', error: e);
+      state = manual ? UpdateState(phase: UpdatePhase.failed, error: error) : const UpdateState();
+    }
+  }
+
+  /// Hides the announcement until a newer version than this one comes out.
+  Future<void> skip() async {
+    final r = state.release;
+    if (r == null) return;
+    await ref.read(settingsProvider.notifier).update((s) => s.copyWith(skippedUpdateVersion: '${r.version}'));
+    state = UpdateState(phase: UpdatePhase.idle, checkedAt: state.checkedAt);
+  }
+
+  /// Hides the announcement for now.
+  void later() {
+    if (state.phase == UpdatePhase.available) state = UpdateState(checkedAt: state.checkedAt);
+  }
+
+  /// Downloads the release file for this install, checks it, and puts it in
+  /// place. Returns how it went; [InstallOutcome.closeApp] means the app
+  /// should now close so that the new version can start.
+  Future<InstallOutcome?> install() async {
+    final release = state.release;
+    if (release == null) return null;
+    final kind = installKind;
+    final asset = assetFor(release, kind);
+    if (asset == null) {
+      state = state.copyWith(
+        phase: UpdatePhase.failed,
+        error: AppException(
+          FailureKind.unsupported,
+          'This copy of the app cannot update itself.',
+          hint: 'Download the new version from the release page.',
+        ),
+      );
+      return null;
+    }
+    state = state.copyWith(phase: UpdatePhase.downloading, progress: 0);
+    try {
+      final downloader = UpdateDownloader(
+        ref.read(releaseSourceProvider),
+        directory: () async => Directory(p.join((await getTemporaryDirectory()).path, 'updates')),
+      );
+      final file = await downloader.fetch(
+        release,
+        asset,
+        onProgress: (f) => state = state.copyWith(phase: UpdatePhase.downloading, progress: f),
+      );
+      state = state.copyWith(phase: UpdatePhase.installing, progress: 1);
+      _log.event('Installing update', {'version': '${release.version}', 'kind': kind.name});
+      final outcome = await ref.read(updateInstallerProvider).install(kind, file);
+      state = state.copyWith(phase: UpdatePhase.available);
+      return outcome;
+    } on Object catch (e) {
+      _log.warn('Update failed', error: e);
+      state = state.copyWith(
+        phase: UpdatePhase.failed,
+        error: AppException.from(e, action: 'Updating'),
+      );
+      return null;
+    }
+  }
+
+  /// Closes the app the usual way (jobs stopped, connections closed) so
+  /// that the new version can take its place.
+  Future<void> closeForUpdate() async {
+    await ServicesBinding.instance.exitApplication(AppExitType.cancelable);
+  }
+}

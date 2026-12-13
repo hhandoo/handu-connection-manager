@@ -60,7 +60,7 @@ existing folders (`ssh`, `sftp`, `terminal`, …) keep their names.
 | `test/unit/network_inventory_test.dart` | Scans `lib/` and fails when a call site is added, moved or removed without updating that list |
 | `test/widget/offline_startup_test.dart` | Starts the app with every socket, HTTP client and lookup trapped, visits every page, and fails on any attempt |
 | `core/security/network_policy.dart` | AI endpoints must resolve to loopback, private, link-local or CGNAT addresses; checked before every request, after name resolution |
-| No telemetry, update checks or remote configuration | Nothing in `lib/` contacts a fixed host; verified by the inventory |
+| No telemetry or remote configuration; the update check is the one request the app makes on its own, and the user can turn it off | Nothing in `lib/` contacts a fixed host except GitHub for updates (`features/updates`); verified by the inventory |
 
 Build-time downloads (pub packages, the `sqlite3` build hook's prebuilt
 library, Gradle) happen on the developer's or CI's machine only.

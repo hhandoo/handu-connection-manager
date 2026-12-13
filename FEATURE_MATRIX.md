@@ -67,7 +67,8 @@ hardware, or a platform CI does not run).
 | LO-05 | No cloud services, hosted APIs or remote configuration | P0 | — | Implemented | All | Network inventory test |
 | LO-06 | No telemetry, analytics or crash uploads | P0 | — | Implemented | All | Network inventory test (package deny list) |
 | LO-07 | Every outbound network operation listed in docs/NETWORK_OPERATIONS.md and enforced by a test | P0 | — | Implemented | All | U (network_inventory_test) |
-| LO-08 | No automatic downloads, update checks or network calls at startup | P0 | — | Implemented | All | W (offline_startup_test), U |
+| LO-08 | No automatic downloads or network calls at startup; the daily update check (on by default at the owner's request, can be turned off) waits a minute after start and downloads nothing by itself | P0 | — | Implemented | All | W (offline_startup_test, update_banner_test), U |
+| LO-12 | In-app updates: check GitHub's latest release, announce it, and on "Update now" download it, verify it against the release's SHA256SUMS and replace the installed version (Windows installer, macOS app, AppImage, .deb/.rpm with the administrator's password, Linux archive, Android installer) | P0 | LO-08 | Partially implemented: check, announcement, download and checksum tested; replacing the installed version is written for each package but not yet tried on a real installation of each system | All | U, W |
 | LO-09 | Network operations report clearly when the network is unavailable | P0 | — | Implemented for SSH; each module adds its own | All | U, W |
 | LO-10 | Encrypted local backup and restore (export file) | P0 | — | Implemented | All | U |
 | LO-11 | Errors logged locally; diagnostics exported only by the user | P0 | CORE-12 | Implemented | All | U |

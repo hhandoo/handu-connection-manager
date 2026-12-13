@@ -3,6 +3,12 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_connection_manager/features/updates/update_providers.dart';
+
+import 'package:handu_connection_manager/features/updates/update_service.dart';
+
+import 'fake_releases.dart';
+
 import 'package:handu_connection_manager/app/app.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
@@ -232,6 +238,7 @@ Future<TestEnv> pumpApp(
   AppSettings settings = const AppSettings(),
   Future<void> Function(TestEnv env)? before,
   List<Override> overrides = const [],
+  ReleaseSource releases = const NoReleases(),
 }) async {
   tester.view.physicalSize = size * pixelRatio;
   tester.view.devicePixelRatio = pixelRatio;
@@ -253,6 +260,8 @@ Future<TestEnv> pumpApp(
         initialSettingsProvider.overrideWithValue(settings),
         sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
         startupInfoProvider.overrideWithValue(const StartupInfo(databasePath: '/tmp/x.sqlite', version: '1.0.0')),
+        // Tests never reach GitHub.
+        releaseSourceProvider.overrideWithValue(releases),
         ...overrides,
       ],
       child: HanduConnectionManagerApp(initialLocation: location),

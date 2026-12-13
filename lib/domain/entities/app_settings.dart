@@ -81,6 +81,9 @@ class AppSettings {
     this.metricRetentionDays = 7,
     this.monitoredServers = const [],
     this.monitorIntervalSeconds = 5,
+    this.checkForUpdates = true,
+    this.lastUpdateCheckMs = 0,
+    this.skippedUpdateVersion = '',
   });
 
   /// The most servers the monitor watches at once: each costs a poll every
@@ -139,6 +142,17 @@ class AppSettings {
   /// How often the server monitor reads each server it shows.
   final int monitorIntervalSeconds;
 
+  /// Ask GitHub for the latest release about once a day, and say when there
+  /// is a newer version. Nothing is downloaded without the user.
+  final bool checkForUpdates;
+
+  /// When the latest release was last asked for, in milliseconds since the
+  /// epoch; 0 for never.
+  final int lastUpdateCheckMs;
+
+  /// A version the user chose to skip: it is not announced again.
+  final String skippedUpdateVersion;
+
   AppSettings copyWith({
     ThemePreference? themePreference,
     AccentColor? accent,
@@ -169,6 +183,9 @@ class AppSettings {
     int? metricRetentionDays,
     List<String>? monitoredServers,
     int? monitorIntervalSeconds,
+    bool? checkForUpdates,
+    int? lastUpdateCheckMs,
+    String? skippedUpdateVersion,
   }) => AppSettings(
     themePreference: themePreference ?? this.themePreference,
     accent: accent ?? this.accent,
@@ -199,6 +216,9 @@ class AppSettings {
     metricRetentionDays: metricRetentionDays ?? this.metricRetentionDays,
     monitoredServers: monitoredServers ?? this.monitoredServers,
     monitorIntervalSeconds: monitorIntervalSeconds ?? this.monitorIntervalSeconds,
+    checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+    lastUpdateCheckMs: lastUpdateCheckMs ?? this.lastUpdateCheckMs,
+    skippedUpdateVersion: skippedUpdateVersion ?? this.skippedUpdateVersion,
   );
 
   Map<String, Object?> toJson() => {
@@ -231,6 +251,9 @@ class AppSettings {
     'metricRetentionDays': metricRetentionDays,
     'monitoredServers': monitoredServers,
     'monitorIntervalSeconds': monitorIntervalSeconds,
+    'checkForUpdates': checkForUpdates,
+    'lastUpdateCheckMs': lastUpdateCheckMs,
+    'skippedUpdateVersion': skippedUpdateVersion,
   };
 
   static AppSettings fromJson(Map<String, Object?> j) {
@@ -276,6 +299,9 @@ class AppSettings {
         _ => d.monitoredServers,
       },
       monitorIntervalSeconds: i('monitorIntervalSeconds', d.monitorIntervalSeconds).clamp(2, 300),
+      checkForUpdates: b('checkForUpdates', d.checkForUpdates),
+      lastUpdateCheckMs: i('lastUpdateCheckMs', d.lastUpdateCheckMs),
+      skippedUpdateVersion: (j['skippedUpdateVersion'] as String?) ?? d.skippedUpdateVersion,
     );
   }
 

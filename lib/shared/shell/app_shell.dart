@@ -26,6 +26,7 @@ import '../../features/terminal/workspace_controller.dart';
 import '../../features/terminal/workspace_model.dart';
 import '../layout.dart';
 import '../widgets/common.dart';
+import '../../features/updates/update_ui.dart';
 import '../widgets/responsive.dart';
 import 'app_shortcuts.dart';
 import 'command_palette.dart';
@@ -214,6 +215,7 @@ class _AppShellState extends ConsumerState<AppShell> {
   Widget _desktop(BuildContext context, Widget content, {required bool collapsed}) => Column(
     children: [
       TopBar(location: widget.location, onNavigate: _go),
+      const UpdateBanner(),
       Expanded(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -238,6 +240,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         Column(
           children: [
             PhoneTopBar(showTabs: _onTerminal && hasTabs, onNavigate: _go),
+            const UpdateBanner(),
             Expanded(child: content),
             if (_onTerminal && hasTabs) const TerminalKeyBar(),
             // The keyboard needs the room more than the navigation does.
