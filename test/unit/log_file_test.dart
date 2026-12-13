@@ -24,8 +24,20 @@ void main() {
     tmp = await Directory.systemTemp.createTemp('logfile_test');
     logs = Directory(p.join(tmp.path, LogFile.folderName));
   });
+  // Every LogFile a test makes is closed before its folder is deleted:
+  // Windows does not delete a folder holding an open file.
+  final made = <LogFile>[];
+  LogFile track(LogFile f) {
+    made.add(f);
+    return f;
+  }
+
   tearDown(() async {
     await AppLogging.detachFile();
+    for (final f in made) {
+      await f.close();
+    }
+    made.clear();
     await tmp.delete(recursive: true);
   });
 
@@ -36,7 +48,7 @@ void main() {
 
   group('LogFile', () {
     test('writes one JSON record per line and reads them back in order', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await file.open();
       final when = DateTime.utc(2026, 12, 1, 9, 30, 15);
       file
@@ -78,7 +90,7 @@ void main() {
     });
 
     test('records below its level stay out of the file', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await file.open();
       file
         ..write(entry(1, level: Level.FINE))
@@ -88,7 +100,7 @@ void main() {
     });
 
     test('rotates so that at most keptFiles files of about maxFileBytes exist', () async {
-      final file = LogFile(logs, maxFileBytes: 1024, keptFiles: 3);
+      final file = track(LogFile(logs, maxFileBytes: 1024, keptFiles: 3));
       await file.open();
       for (var n = 0; n < 200; n++) {
         file.write(entry(n));
@@ -109,7 +121,7 @@ void main() {
     });
 
     test('with one kept file, rotating starts the file again', () async {
-      final file = LogFile(logs, maxFileBytes: 1024, keptFiles: 1);
+      final file = track(LogFile(logs, maxFileBytes: 1024, keptFiles: 1));
       await file.open();
       for (var n = 0; n < 50; n++) {
         file.write(entry(n));
@@ -121,7 +133,7 @@ void main() {
     });
 
     test('reads only the newest part of large files, dropping the cut line', () async {
-      final file = LogFile(logs, maxFileBytes: 1024, keptFiles: 3);
+      final file = track(LogFile(logs, maxFileBytes: 1024, keptFiles: 3));
       await file.open();
       for (var n = 0; n < 60; n++) {
         file.write(entry(n));
@@ -147,13 +159,13 @@ void main() {
           '{"time":"2026-12-01T10:00:00Z","level":"INFO","logger":"x","message":"cut off by a cra',
         ].join('\n'),
       );
-      final tail = await LogFile(logs).readTail();
+      final tail = await track(LogFile(logs)).readTail();
       expect(tail.entries.map((e) => e.message), ['record 1']);
       expect(tail.unreadable, 4);
     });
 
     test('reading when there is no log yet gives nothing', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       final tail = await file.readTail();
       expect(tail.entries, isEmpty);
       expect(await file.existingFiles(), isEmpty);
@@ -161,7 +173,7 @@ void main() {
     });
 
     test('deleting removes every log file, keeps other files and goes on writing', () async {
-      final file = LogFile(logs, maxFileBytes: 1024);
+      final file = track(LogFile(logs, maxFileBytes: 1024));
       await file.open();
       for (var n = 0; n < 40; n++) {
         file.write(entry(n));
@@ -181,7 +193,7 @@ void main() {
     });
 
     test('closing writes what was queued, then stops', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await file.open();
       file.write(entry(1));
       final closing = file.close();
@@ -195,7 +207,7 @@ void main() {
       // A file where the folder should be.
       await File(logs.path).writeAsString('in the way');
       final problems = <String>[];
-      final file = LogFile(logs)..onFailure = problems.add;
+      final file = track(LogFile(logs))..onFailure = problems.add;
       await file.open();
       expect(file.isActive, isFalse);
       expect(file.failure, isNotNull);
@@ -230,7 +242,7 @@ void main() {
     test('startup records go first, then new ones, each once', () async {
       final log = Logger('t');
       log.event('before the data folder was known');
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await AppLogging.attachFile(file, includeEarlier: true);
       log.event('after');
       // Attaching again changes nothing.
@@ -246,7 +258,7 @@ void main() {
 
     test('turned off, nothing is written; turned on again, only new records', () async {
       final log = Logger('t');
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await AppLogging.useFile(file, enabled: true);
       log.event('one');
       await AppLogging.useFile(file, enabled: false);
@@ -261,7 +273,7 @@ void main() {
     });
 
     test('secrets never reach the file', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await AppLogging.attachFile(file);
       Logger('t')
         ..event('login password=hunter2', {'token': 'hunter2', 'note': 'sftp://me:hunter2@host/'})
@@ -278,7 +290,7 @@ void main() {
     });
 
     test('long messages and stack traces are cut, saying so', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await AppLogging.attachFile(file);
       final frames = [for (var i = 0; i < 100; i++) '#$i frame$i'].join('\n');
       Logger('t').failure('x' * 20000, error: 'e', stackTrace: StackTrace.fromString(frames));
@@ -292,7 +304,7 @@ void main() {
     });
 
     test('a huge record costs little and is still cut, saying so', () async {
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await AppLogging.attachFile(file);
       final watch = Stopwatch()..start();
       Logger('t')
@@ -310,7 +322,7 @@ void main() {
 
     test('when the file fails, a warning is kept in memory', () async {
       await File(logs.path).writeAsString('in the way');
-      final file = LogFile(logs);
+      final file = track(LogFile(logs));
       await AppLogging.attachFile(file);
       expect(file.isActive, isFalse);
       final warning = AppLogging.entries.singleWhere((e) => e.message == 'The log file stopped');
