@@ -21,7 +21,7 @@ their screenshots); [FEATURE_MATRIX.md](FEATURE_MATRIX.md) tracks every row.
 | --- | --- |
 | `flutter analyze` | No issues |
 | `flutter test` (Debian 13, OpenSSH 10.0) | 144 passed, 5 skipped (version 0.1.0) |
-| `flutter test` (Ubuntu 24.04, OpenSSH 9.6) | 602 passed, 4 skipped (with the phase 1 work, phase 2 steps 2.1 and 2.2, and in-app updates; the 4th skip is the screenshot run, which needs `tool/screenshots.sh`) |
+| `flutter test` (Ubuntu 24.04, OpenSSH 9.6) | 606 passed, 4 skipped (with the phase 1 work, phase 2 steps 2.1 and 2.2, and in-app updates; the 4th skip is the screenshot run, which needs `tool/screenshots.sh`) |
 | Skipped here, run in CI | 3 password-login tests (they need a server that checks passwords) |
 | Linux | Builds and starts (Debian 13, KDE). `flutter test integration_test -d linux` passed: native window, GNOME Keyring, connect, restart, reconnect |
 | macOS, Windows | Build, tests and packaging passed in CI for the desktop version. Not used by hand |
