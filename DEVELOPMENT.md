@@ -76,6 +76,15 @@ To see every page at phone size, save pictures of them:
 flutter test --update-goldens --dart-define=PHONE_SHOTS=/some/folder test/widget/phone_test.dart
 ```
 
+The README's screenshots (`docs/screenshots`) come from the real app driven
+against a local sshd, with real terminal output and real monitor figures from
+your computer. Retake them on Linux after a visible change; it takes about 15
+minutes, because the monitor's live view needs that long to fill:
+
+```bash
+tool/screenshots.sh
+```
+
 Widget tests call `expectNoOverflow`, because shadcn_flutter's own `Row` and
 `Column` draw outside their bounds without reporting an error.
 
