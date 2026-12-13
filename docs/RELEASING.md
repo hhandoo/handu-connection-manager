@@ -14,19 +14,37 @@ new version.
 
 ## Every release
 
-Every push to `main` publishes a release. `.github/workflows/release.yml`
-picks the next patch version after the latest release (v0.2.0, v0.2.1, …),
-tests and builds the app for Linux, Windows, macOS and Android, and, if all of
-that succeeds, creates the tag and publishes the release. Installed copies
-then offer it through the in-app updater.
+Only the `main` branch makes releases. Every push to `main` publishes one:
+`.github/workflows/release.yml` picks the next patch version after the latest
+release (v0.2.0, v0.2.1, …), tests and builds the app for Linux, Windows,
+macOS and Android, and, if all of that succeeds, tags the commit and publishes
+the release. Installed copies then offer it through the in-app updater.
 
 - To start a new minor or major version, raise `version:` in `pubspec.yaml`
-  (for example to `0.3.0`) in the push: a version higher than the latest
-  release is used as it is.
+  (for example to `0.3.0`) in the push, or run `tool/release.sh 0.3.0` on
+  `main`: a version higher than the latest release is used as it is.
 - Pushes that change only documentation (`*.md`, `docs/`) publish nothing,
   nor does a commit whose message contains `[skip release]`.
-- `tool/release.sh 0.3.0` still works: it pushes a tag and that version is
-  released, once.
+- Other branches and pull requests are tested and built on all four systems
+  (`.github/workflows/ci.yml`), but their installers are not kept and nothing
+  is published. Pushing a `v…` tag does nothing either: the workflow creates
+  the tags itself.
+- To retry a release, run the Release workflow by hand on `main` (Actions →
+  Release → Run workflow). It refuses any other branch.
+
+### Keeping `main` the only way in
+
+The workflows refuse to release anything but `main`, but anyone with write
+access could still publish a release by hand on the Releases page, and the
+app would offer it. In **Settings → Rules → Rulesets** on GitHub:
+
+1. Add a branch ruleset for `main`: require a pull request and the CI checks
+   (Analyze and test, build-linux, build-windows, build-macos, build-android),
+   and block force pushes and deletion.
+2. Optionally, add a tag ruleset for `v*` that blocks updates and deletion,
+   so a published version's tag can never be moved to other code. (Do not
+   restrict creation unless GitHub Actions can bypass the rule: the release
+   workflow creates the tags.)
 
 A release has:
 

@@ -1,5 +1,6 @@
-# Publishes a GitHub release for every push to main, and for a version tag
-# pushed by tool/release.sh. See docs/RELEASING.md.
+# Publishes a GitHub release for every push to main. Nothing else publishes:
+# other branches, tags and pull requests never make a release.
+# See docs/RELEASING.md.
 #
 # A push to main gets the next patch version after the latest release
 # (v0.2.0, then v0.2.1, …), or the version in pubspec.yaml when that is
@@ -11,8 +12,8 @@ name: Release
 on:
   push:
     branches: [main]
-    tags: ['v*']
-    paths-ignore: ['**.md', 'docs/**', 'LICENSE']
+    paths-ignore: ['**.md', 'docs/**', 'LICENSE', '.github/ISSUE_TEMPLATE/**']
+  # Run by hand to retry a release; refused on any branch but main.
   workflow_dispatch:
 
 permissions:
@@ -25,7 +26,7 @@ concurrency:
 
 jobs:
   version:
-    if: ${{ !contains(github.event.head_commit.message, '[skip release]') }}
+    if: github.ref == 'refs/heads/main' && !contains(github.event.head_commit.message, '[skip release]')
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.pick.outputs.version }}
@@ -37,30 +38,29 @@ jobs:
         id: pick
         run: |
           base=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
-          if [[ $GITHUB_REF == refs/tags/v* ]]; then
-            version=${GITHUB_REF_NAME#v}
-            if [ "$version" != "$base" ]; then
-              echo "::error::Tag $GITHUB_REF_NAME does not match version $base in pubspec.yaml"
-              exit 1
-            fi
-          elif git tag --points-at HEAD | grep -q '^v'; then
-            # tool/release.sh pushed this commit with its tag: that run releases it.
-            echo "This commit is already tagged $(git tag --points-at HEAD | grep '^v' | head -n 1)"
-            exit 0
-          else
-            latest=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
-            if [ -z "$latest" ] || { [ "$base" != "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n 1)" = "$base" ]; }; then
-              version=$base
-            else
-              IFS=. read -r major minor patch <<< "$latest"
-              version="$major.$minor.$((patch + 1))"
-            fi
-            if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
-              echo "::error::v$version already exists"
-              exit 1
-            fi
+          # Only a commit that is on main is released.
+          git fetch --quiet origin main
+          if [ "$GITHUB_REF" != refs/heads/main ] || ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::Releases are made only from the main branch"
+            exit 1
           fi
-          # Android installs an update only when this number grows; 0.1.0 was 1.
+          if git tag --points-at HEAD | grep -q '^v'; then
+            echo "This commit is already released as $(git tag --points-at HEAD | grep '^v' | head -n 1)"
+            exit 0
+          fi
+          latest=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n 1)
+          if [ -z "$latest" ] || { [ "$base" != "$latest" ] && [ "$(printf '%s\n%s\n' "$latest" "$base" | sort -V | tail -n 1)" = "$base" ]; }; then
+            version=$base
+          else
+            IFS=. read -r major minor patch <<< "$latest"
+            version="$major.$minor.$((patch + 1))"
+          fi
+          if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
+            echo "::error::v$version already exists"
+            exit 1
+          fi
+          # The build number shown in About; 0.1.0 was 1. (Android's version code
+          # comes from the version itself.)
           build=$((GITHUB_RUN_NUMBER + 100))
           echo "version=$version+$build" >> "$GITHUB_OUTPUT"
           echo "tag=v$version" >> "$GITHUB_OUTPUT"
@@ -109,7 +109,7 @@ jobs:
           # Versions such as 1.0.0-beta.1 are marked as pre-releases.
           flags=()
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
-          # For a push to main, this also creates the tag on the commit built.
+          # This also creates the tag, on the commit built.
           gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
             --title "Handu Connection Manager ${TAG#v}" \
             --notes-file .github/release-notes.md --generate-notes "${flags[@]}"

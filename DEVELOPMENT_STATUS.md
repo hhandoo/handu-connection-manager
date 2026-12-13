@@ -1,16 +1,17 @@
 # Development status
 
-Last updated: 2026-12-13, version 0.1.0.
+Last updated: 2026-12-13, version 0.2.0.
 
 **Summary:** every feature below is implemented on Linux, macOS, Windows and
 Android. Linux and Android have been used by hand as well as tested. The macOS
 and Windows builds pass their tests and package in CI, but nobody has used them
-on a real computer yet. Nothing has been released.
+on a real computer yet. Released versions: 0.1.0 and 0.2.0
+([releases](https://github.com/hhandoo/handu-connection-manager/releases)).
 
 Work toward the infrastructure workstation ([PRODUCT_VISION.md](PRODUCT_VISION.md))
 is under way: phase 1 steps 1.1 to 1.11 and phase 2 steps 2.1 and 2.2 of
 [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) are done and listed under
-"Phase 1 foundations" and "Phase 2" below. None of it is released, and the
+"Phase 1 foundations" and "Phase 2" below. It was released in 0.2.0, but the
 running app has not been tried by hand yet (only through automated tests and
 their screenshots); [FEATURE_MATRIX.md](FEATURE_MATRIX.md) tracks every row.
 
@@ -25,7 +26,7 @@ their screenshots); [FEATURE_MATRIX.md](FEATURE_MATRIX.md) tracks every row.
 | Linux | Builds and starts (Debian 13, KDE). `flutter test integration_test -d linux` passed: native window, GNOME Keyring, connect, restart, reconnect |
 | macOS, Windows | Build, tests and packaging passed in CI for the desktop version. Not used by hand |
 | Android | Release build on an Android 16 emulator, by hand; see below. Not tried on a real phone |
-| Release workflow | **Never run** |
+| Release workflow | Ran on GitHub for 0.2.0 (every push to `main` releases): all four platforms built and published with `SHA256SUMS`. Installing an update over a real installation has not been tried yet; the first chance is 0.2.1 |
 
 Checked on the Android emulator: importing a key from Downloads, verifying a
 host key, typing with the on-screen keyboard and the key bar, `top` in both
@@ -59,7 +60,7 @@ OpenSSH server.
 | Android: every page and dialog at phone size, menus, Back | Tested |
 | Android: background sessions, files, on-screen keyboard | Checked by hand on an emulator |
 
-## Phase 1 foundations (not released)
+## Phase 1 foundations (released in 0.2.0)
 
 | Area | State |
 | --- | --- |
@@ -82,7 +83,7 @@ OpenSSH server.
 | Commands from the app, per saved server: ask before changes (default), read-only, or off. The run dialog shows what a command can do and offers "Approve and run"; the job checks again before sending; "Run again" asks again; an import never loosens a server's setting | Tested (unit, widget, OpenSSH). Background commands are the only commands the app runs outside a terminal so far |
 | Fixed: on a phone that opened on a page without a connection list (Snippets, Settings), "Run in the background" said "Save a connection first." and the command palette listed no connections or snippets the first time; both now read the saved lists from the database. The palette problem was in 0.1.0 | Tested (phone widget tests) |
 
-## Phase 2 (not released)
+## Phase 2 (released in 0.2.0)
 
 | Area | State |
 | --- | --- |

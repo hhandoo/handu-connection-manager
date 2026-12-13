@@ -1,0 +1,58 @@
+name: Bug report
+description: Something doesn't work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a problem. **Security problems:** please don't report them here; see SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: Settings → About
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: dropdown
+    id: system
+    attributes:
+      label: Your system
+      options:
+        - Windows
+        - macOS
+        - Linux
+        - Android
+    validations:
+      required: true
+  - type: input
+    id: system-version
+    attributes:
+      label: System version
+      placeholder: e.g. Windows 11, macOS 15, Ubuntu 24.04, Android 15
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+      placeholder: |
+        1. Open …
+        2. Click …
+        3. See …
+  - type: textarea
+    id: server
+    attributes:
+      label: The server, if it's about a connection
+      description: For example its operating system and OpenSSH version (`ssh -V`), and whether you use a jump host, key or password.
+  - type: textarea
+    id: report
+    attributes:
+      label: Diagnostics report
+      description: Settings → Diagnostics → copy the report. Secrets are removed, but read it first; it can contain host and user names.
+      render: text
