@@ -61,7 +61,30 @@ class MainActivity : FlutterActivity() {
             }
             "moveToBackground" -> result.success(moveTaskToBack(true))
             "saveToPhone" -> saveToPhone(File(call.argument<String>("path")!!), result)
+            "installApk" -> installApk(File(call.argument<String>("path")!!), result)
             else -> result.notImplemented()
+        }
+    }
+
+    /** Opens Android's installer for a downloaded update; the user confirms there. */
+    private fun installApk(apk: File, result: MethodChannel.Result) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            startActivity(
+                Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
+                    .setData(android.net.Uri.parse("package:$packageName"))
+            )
+            result.success("needsPermission")
+            return
+        }
+        val uri = androidx.core.content.FileProvider.getUriForFile(this, "$packageName.updates", apk)
+        val intent = Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+            result.success("started")
+        } catch (e: ActivityNotFoundException) {
+            result.error("noInstaller", "No app can install packages", null)
         }
     }
 

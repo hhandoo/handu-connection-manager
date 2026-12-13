@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:logging/logging.dart' show Level;
 import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -15,7 +14,6 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/errors/app_exception.dart';
-import '../../../core/logging/app_logger.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../data/database/database_opener.dart';
 import '../../../domain/entities/entities.dart';
@@ -26,7 +24,10 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../connections/ui/import_dialogs.dart';
+import '../../updates/update_ui.dart';
 import '../app_lock.dart';
+import 'diagnostics_section.dart';
+import 'platform_section.dart';
 
 enum SettingsSection {
   general('General', LucideIcons.settings),
@@ -36,6 +37,7 @@ enum SettingsSection {
   security('Security', LucideIcons.shield),
   data('Backup & data', LucideIcons.database),
   diagnostics('Diagnostics', LucideIcons.activity),
+  platform('Platform support', LucideIcons.monitorSmartphone),
   shortcuts('Keyboard shortcuts', LucideIcons.command),
   about('About', LucideIcons.info);
 
@@ -138,7 +140,8 @@ class SettingsPage extends ConsumerWidget {
                       SettingsSection.ssh => const _SshSettings(),
                       SettingsSection.security => const _Security(),
                       SettingsSection.data => const _Data(),
-                      SettingsSection.diagnostics => const _Diagnostics(),
+                      SettingsSection.diagnostics => const DiagnosticsSection(),
+                      SettingsSection.platform => const PlatformSupportSection(),
                       SettingsSection.shortcuts => const _Shortcuts(),
                       SettingsSection.about => const _About(),
                     },
@@ -282,7 +285,7 @@ class _General extends ConsumerWidget {
               if (s.autoReconnect)
                 SettingRow(
                   title: 'Reconnect attempts',
-                  description: 'With exponential back-off: 2 s, 4 s, 8 s…',
+                  description: 'Waits 2 s, 4 s, 8 s… between attempts, never more than a minute.',
                   control: _IntField(
                     value: s.autoReconnectAttempts,
                     min: 1,
@@ -924,6 +927,31 @@ class _SecurityState extends ConsumerState<_Security> {
   }
 }
 
+/// A number of days from [choices]; a stored value outside them stays
+/// selectable.
+class _DaysSelect extends StatelessWidget {
+  const _DaysSelect({required this.value, required this.choices, required this.onChanged});
+  final int value;
+  final List<int> choices;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final options = {...choices, value}.toList()..sort();
+    return SizedBox(
+      width: 140,
+      child: AppSelect<int>(
+        value: value,
+        options: options,
+        label: (d) => d == 1 ? '1 day' : (d % 365 == 0 ? '${d ~/ 365} year${d == 365 ? '' : 's'}' : '$d days'),
+        onChanged: (d) {
+          if (d != null) onChanged(d);
+        },
+      ),
+    );
+  }
+}
+
 class _Data extends ConsumerWidget {
   const _Data();
 
@@ -938,7 +966,17 @@ class _Data extends ConsumerWidget {
       ),
       errorTitle: 'Backup failed',
     );
-    if (saved != null && context.mounted) showSuccess(context, 'Database backed up to $saved');
+    if (saved == null) return;
+    await ref
+        .read(activityRecorderProvider)
+        .record(
+          ActivityCategory.configuration,
+          'database_backup',
+          outcome: ActivityOutcome.success,
+          summary: 'Backed up the database',
+          target: saved,
+        );
+    if (context.mounted) showSuccess(context, 'Database backed up to $saved');
   }
 
   Future<void> _restoreDb(BuildContext context, WidgetRef ref) async {
@@ -965,12 +1003,23 @@ class _Data extends ConsumerWidget {
     if (!ok || !context.mounted) return;
     final dbPath = ref.read(startupInfoProvider).databasePath;
     await File(path).copy(DatabaseOpener.pendingRestorePath(dbPath));
+    await ref
+        .read(activityRecorderProvider)
+        .record(
+          ActivityCategory.configuration,
+          'database_restore_scheduled',
+          outcome: ActivityOutcome.info,
+          summary: 'Chose a database backup to restore at the next start',
+          target: path,
+        );
     if (context.mounted) showInfo(context, 'Restart ${AppIdentity.name} to complete the restore.');
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final info = ref.watch(startupInfoProvider);
+    final s = ref.watch(settingsProvider);
+    final update = _updater(ref);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -979,6 +1028,15 @@ class _Data extends ConsumerWidget {
           ErrorPanel(
             message: 'The database was damaged and has been reset.',
             hint: 'The damaged file was kept at ${info.recoveredDatabase}. Restore a backup below if you have one.',
+          ),
+          const SizedBox(height: Space.md),
+        ],
+        if (info.upgradeCopy != null) ...[
+          NoticePanel(
+            message: 'The database was upgraded for this version.',
+            hint:
+                'A copy of the previous database was kept at ${info.upgradeCopy}. '
+                'To go back to an older version of the app, restore that copy below.',
           ),
           const SizedBox(height: Space.md),
         ],
@@ -1036,23 +1094,64 @@ class _Data extends ConsumerWidget {
         const SizedBox(height: Space.md),
         SectionCard(
           title: 'History',
-          child: SettingRow(
-            title: 'Clear connection history',
-            description: 'Removes session history and health data. Connections are kept.',
-            control: DestructiveButton(
-              size: ButtonSize.small,
-              onPressed: () async {
-                final ok = await confirmDialog(
-                  context,
-                  title: 'Clear history?',
-                  message: 'All session history entries are deleted. This cannot be undone.',
-                  confirmLabel: 'Clear',
-                  destructive: true,
-                );
-                if (ok && context.mounted) await guarded(context, () => ref.read(historyRepositoryProvider).clear());
-              },
-              child: const Text('Clear'),
-            ),
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Record activity',
+                description:
+                    'Keeps a local, redacted list of connections, transfers, changes and jobs, shown under Activity. '
+                    'It never leaves this computer unless you export it.',
+                control: Switch(
+                  value: s.recordActivity,
+                  onChanged: (v) => update((x) => x.copyWith(recordActivity: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Keep activity for',
+                control: _DaysSelect(
+                  value: s.activityRetentionDays,
+                  choices: const [30, 90, 180, 365],
+                  onChanged: (v) => update((x) => x.copyWith(activityRetentionDays: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Keep finished jobs for',
+                description: 'With their logs. Jobs that have not finished are kept.',
+                control: _DaysSelect(
+                  value: s.jobRetentionDays,
+                  choices: const [7, 30, 90, 365],
+                  onChanged: (v) => update((x) => x.copyWith(jobRetentionDays: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Keep monitoring samples for',
+                control: _DaysSelect(
+                  value: s.metricRetentionDays,
+                  choices: const [1, 7, 30, 90],
+                  onChanged: (v) => update((x) => x.copyWith(metricRetentionDays: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Clear connection history',
+                description: 'Removes session history and health data. Connections are kept.',
+                control: DestructiveButton(
+                  size: ButtonSize.small,
+                  onPressed: () async {
+                    final ok = await confirmDialog(
+                      context,
+                      title: 'Clear history?',
+                      message: 'All session history entries are deleted. This cannot be undone.',
+                      confirmLabel: 'Clear',
+                      destructive: true,
+                    );
+                    if (ok && context.mounted) {
+                      await guarded(context, () => ref.read(historyRepositoryProvider).clear());
+                    }
+                  },
+                  child: const Text('Clear'),
+                ),
+              ),
+            ],
           ),
         ),
         const SizedBox(height: Space.md),
@@ -1072,128 +1171,6 @@ class _Data extends ConsumerWidget {
                 onPressed: () => Clipboard.setData(ClipboardData(text: info.databasePath)),
               ),
             ],
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _Diagnostics extends ConsumerStatefulWidget {
-  const _Diagnostics();
-  @override
-  ConsumerState<_Diagnostics> createState() => _DiagnosticsState();
-}
-
-class _DiagnosticsState extends ConsumerState<_Diagnostics> {
-  String? _integrity;
-  String? _storage;
-  bool _checking = false;
-
-  Future<void> _run() async {
-    setState(() => _checking = true);
-    final problem = await ref.read(databaseProvider).integrityCheck();
-    final status = await ref.read(secretStoreProvider).probe();
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      _integrity = problem ?? 'ok';
-      _storage = status.isAvailable ? 'ok' : (status.detail ?? 'unavailable');
-    });
-  }
-
-  String _report() {
-    final info = ref.read(startupInfoProvider);
-    final active = ref.read(activeConnectionsProvider).value?.length ?? 0;
-    return [
-      '${AppIdentity.name} ${info.version}+${info.buildNumber}',
-      'OS: ${PlatformInfo.operatingSystemLabel}',
-      'Dart: ${Platform.version.split(' ').first}',
-      'Database: ${info.databasePath}',
-      'Integrity: ${_integrity ?? 'not checked'}',
-      'Credential store: ${_storage ?? 'not checked'}',
-      'Active connections: $active',
-      '',
-      '--- log (secrets redacted) ---',
-      AppLogging.exportText(),
-    ].join('\n');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final entries = AppLogging.entries.reversed.take(200).toList();
-    final theme = Theme.of(context);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _title('Diagnostics', 'Logs are kept in memory only and pass through a redaction filter.'),
-        SectionCard(
-          title: 'Health checks',
-          trailing: OutlineButton(
-            size: ButtonSize.small,
-            onPressed: _checking ? null : _run,
-            child: Text(_checking ? 'Checking…' : 'Run checks'),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text('Database integrity: ${_integrity ?? '—'}').small(),
-              Text('Credential store round-trip: ${_storage ?? '—'}').small(),
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.md),
-        SectionCard(
-          title: 'Log',
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GhostButton(
-                size: ButtonSize.small,
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: _report()));
-                  if (context.mounted) showSuccess(context, 'Diagnostic report copied');
-                },
-                child: const Text('Copy report'),
-              ),
-              GhostButton(
-                size: ButtonSize.small,
-                onPressed: () async {
-                  final saved = await saveTextAs(
-                    fileName: 'handu-connection-manager-diagnostics.txt',
-                    content: _report(),
-                  );
-                  if (saved != null && context.mounted) showSuccess(context, 'Saved $saved');
-                },
-                child: const Text('Save report…'),
-              ),
-            ],
-          ),
-          child: Container(
-            height: 360,
-            decoration: BoxDecoration(
-              color: theme.colorScheme.muted,
-              borderRadius: BorderRadius.circular(theme.radiusMd),
-            ),
-            child: entries.isEmpty
-                ? const Center(child: Text('No log entries'))
-                : ListView.builder(
-                    padding: const EdgeInsets.all(Space.sm),
-                    itemCount: entries.length,
-                    itemBuilder: (context, i) => Text(
-                      entries[i].toString(),
-                      style: TextStyle(
-                        fontFamily: monoFont,
-                        package: monoPackage,
-                        fontSize: 11,
-                        color: entries[i].level >= Level.SEVERE
-                            ? theme.colorScheme.destructive
-                            : (entries[i].level >= Level.WARNING
-                                  ? StatusColors.staging
-                                  : theme.colorScheme.mutedForeground),
-                      ),
-                    ),
-                  ),
           ),
         ),
       ],
@@ -1276,6 +1253,7 @@ class _About extends ConsumerWidget {
             ],
           ),
         ),
+        const UpdateSection(),
         const SizedBox(height: Space.md),
         const SectionCard(
           title: 'Project',

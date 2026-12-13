@@ -48,6 +48,7 @@ class DriftConnectionRepository implements ConnectionRepository {
     jumpHostId: r.jumpHostId,
     proxyJump: r.proxyJump,
     environment: EnvironmentTag.parse(r.environment),
+    executionPolicy: ExecutionPolicy.parse(r.executionPolicy),
     metadata: _decodeMap(r.metadata),
     favorite: r.favorite,
     sortOrder: r.sortOrder,
@@ -77,6 +78,7 @@ class DriftConnectionRepository implements ConnectionRepository {
     jumpHostId: Value(p.jumpHostId == p.id ? null : p.jumpHostId),
     proxyJump: Value(p.proxyJump),
     environment: Value(p.environment.name),
+    executionPolicy: Value(p.executionPolicy.name),
     metadata: Value(jsonEncode(p.metadata)),
     favorite: Value(p.favorite),
     sortOrder: Value(p.sortOrder),
@@ -461,6 +463,86 @@ class DriftPortForwardRepository implements PortForwardRepository {
   Future<void> delete(String id) => (_db.delete(_db.portForwards)..where((t) => t.id.equals(id))).go();
 }
 
+// ------------------------------------------------------------------ endpoints
+
+class DriftEndpointRepository implements EndpointRepository {
+  DriftEndpointRepository(this._db);
+  final AppDatabase _db;
+
+  static Map<String, Object?> _decodeOptions(String raw) {
+    try {
+      return Map<String, Object?>.of(jsonDecode(raw) as Map<String, Object?>);
+    } on Object {
+      return const {};
+    }
+  }
+
+  static Endpoint _map(EndpointRow r) => Endpoint(
+    id: r.id,
+    name: r.name,
+    protocol: r.protocol,
+    host: r.host,
+    port: r.port,
+    username: r.username,
+    credentialId: r.credentialId,
+    viaConnectionId: r.viaConnectionId,
+    groupId: r.groupId,
+    tags: _decodeList(r.tags),
+    options: _decodeOptions(r.options),
+    description: r.description,
+    favorite: r.favorite,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    lastUsedAt: r.lastUsedAt,
+  );
+
+  SimpleSelectStatement<$EndpointsTable, EndpointRow> get _ordered =>
+      _db.select(_db.endpoints)..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]);
+
+  @override
+  Stream<List<Endpoint>> watchAll() => _ordered.watch().map((r) => r.map(_map).toList());
+
+  @override
+  Future<List<Endpoint>> getAll() async => (await _ordered.get()).map(_map).toList();
+
+  @override
+  Future<Endpoint?> getById(String id) async {
+    final row = await (_db.select(_db.endpoints)..where((t) => t.id.equals(id))).getSingleOrNull();
+    return row == null ? null : _map(row);
+  }
+
+  @override
+  Future<void> upsert(Endpoint e) => _db
+      .into(_db.endpoints)
+      .insertOnConflictUpdate(
+        EndpointsCompanion(
+          id: Value(e.id),
+          name: Value(e.name),
+          protocol: Value(e.protocol),
+          host: Value(e.host),
+          port: Value(e.port),
+          username: Value(e.username),
+          credentialId: Value(e.credentialId),
+          viaConnectionId: Value(e.viaConnectionId),
+          groupId: Value(e.groupId),
+          tags: Value(jsonEncode(e.tags)),
+          options: Value(jsonEncode(e.options)),
+          description: Value(e.description),
+          favorite: Value(e.favorite),
+          createdAt: Value(e.createdAt),
+          updatedAt: Value(e.updatedAt),
+          lastUsedAt: Value(e.lastUsedAt),
+        ),
+      );
+
+  @override
+  Future<void> delete(String id) => (_db.delete(_db.endpoints)..where((t) => t.id.equals(id))).go();
+
+  @override
+  Future<void> markUsed(String id, DateTime at) =>
+      (_db.update(_db.endpoints)..where((t) => t.id.equals(id))).write(EndpointsCompanion(lastUsedAt: Value(at)));
+}
+
 // ------------------------------------------------------------------- snippets
 
 class DriftSnippetRepository implements SnippetRepository {
@@ -570,4 +652,277 @@ class DriftSettingsRepository implements SettingsRepository {
 
   @override
   Future<void> remove(String key) => (_db.delete(_db.appSettingsTable)..where((t) => t.key.equals(key))).go();
+}
+
+// ------------------------------------------------------------------- activity
+
+class DriftActivityRepository implements ActivityRepository {
+  DriftActivityRepository(this._db);
+  final AppDatabase _db;
+
+  static ActivityEvent _map(ActivityEventRow r) => ActivityEvent(
+    id: r.id,
+    at: r.at,
+    category: ActivityCategory.parse(r.category),
+    action: r.action,
+    outcome: ActivityOutcome.parse(r.outcome),
+    summary: r.summary,
+    connectionId: r.connectionId,
+    target: r.target,
+    details: _decodeMap(r.details),
+    duration: r.durationMs == null ? null : Duration(milliseconds: r.durationMs!),
+    jobId: r.jobId,
+  );
+
+  @override
+  Future<int> add(ActivityEvent e) => _db
+      .into(_db.activityEvents)
+      .insert(
+        ActivityEventsCompanion.insert(
+          at: e.at,
+          category: e.category.name,
+          action: e.action,
+          outcome: e.outcome.name,
+          summary: e.summary,
+          connectionId: Value(e.connectionId),
+          target: Value(e.target),
+          details: Value(jsonEncode(e.details)),
+          durationMs: Value(e.duration?.inMilliseconds),
+          jobId: Value(e.jobId),
+        ),
+      );
+
+  SimpleSelectStatement<$ActivityEventsTable, ActivityEventRow> _select(ActivityFilter f) {
+    final q = _db.select(_db.activityEvents);
+    final text = f.text.trim().toLowerCase();
+    q.where((t) {
+      final conditions = <Expression<bool>>[
+        if (f.categories.isNotEmpty) t.category.isIn(f.categories.map((c) => c.name)),
+        if (f.outcomes.isNotEmpty) t.outcome.isIn(f.outcomes.map((o) => o.name)),
+        if (f.connectionId != null) t.connectionId.equals(f.connectionId!),
+        if (f.from != null) t.at.isBiggerOrEqualValue(f.from!),
+        if (f.to != null) t.at.isSmallerThanValue(f.to!),
+        if (text.isNotEmpty)
+          t.summary.lower().contains(text) | t.target.lower().contains(text) | t.action.lower().contains(text),
+      ];
+      return conditions.isEmpty ? const Constant(true) : Expression.and(conditions);
+    });
+    q
+      ..orderBy([(t) => OrderingTerm.desc(t.at), (t) => OrderingTerm.desc(t.id)])
+      ..limit(f.limit);
+    return q;
+  }
+
+  @override
+  Stream<List<ActivityEvent>> watch(ActivityFilter filter) => _select(filter).watch().map((r) => r.map(_map).toList());
+
+  @override
+  Future<List<ActivityEvent>> query(ActivityFilter filter) async => (await _select(filter).get()).map(_map).toList();
+
+  @override
+  Future<int> count() async {
+    final c = _db.activityEvents.id.count();
+    return (await (_db.selectOnly(_db.activityEvents)..addColumns([c])).getSingle()).read(c) ?? 0;
+  }
+
+  @override
+  Future<int> deleteBefore(DateTime cutoff) =>
+      (_db.delete(_db.activityEvents)..where((t) => t.at.isSmallerThanValue(cutoff))).go();
+
+  @override
+  Future<void> clear() => _db.delete(_db.activityEvents).go();
+}
+
+// ----------------------------------------------------------------------- jobs
+
+Map<String, Object?> _decodeObject(String? raw) {
+  if (raw == null) return const {};
+  try {
+    return (jsonDecode(raw) as Map<String, Object?>);
+  } on Object {
+    return const {};
+  }
+}
+
+class DriftJobRepository implements JobRepository {
+  DriftJobRepository(this._db);
+  final AppDatabase _db;
+
+  static JobRecord _map(JobRow r) => JobRecord(
+    id: r.id,
+    kind: r.kind,
+    title: r.title,
+    state: JobState.parse(r.state),
+    executionMode: JobExecutionMode.parse(r.executionMode),
+    connectionId: r.connectionId,
+    params: _decodeObject(r.params),
+    result: r.result == null ? null : _decodeObject(r.result),
+    progress: r.progress,
+    progressLabel: r.progressLabel,
+    attempts: r.attempts,
+    maxAttempts: r.maxAttempts,
+    timeout: r.timeoutSeconds == null ? null : Duration(seconds: r.timeoutSeconds!),
+    idempotent: r.idempotent,
+    errorMessage: r.errorMessage,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+    startedAt: r.startedAt,
+    finishedAt: r.finishedAt,
+  );
+
+  static JobLogEntry _mapLog(JobLogRow r) =>
+      JobLogEntry(id: r.id, jobId: r.jobId, at: r.at, level: JobLogLevel.parse(r.level), message: r.message);
+
+  @override
+  Future<void> upsert(JobRecord j) => _db
+      .into(_db.jobs)
+      .insertOnConflictUpdate(
+        JobsCompanion(
+          id: Value(j.id),
+          kind: Value(j.kind),
+          title: Value(j.title),
+          state: Value(j.state.name),
+          executionMode: Value(j.executionMode.name),
+          connectionId: Value(j.connectionId),
+          params: Value(jsonEncode(j.params)),
+          result: Value(j.result == null ? null : jsonEncode(j.result)),
+          progress: Value(j.progress),
+          progressLabel: Value(j.progressLabel),
+          attempts: Value(j.attempts),
+          maxAttempts: Value(j.maxAttempts),
+          timeoutSeconds: Value(j.timeout?.inSeconds),
+          idempotent: Value(j.idempotent),
+          errorMessage: Value(j.errorMessage),
+          createdAt: Value(j.createdAt),
+          updatedAt: Value(j.updatedAt),
+          startedAt: Value(j.startedAt),
+          finishedAt: Value(j.finishedAt),
+        ),
+      );
+
+  @override
+  Future<JobRecord?> get(String id) async {
+    final row = await (_db.select(_db.jobs)..where((t) => t.id.equals(id))).getSingleOrNull();
+    return row == null ? null : _map(row);
+  }
+
+  @override
+  Stream<List<JobRecord>> watchRecent({int limit = 200}) =>
+      (_db.select(_db.jobs)
+            ..orderBy([(t) => OrderingTerm.desc(t.createdAt), (t) => OrderingTerm.desc(t.updatedAt)])
+            ..limit(limit))
+          .watch()
+          .map((r) => r.map(_map).toList());
+
+  @override
+  Stream<JobRecord?> watch(String id) =>
+      (_db.select(_db.jobs)..where((t) => t.id.equals(id))).watchSingleOrNull().map((r) => r == null ? null : _map(r));
+
+  @override
+  Future<List<JobRecord>> inStates(Set<JobState> states) async =>
+      (await (_db.select(_db.jobs)..where((t) => t.state.isIn(states.map((s) => s.name)))).get()).map(_map).toList();
+
+  @override
+  Future<void> appendLog(String jobId, JobLogLevel level, String message, {DateTime? at}) => _db
+      .into(_db.jobLogs)
+      .insert(JobLogsCompanion.insert(jobId: jobId, at: at ?? DateTime.now(), level: level.name, message: message));
+
+  @override
+  Future<void> appendLogs(String jobId, List<({JobLogLevel level, String message, DateTime at})> lines) async {
+    if (lines.isEmpty) return;
+    await _db.batch(
+      (b) => b.insertAll(_db.jobLogs, [
+        for (final l in lines) JobLogsCompanion.insert(jobId: jobId, at: l.at, level: l.level.name, message: l.message),
+      ]),
+    );
+  }
+
+  @override
+  Stream<List<JobLogEntry>> watchLog(String jobId, {int limit = 2000}) =>
+      (_db.select(_db.jobLogs)
+            ..where((t) => t.jobId.equals(jobId))
+            ..orderBy([(t) => OrderingTerm.desc(t.id)])
+            ..limit(limit))
+          .watch()
+          .map((r) => r.reversed.map(_mapLog).toList());
+
+  @override
+  Future<List<JobLogEntry>> log(String jobId, {int? limit}) async {
+    final q = _db.select(_db.jobLogs)
+      ..where((t) => t.jobId.equals(jobId))
+      ..orderBy([(t) => OrderingTerm.asc(t.id)]);
+    if (limit != null) q.limit(limit);
+    return (await q.get()).map(_mapLog).toList();
+  }
+
+  @override
+  Future<int> deleteFinishedBefore(DateTime cutoff) =>
+      (_db.delete(_db.jobs)..where(
+            (t) =>
+                t.state.isIn(JobState.values.where((s) => s.isFinished).map((s) => s.name)) &
+                t.updatedAt.isSmallerThanValue(cutoff),
+          ))
+          .go();
+
+  @override
+  Future<void> delete(String id) => (_db.delete(_db.jobs)..where((t) => t.id.equals(id))).go();
+}
+
+// -------------------------------------------------------------------- metrics
+
+class DriftMetricRepository implements MetricRepository {
+  DriftMetricRepository(this._db);
+  final AppDatabase _db;
+
+  @override
+  Future<void> add(MetricSample s) => _db
+      .into(_db.metricSamples)
+      .insert(
+        MetricSamplesCompanion.insert(
+          connectionId: s.connectionId,
+          at: s.at,
+          cpuPercent: Value(s.cpuPercent),
+          memoryUsed: Value(s.memoryUsed),
+          memoryTotal: Value(s.memoryTotal),
+          swapUsed: Value(s.swapUsed),
+          swapTotal: Value(s.swapTotal),
+          load1: Value(s.load1),
+          load5: Value(s.load5),
+          load15: Value(s.load15),
+          networkRx: Value(s.networkRx),
+          networkTx: Value(s.networkTx),
+          extra: Value(jsonEncode(s.extra)),
+        ),
+      );
+
+  @override
+  Future<List<MetricSample>> range(String connectionId, DateTime from, DateTime to) async {
+    final rows =
+        await (_db.select(_db.metricSamples)
+              ..where((t) => t.connectionId.equals(connectionId) & t.at.isBetweenValues(from, to))
+              ..orderBy([(t) => OrderingTerm.asc(t.at), (t) => OrderingTerm.asc(t.id)]))
+            .get();
+    return [
+      for (final r in rows)
+        MetricSample(
+          connectionId: r.connectionId,
+          at: r.at,
+          cpuPercent: r.cpuPercent,
+          memoryUsed: r.memoryUsed,
+          memoryTotal: r.memoryTotal,
+          swapUsed: r.swapUsed,
+          swapTotal: r.swapTotal,
+          load1: r.load1,
+          load5: r.load5,
+          load15: r.load15,
+          networkRx: r.networkRx,
+          networkTx: r.networkTx,
+          extra: _decodeObject(r.extra),
+        ),
+    ];
+  }
+
+  @override
+  Future<int> deleteBefore(DateTime cutoff) =>
+      (_db.delete(_db.metricSamples)..where((t) => t.at.isSmallerThanValue(cutoff))).go();
 }

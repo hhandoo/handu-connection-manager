@@ -1,11 +1,19 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_connection_manager/features/updates/update_providers.dart';
+
+import 'package:handu_connection_manager/features/updates/update_service.dart';
+
+import 'fake_releases.dart';
+
 import 'package:handu_connection_manager/app/app.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_connection_manager/features/jobs/run_command_job.dart';
 import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
 import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
 
@@ -121,6 +129,98 @@ Future<void> seed(TestEnv env) async {
       createdAt: at,
     ),
   );
+  await seedJobsAndActivity(env);
+  await seedEndpoints(env);
+}
+
+/// An HTTPS endpoint with a trusted certificate and long text, and a plain
+/// HTTP one.
+Future<void> seedEndpoints(TestEnv env) async {
+  await env.endpoints.upsert(
+    Endpoint(
+      id: 'ep-long',
+      name: 'A very long endpoint name for the monitoring dashboard of the production cluster',
+      protocol: 'https',
+      host: 'a-very-long-host-name.with.many.parts.internal.example.com',
+      port: 8443,
+      options: HttpEndpointOptions(
+        path: '/a/very/long/path/to/the/health/endpoint/that/goes/on?and=on',
+        pinnedCertificate: 'ab' * 32,
+      ).toJson(),
+      description: 'Notes about this endpoint that are long enough to wrap over more than one line on a phone. ' * 3,
+      createdAt: at,
+      updatedAt: at,
+    ),
+  );
+  await env.endpoints.upsert(
+    Endpoint(
+      id: 'ep-router',
+      name: 'Router',
+      protocol: 'http',
+      host: '192.168.1.1',
+      options: const HttpEndpointOptions().toJson(),
+      createdAt: at,
+      updatedAt: at,
+    ),
+  );
+}
+
+/// Finished, failed and waiting jobs with logs, and activity events with
+/// long text.
+Future<void> seedJobsAndActivity(TestEnv env) async {
+  JobRecord job(String id, JobState state, String title, {String? error}) => JobRecord(
+    id: id,
+    kind: RunCommandJob.id,
+    title: title,
+    state: state,
+    executionMode: JobExecutionMode.sshSession,
+    connectionId: 'c1',
+    params: RunCommandJob.params(command: 'df -h /srv/a/very/long/path/that/goes/on/and/on/for/a/while/longer'),
+    attempts: state == JobState.queued ? 0 : 1,
+    errorMessage: error,
+    result: state == JobState.completed ? const {'exitCode': 0, 'durationMs': 1234} : null,
+    createdAt: at,
+    updatedAt: at,
+    startedAt: state == JobState.queued ? null : at,
+    finishedAt: state.isFinished ? at.add(const Duration(seconds: 2)) : null,
+  );
+  await env.jobs.upsert(job('job-done', JobState.completed, 'Disk usage on server-1'));
+  await env.jobs.upsert(
+    job(
+      'job-failed',
+      JobState.failed,
+      'A very long job title that must not push the state of the job off the screen of a phone',
+      error: 'The command exited with status 1. df: /srv/a/very/long/path: No such file or directory',
+    ),
+  );
+  await env.jobs.upsert(job('job-waiting', JobState.queued, 'Rotate logs on server-1'));
+  await env.jobs.appendLogs('job-done', [
+    (level: JobLogLevel.info, message: r'$ df -h /', at: at),
+    (level: JobLogLevel.output, message: 'Filesystem      Size  Used Avail Use% Mounted on', at: at),
+    (level: JobLogLevel.output, message: '/dev/sda1        40G   12G   26G  32% /', at: at),
+    (level: JobLogLevel.warning, message: 'a-very-long-warning-line-without-any-spaces-' * 6, at: at),
+    (level: JobLogLevel.info, message: 'Completed.', at: at),
+  ]);
+  // Recent, so the Activity page's default range shows them.
+  final now = DateTime.now();
+  for (final (i, outcome) in ActivityOutcome.values.indexed) {
+    await env.activity.add(
+      ActivityEvent(
+        at: now.subtract(Duration(minutes: i)),
+        category: ActivityCategory.values[i],
+        action: 'connect_failed',
+        outcome: outcome,
+        summary:
+            'Could not connect to A very long connection name that must be ellipsised instead of overflowing its '
+            'row: the connection timed out after 10 seconds while waiting for the server to answer',
+        connectionId: 'c$i',
+        target: 'a-very-long-user-name.with-a-domain@a-very-long-host-name.with.many.parts.internal.example.com',
+        details: const {'kind': 'timeout'},
+        duration: const Duration(seconds: 10),
+        jobId: i == 0 ? 'job-failed' : null,
+      ),
+    );
+  }
 }
 
 Future<void> settle(WidgetTester tester) async {
@@ -137,6 +237,8 @@ Future<TestEnv> pumpApp(
   String location = '/dashboard',
   AppSettings settings = const AppSettings(),
   Future<void> Function(TestEnv env)? before,
+  List<Override> overrides = const [],
+  ReleaseSource releases = const NoReleases(),
 }) async {
   tester.view.physicalSize = size * pixelRatio;
   tester.view.devicePixelRatio = pixelRatio;
@@ -158,6 +260,9 @@ Future<TestEnv> pumpApp(
         initialSettingsProvider.overrideWithValue(settings),
         sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
         startupInfoProvider.overrideWithValue(const StartupInfo(databasePath: '/tmp/x.sqlite', version: '1.0.0')),
+        // Tests never reach GitHub.
+        releaseSourceProvider.overrideWithValue(releases),
+        ...overrides,
       ],
       child: HanduConnectionManagerApp(initialLocation: location),
     ),
@@ -168,7 +273,8 @@ Future<TestEnv> pumpApp(
 
 Future<void> finish(WidgetTester tester, TestEnv env) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  await tester.pump(const Duration(seconds: 5));
+  // Outlasts the longest toast (an error stays for 7 seconds).
+  await tester.pump(const Duration(seconds: 8));
   await tester.runAsync(env.dispose);
 }
 

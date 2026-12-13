@@ -1,0 +1,355 @@
+# Database schema
+
+Everything the app keeps, apart from secrets, is in one local SQLite database
+(Drift). Its path is shown in Settings → Backup & data → Location. Nothing in
+it is sent anywhere; see [NETWORK_OPERATIONS.md](NETWORK_OPERATIONS.md).
+
+The source of truth is `lib/data/database/tables.dart`; the tables below are
+taken from the schema dump `drift_schemas/drift_schema_v2.json`.
+
+## Conventions
+
+- Ids are UUID strings, except in append-only history tables
+  (`activity_events`, `job_logs`, `metric_samples`), which use an
+  auto-increment integer so that rows written in the same second keep their
+  order.
+- Dates are stored as whole seconds since the Unix epoch (Drift's default).
+- Booleans are `0` or `1`. Lists and maps are JSON text (`tags`, `metadata`,
+  `params`, `details`, `extra`, `options`).
+- Foreign keys are enforced (`PRAGMA foreign_keys = ON`). Deleting a
+  connection removes its forwards and monitoring samples; history rows keep
+  their content and lose the link (`set null`).
+
+## Secrets are not stored here
+
+No password, private key, passphrase or token is written to this database.
+`credentials.secret_ref`, `ssh_keys.private_key_ref` and
+`ssh_keys.passphrase_ref` name entries in the operating system's credential
+store (Keychain, Credential Manager, Secret Service, Android Keystore), which
+`CredentialVault` reads and writes. Activity events and job logs are redacted
+before they are written (`redact`, `redactKnown`): known token and key
+formats, `password=`-style pairs and the literal secrets the caller passes are
+replaced. Summaries can still contain host names, user names and paths.
+
+## Versions
+
+| Version | Adds | Since |
+| --- | --- | --- |
+| 1 | `connection_groups`, `credentials`, `ssh_keys`, `terminal_profiles`, `connections`, `known_hosts`, `session_history`, `port_forwards`, `snippets`, `app_settings` | 0.1.0 |
+| 2 | `activity_events`, `jobs`, `job_logs`, `metric_samples`, `endpoints` and their indexes; the column `connections.execution_policy` | not released yet |
+
+Rules (`lib/data/migrations/migrations.dart`):
+
+- A step only adds tables, columns and indexes. Version 2 adds one column
+  with a default to `connections` (`execution_policy`, so every saved server
+  starts at "Ask before changes") and rewrites no v1 row.
+- A version that has been merged is never edited; a change gets a new
+  version.
+- Each step runs inside the transaction Drift opens for the upgrade, so a
+  failed upgrade leaves the database at its old version.
+- A database newer than the build refuses to open with a message, instead of
+  being changed.
+- `test/data/database_test.dart` upgrades every earlier schema to the current
+  one with Drift's migration verifier, checks that every row of a filled v1
+  database is still readable afterwards, and runs `PRAGMA foreign_key_check`.
+
+### Copy before an upgrade
+
+Before upgrading an existing database, `DatabaseOpener` writes a consistent
+copy of it next to the database with `VACUUM INTO`, named
+`<database>.pre-v<new version>-<UTC time>` (for example `.pre-v2-…` before
+the upgrade to version 2), and keeps the three newest copies.
+SQLite schema changes cannot be undone in place: going back to an older
+version of the app means restoring that copy with Settings → Backup & data →
+Restore database. Settings shows where the copy is after an upgrade. A copy
+that cannot be written is logged and does not stop the upgrade.
+
+## Retention
+
+History tables are pruned by `RetentionService` 30 seconds after start-up and
+then daily, with deletes on indexed date columns. The periods are set in
+Settings → Backup & data → History:
+
+| Table | Kept | Default |
+| --- | --- | --- |
+| `activity_events` | Events newer than the period | 90 days |
+| `jobs`, `job_logs` | Finished jobs (completed, failed, cancelled, interrupted) newer than the period, with their logs; unfinished jobs are always kept | 30 days |
+| `metric_samples` | Samples newer than the period | 7 days |
+
+`session_history` (v1) is not pruned automatically; Settings → Backup & data
+→ Clear connection history removes it. A job keeps at most 20,000 log lines of
+at most 4,000 characters each.
+
+## Tables
+
+The `endpoints` table holds saved services that are not SSH servers (the
+Endpoints page; HTTP and HTTPS so far). `metric_samples` is written by the
+monitoring module (Phase 2) and pruned by retention already.
+
+### `connection_groups` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `name` | TEXT | no | length 1–200 |
+| `parent_id` | TEXT | yes | → `connection_groups.id` on delete set null |
+| `sort_order` | INTEGER | no | default `0` |
+| `color` | INTEGER | yes |  |
+
+Indexes: `idx_groups_parent` (parent_id)
+
+### `credentials` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `label` | TEXT | no | length 1–200 |
+| `username` | TEXT | no | default `''` |
+| `secret_ref` | TEXT | no | unique |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `last_used_at` | INTEGER (date, s) | yes |  |
+
+### `ssh_keys` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `label` | TEXT | no | length 1–200 |
+| `algorithm` | TEXT | no |  |
+| `public_key` | TEXT | no |  |
+| `fingerprint` | TEXT | no |  |
+| `comment` | TEXT | no | default `''` |
+| `encrypted` | INTEGER (bool) | no |  |
+| `private_key_ref` | TEXT | no | unique |
+| `passphrase_ref` | TEXT | yes |  |
+| `source` | TEXT | no | default `'imported'` |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `last_used_at` | INTEGER (date, s) | yes |  |
+
+### `terminal_profiles` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `name` | TEXT | no |  |
+| `config` | TEXT | no |  |
+
+### `connections` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `name` | TEXT | no | length 1–200 |
+| `host` | TEXT | no | length 1–255 |
+| `port` | INTEGER | no | default `22` |
+| `username` | TEXT | no | default `''` |
+| `description` | TEXT | no | default `''` |
+| `group_id` | TEXT | yes | → `connection_groups.id` on delete set null |
+| `tags` | TEXT | no | default `'[]'` |
+| `auth_method` | TEXT | no |  |
+| `credential_id` | TEXT | yes | → `credentials.id` on delete set null |
+| `key_id` | TEXT | yes | → `ssh_keys.id` on delete set null |
+| `terminal_profile_id` | TEXT | yes | → `terminal_profiles.id` on delete set null |
+| `startup_command` | TEXT | no | default `''` |
+| `connect_timeout_seconds` | INTEGER | no | default `15` |
+| `keep_alive_seconds` | INTEGER | no | default `30` |
+| `compression` | INTEGER (bool) | no | default `0` |
+| `jump_host_id` | TEXT | yes | → `connections.id` on delete set null |
+| `proxy_jump` | TEXT | no | default `''` |
+| `environment` | TEXT | no | default `'none'` |
+| `execution_policy` | TEXT | no | default `'approval'`; v2. What the app may run here without a terminal: `approval` (ask before changes), `readOnly` or `off`. A name the app does not know reads as `off` |
+| `metadata` | TEXT | no | default `'{}'` |
+| `favorite` | INTEGER (bool) | no | default `0` |
+| `sort_order` | INTEGER | no | default `0` |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `last_connected_at` | INTEGER (date, s) | yes |  |
+| `connect_count` | INTEGER | no | default `0` |
+
+Indexes: `idx_connections_group` (group_id), `idx_connections_favorite` (favorite), `idx_connections_last_connected` (last_connected_at)
+
+### `known_hosts` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `host_pattern` | TEXT | no |  |
+| `key_type` | TEXT | no |  |
+| `fingerprint` | TEXT | no |  |
+| `public_key_base64` | TEXT | yes |  |
+| `comment` | TEXT | no | default `''` |
+| `source` | TEXT | no | default `'user'` |
+| `revoked` | INTEGER (bool) | no | default `0` |
+| `created_at` | INTEGER (date, s) | no |  |
+| `last_seen_at` | INTEGER (date, s) | yes |  |
+
+Indexes: `idx_known_hosts_pattern` (host_pattern)
+
+### `session_history` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `connection_id` | TEXT | yes | → `connections.id` on delete set null |
+| `host` | TEXT | no |  |
+| `port` | INTEGER | no |  |
+| `username` | TEXT | no |  |
+| `started_at` | INTEGER (date, s) | no |  |
+| `ended_at` | INTEGER (date, s) | yes |  |
+| `outcome` | TEXT | no |  |
+| `error_message` | TEXT | yes |  |
+| `latency_ms` | INTEGER | yes |  |
+
+Indexes: `idx_history_connection` (connection_id, started_at), `idx_history_started` (started_at)
+
+### `port_forwards` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `connection_id` | TEXT | no | → `connections.id` on delete cascade |
+| `name` | TEXT | no | default `''` |
+| `type` | TEXT | no |  |
+| `bind_host` | TEXT | no |  |
+| `bind_port` | INTEGER | no |  |
+| `target_host` | TEXT | no | default `''` |
+| `target_port` | INTEGER | no | default `0` |
+| `auto_start` | INTEGER (bool) | no | default `0` |
+| `created_at` | INTEGER (date, s) | no |  |
+
+Indexes: `idx_forwards_connection` (connection_id)
+
+### `snippets` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `name` | TEXT | no | length 1–200 |
+| `command` | TEXT | no |  |
+| `description` | TEXT | no | default `''` |
+| `folder` | TEXT | no | default `''` |
+| `tags` | TEXT | no | default `'[]'` |
+| `always_confirm` | INTEGER (bool) | no | default `0` |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `use_count` | INTEGER | no | default `0` |
+
+Indexes: `idx_snippets_folder` (folder)
+
+### `app_settings` (v1)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `key` | TEXT | no | primary key |
+| `value` | TEXT | no |  |
+
+### `activity_events` (v2)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | INTEGER | no | primary key, auto-increment |
+| `at` | INTEGER (date, s) | no |  |
+| `category` | TEXT | no |  |
+| `action` | TEXT | no |  |
+| `outcome` | TEXT | no |  |
+| `connection_id` | TEXT | yes | → `connections.id` on delete set null |
+| `target` | TEXT | no | default `''` |
+| `summary` | TEXT | no |  |
+| `details` | TEXT | no | default `'{}'` |
+| `duration_ms` | INTEGER | yes |  |
+| `job_id` | TEXT | yes |  |
+
+Indexes: `idx_activity_at` (at), `idx_activity_category` (category, at), `idx_activity_connection` (connection_id, at)
+
+### `jobs` (v2)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `kind` | TEXT | no |  |
+| `title` | TEXT | no |  |
+| `state` | TEXT | no |  |
+| `execution_mode` | TEXT | no |  |
+| `connection_id` | TEXT | yes | → `connections.id` on delete set null |
+| `params` | TEXT | no | default `'{}'` |
+| `result` | TEXT | yes |  |
+| `progress` | REAL | yes |  |
+| `progress_label` | TEXT | no | default `''` |
+| `attempts` | INTEGER | no | default `0` |
+| `max_attempts` | INTEGER | no | default `1` |
+| `timeout_seconds` | INTEGER | yes |  |
+| `idempotent` | INTEGER (bool) | no | default `0` |
+| `error_message` | TEXT | yes |  |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `started_at` | INTEGER (date, s) | yes |  |
+| `finished_at` | INTEGER (date, s) | yes |  |
+
+Indexes: `idx_jobs_state` (state), `idx_jobs_created` (created_at)
+
+### `job_logs` (v2)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | INTEGER | no | primary key, auto-increment |
+| `job_id` | TEXT | no | → `jobs.id` on delete cascade |
+| `at` | INTEGER (date, s) | no |  |
+| `level` | TEXT | no |  |
+| `message` | TEXT | no |  |
+
+Indexes: `idx_job_logs_job` (job_id, id), `idx_job_logs_at` (at)
+
+### `metric_samples` (v2)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | INTEGER | no | primary key, auto-increment |
+| `connection_id` | TEXT | no | → `connections.id` on delete cascade |
+| `at` | INTEGER (date, s) | no |  |
+| `cpu_percent` | REAL | yes |  |
+| `memory_used` | INTEGER | yes |  |
+| `memory_total` | INTEGER | yes |  |
+| `swap_used` | INTEGER | yes |  |
+| `swap_total` | INTEGER | yes |  |
+| `load1` | REAL | yes |  |
+| `load5` | REAL | yes |  |
+| `load15` | REAL | yes |  |
+| `network_rx` | REAL | yes |  |
+| `network_tx` | REAL | yes |  |
+| `extra` | TEXT | no | default `'{}'` |
+
+Indexes: `idx_metrics_connection` (connection_id, at), `idx_metrics_at` (at)
+
+### `endpoints` (v2)
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `name` | TEXT | no | length 1–200 |
+| `protocol` | TEXT | no |  |
+| `host` | TEXT | no | default `''` |
+| `port` | INTEGER | yes |  |
+| `username` | TEXT | no | default `''` |
+| `credential_id` | TEXT | yes | → `credentials.id` on delete set null |
+| `via_connection_id` | TEXT | yes | → `connections.id` on delete set null |
+| `group_id` | TEXT | yes | → `connection_groups.id` on delete set null |
+| `tags` | TEXT | no | default `'[]'` |
+| `options` | TEXT | no | default `'{}'` |
+| `description` | TEXT | no | default `''` |
+| `favorite` | INTEGER (bool) | no | default `0` |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `last_used_at` | INTEGER (date, s) | yes |  |
+
+Indexes: `idx_endpoints_group` (group_id)
+
+`protocol` is a protocol id from `ProtocolRegistry` (`https`, `http`). `port`
+is null for the protocol's default. `options` is JSON without secrets; for
+HTTP and HTTPS it holds `path` (path and query, starting with `/`) and, when
+the user trusted a certificate, `pinnedCertificate` (SHA-256 of the
+certificate, lowercase hex; a fingerprint is public, not a secret). Addresses
+with a user name, password or token are refused when typed and when imported.
+`credential_id`, `via_connection_id`, `username` and `tags` are not used by
+any protocol yet.

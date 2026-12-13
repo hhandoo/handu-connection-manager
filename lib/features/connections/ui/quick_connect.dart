@@ -111,6 +111,16 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
       final ws = ref.read(workspaceProvider.notifier);
       if (_save) {
         await ref.read(connectionRepositoryProvider).upsert(profile);
+        await ref
+            .read(activityRecorderProvider)
+            .record(
+              ActivityCategory.configuration,
+              'connection_added',
+              outcome: ActivityOutcome.success,
+              summary: 'Added the connection "${profile.name}"',
+              connectionId: profile.id,
+              target: profile.displayAddress,
+            );
         await ws.openProfile(profile);
       } else {
         // Unsaved: no profile id, so history is recorded by address only.

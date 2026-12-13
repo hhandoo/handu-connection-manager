@@ -55,6 +55,7 @@ class AppSettings {
     this.themePreference = ThemePreference.dark,
     this.accent = AccentColor.blue,
     this.sidebarDensity = SidebarDensity.comfortable,
+    this.collapsedNavSections = const {},
     this.startupBehavior = StartupBehavior.dashboard,
     this.autoReconnect = true,
     this.autoReconnectAttempts = 3,
@@ -73,11 +74,32 @@ class AppSettings {
     this.autoLockMinutes = 15,
     this.encryptBackupsByDefault = true,
     this.commandPaletteShortcut = 'K',
+    this.recordActivity = true,
+    this.keepLogFile = true,
+    this.activityRetentionDays = 90,
+    this.jobRetentionDays = 30,
+    this.metricRetentionDays = 7,
+    this.monitoredServers = const [],
+    this.monitorIntervalSeconds = 5,
+    this.checkForUpdates = true,
+    this.lastUpdateCheckMs = 0,
+    this.skippedUpdateVersion = '',
   });
+
+  /// The most servers the monitor watches at once: each costs a poll every
+  /// [monitorIntervalSeconds] while the monitor is open.
+  static const maxMonitoredServers = 8;
+
+  /// Refresh intervals the monitor offers, in seconds.
+  static const monitorIntervals = [2, 5, 10, 30, 60];
 
   final ThemePreference themePreference;
   final AccentColor accent;
   final SidebarDensity sidebarDensity;
+
+  /// Names of the sidebar sections the user folded away. Names this version
+  /// does not know are ignored.
+  final Set<String> collapsedNavSections;
   final StartupBehavior startupBehavior;
   final bool autoReconnect;
   final int autoReconnectAttempts;
@@ -101,10 +123,41 @@ class AppSettings {
   /// Letter used with Ctrl/Cmd to open the command palette.
   final String commandPaletteShortcut;
 
+  /// Whether operations are written to the local activity history.
+  final bool recordActivity;
+
+  /// Whether the redacted application log is also written to rotating files
+  /// in the data folder, so problems from earlier sessions can be looked at.
+  final bool keepLogFile;
+
+  /// How long local history is kept before it is pruned.
+  final int activityRetentionDays;
+  final int jobRetentionDays;
+  final int metricRetentionDays;
+
+  /// Saved connections the server monitor watches, in the order shown; at
+  /// most [maxMonitoredServers].
+  final List<String> monitoredServers;
+
+  /// How often the server monitor reads each server it shows.
+  final int monitorIntervalSeconds;
+
+  /// Ask GitHub for the latest release about once a day, and say when there
+  /// is a newer version. Nothing is downloaded without the user.
+  final bool checkForUpdates;
+
+  /// When the latest release was last asked for, in milliseconds since the
+  /// epoch; 0 for never.
+  final int lastUpdateCheckMs;
+
+  /// A version the user chose to skip: it is not announced again.
+  final String skippedUpdateVersion;
+
   AppSettings copyWith({
     ThemePreference? themePreference,
     AccentColor? accent,
     SidebarDensity? sidebarDensity,
+    Set<String>? collapsedNavSections,
     StartupBehavior? startupBehavior,
     bool? autoReconnect,
     int? autoReconnectAttempts,
@@ -123,10 +176,21 @@ class AppSettings {
     int? autoLockMinutes,
     bool? encryptBackupsByDefault,
     String? commandPaletteShortcut,
+    bool? recordActivity,
+    bool? keepLogFile,
+    int? activityRetentionDays,
+    int? jobRetentionDays,
+    int? metricRetentionDays,
+    List<String>? monitoredServers,
+    int? monitorIntervalSeconds,
+    bool? checkForUpdates,
+    int? lastUpdateCheckMs,
+    String? skippedUpdateVersion,
   }) => AppSettings(
     themePreference: themePreference ?? this.themePreference,
     accent: accent ?? this.accent,
     sidebarDensity: sidebarDensity ?? this.sidebarDensity,
+    collapsedNavSections: collapsedNavSections ?? this.collapsedNavSections,
     startupBehavior: startupBehavior ?? this.startupBehavior,
     autoReconnect: autoReconnect ?? this.autoReconnect,
     autoReconnectAttempts: autoReconnectAttempts ?? this.autoReconnectAttempts,
@@ -145,12 +209,23 @@ class AppSettings {
     autoLockMinutes: autoLockMinutes ?? this.autoLockMinutes,
     encryptBackupsByDefault: encryptBackupsByDefault ?? this.encryptBackupsByDefault,
     commandPaletteShortcut: commandPaletteShortcut ?? this.commandPaletteShortcut,
+    recordActivity: recordActivity ?? this.recordActivity,
+    keepLogFile: keepLogFile ?? this.keepLogFile,
+    activityRetentionDays: activityRetentionDays ?? this.activityRetentionDays,
+    jobRetentionDays: jobRetentionDays ?? this.jobRetentionDays,
+    metricRetentionDays: metricRetentionDays ?? this.metricRetentionDays,
+    monitoredServers: monitoredServers ?? this.monitoredServers,
+    monitorIntervalSeconds: monitorIntervalSeconds ?? this.monitorIntervalSeconds,
+    checkForUpdates: checkForUpdates ?? this.checkForUpdates,
+    lastUpdateCheckMs: lastUpdateCheckMs ?? this.lastUpdateCheckMs,
+    skippedUpdateVersion: skippedUpdateVersion ?? this.skippedUpdateVersion,
   );
 
   Map<String, Object?> toJson() => {
     'themePreference': themePreference.name,
     'accent': accent.name,
     'sidebarDensity': sidebarDensity.name,
+    'collapsedNavSections': collapsedNavSections.toList()..sort(),
     'startupBehavior': startupBehavior.name,
     'autoReconnect': autoReconnect,
     'autoReconnectAttempts': autoReconnectAttempts,
@@ -169,6 +244,16 @@ class AppSettings {
     'autoLockMinutes': autoLockMinutes,
     'encryptBackupsByDefault': encryptBackupsByDefault,
     'commandPaletteShortcut': commandPaletteShortcut,
+    'recordActivity': recordActivity,
+    'keepLogFile': keepLogFile,
+    'activityRetentionDays': activityRetentionDays,
+    'jobRetentionDays': jobRetentionDays,
+    'metricRetentionDays': metricRetentionDays,
+    'monitoredServers': monitoredServers,
+    'monitorIntervalSeconds': monitorIntervalSeconds,
+    'checkForUpdates': checkForUpdates,
+    'lastUpdateCheckMs': lastUpdateCheckMs,
+    'skippedUpdateVersion': skippedUpdateVersion,
   };
 
   static AppSettings fromJson(Map<String, Object?> j) {
@@ -180,6 +265,10 @@ class AppSettings {
       themePreference: _enum(ThemePreference.values, j['themePreference'], d.themePreference),
       accent: _enum(AccentColor.values, j['accent'], d.accent),
       sidebarDensity: _enum(SidebarDensity.values, j['sidebarDensity'], d.sidebarDensity),
+      collapsedNavSections: switch (j['collapsedNavSections']) {
+        final List<Object?> names => names.whereType<String>().toSet(),
+        _ => d.collapsedNavSections,
+      },
       startupBehavior: _enum(StartupBehavior.values, j['startupBehavior'], d.startupBehavior),
       autoReconnect: b('autoReconnect', d.autoReconnect),
       autoReconnectAttempts: i('autoReconnectAttempts', d.autoReconnectAttempts).clamp(0, 20),
@@ -200,6 +289,19 @@ class AppSettings {
       autoLockMinutes: i('autoLockMinutes', d.autoLockMinutes).clamp(1, 1440),
       encryptBackupsByDefault: b('encryptBackupsByDefault', d.encryptBackupsByDefault),
       commandPaletteShortcut: _letter(j['commandPaletteShortcut'] as String?) ?? d.commandPaletteShortcut,
+      recordActivity: b('recordActivity', d.recordActivity),
+      keepLogFile: b('keepLogFile', d.keepLogFile),
+      activityRetentionDays: i('activityRetentionDays', d.activityRetentionDays).clamp(1, 3650),
+      jobRetentionDays: i('jobRetentionDays', d.jobRetentionDays).clamp(1, 3650),
+      metricRetentionDays: i('metricRetentionDays', d.metricRetentionDays).clamp(1, 365),
+      monitoredServers: switch (j['monitoredServers']) {
+        final List<Object?> ids => ids.whereType<String>().toSet().take(maxMonitoredServers).toList(),
+        _ => d.monitoredServers,
+      },
+      monitorIntervalSeconds: i('monitorIntervalSeconds', d.monitorIntervalSeconds).clamp(2, 300),
+      checkForUpdates: b('checkForUpdates', d.checkForUpdates),
+      lastUpdateCheckMs: i('lastUpdateCheckMs', d.lastUpdateCheckMs),
+      skippedUpdateVersion: (j['skippedUpdateVersion'] as String?) ?? d.skippedUpdateVersion,
     );
   }
 

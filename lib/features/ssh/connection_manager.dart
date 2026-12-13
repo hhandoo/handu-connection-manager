@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:logging/logging.dart';
 
 import '../../core/logging/app_logger.dart';
+import '../../domain/entities/activity_event.dart';
 import '../../domain/interfaces/repositories.dart';
+import '../activity/activity_recorder.dart';
 import 'ssh_connection.dart';
 import 'ssh_connector.dart';
 import 'ssh_interaction.dart';
@@ -18,11 +20,14 @@ final _log = Logger('ssh.manager');
 /// separate `ssh` invocations); features that only need *a* connection
 /// (SFTP, forwards, split panes) reuse an existing one via [shared].
 class ConnectionManager {
-  ConnectionManager({required this.connector, required this.history, required this.connections});
+  ConnectionManager({required this.connector, required this.history, required this.connections, this.activity});
 
   final SshConnector connector;
   final SessionHistoryRepository history;
   final ConnectionRepository connections;
+
+  /// Records disconnections in the local activity history.
+  final ActivityRecorder? activity;
 
   final _active = <String, SshConnection>{};
   final _changes = StreamController<List<SshConnection>>.broadcast();
@@ -71,9 +76,22 @@ class ConnectionManager {
   void _register(SshConnection connection) {
     _active[connection.id] = connection;
     _emit();
-    connection.closed.then((_) async {
+    connection.closed.then((failure) async {
       _active.remove(connection.id);
       _emit();
+      final target = connection.target;
+      final lost = connection.closedByUser ? null : failure;
+      await activity?.record(
+        ActivityCategory.connection,
+        lost != null ? 'connection_lost' : 'disconnect',
+        outcome: lost != null ? ActivityOutcome.failure : ActivityOutcome.info,
+        summary: lost != null
+            ? 'Lost the connection to ${target.label}: ${lost.message}'
+            : 'Disconnected from ${target.label}',
+        connectionId: target.profileId,
+        target: '${target.username}@${target.host}',
+        duration: DateTime.now().difference(connection.connectedAt),
+      );
       final historyId = connection.historyId;
       if (historyId != null) {
         try {

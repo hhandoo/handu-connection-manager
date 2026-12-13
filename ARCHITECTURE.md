@@ -88,8 +88,11 @@ SQLite through Drift, in WAL mode. Migrations live in
 | Man in the middle | Every host key is checked. Unknown keys need a decision. A changed key shows a warning with both fingerprints and offers only "abort" or "replace", never "connect once" |
 | Revoked keys | A key marked `@revoked` is rejected on every host |
 | Secrets in logs and reports | `AppException` messages, log entries and diagnostics pass through `core/security/redaction.dart`. This is a safety net; code must not log secrets to begin with |
+| Log file | The redacted log is also written to `logs/` in the data folder (at most 3 files of 1 MB, off switch and delete button in Settings → Diagnostics). It sits next to the database with the same file permissions, and holds host and user names like the database does. Reports include it only when the user copies or saves one |
 | Exports | Plain exports have no secrets. Secrets require encryption: AES-256-GCM with an Argon2id key (19 MiB, 2 passes) |
 | Destructive snippets and pastes | Confirmation for commands that look destructive and for multi-line pastes |
+| Commands the app runs for the user | Each saved server has a policy for commands run without a terminal: ask before changes (default), read-only, or off. It is checked when the user starts the command and again just before it is sent; an approval covers one run, and an import cannot loosen it. See ARCHITECTURE_EVOLUTION.md |
+| Text from servers | Names and messages that a server, or other people on it, choose (process names, mount points, SSH greetings, HTTP status text, the error output of a failed command) are shown without control characters or characters that reorder text (`printable` in `core/utilities/format.dart`). Parsers do not let such a name pass for another entry: monitoring output is split at markers carrying a random value per poll, a process line needs more numbers than a name can hold, and df rows are checked against /proc/mounts |
 | Unattended computer | App lock with an Argon2id verifier in the credential store. It hides and blocks the window; sessions keep running and the database is not encrypted |
 
 Not covered: malware running as the same user, and a compromised server.

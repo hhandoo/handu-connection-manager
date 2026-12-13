@@ -12,6 +12,8 @@ import '../../core/logging/app_logger.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
+import '../../domain/protocols/protocol.dart';
+import '../activity/activity_recorder.dart';
 
 final _log = Logger('backup');
 
@@ -34,12 +36,14 @@ class ImportSummary {
   int credentials = 0;
   int keys = 0;
   int terminalProfiles = 0;
+  int endpoints = 0;
   final warnings = <String>[];
 
   @override
   String toString() =>
       '$connections connections, $groups groups, $credentials credentials, $keys keys, '
-      '$snippets snippets, $forwards forwards, $knownHosts known hosts';
+      '$snippets snippets, $forwards forwards, $knownHosts known hosts'
+      '${endpoints > 0 ? ', $endpoints endpoints' : ''}';
 }
 
 /// Portable export/import of the user's configuration.
@@ -61,7 +65,16 @@ class BackupService {
     required this.terminalProfiles,
     required this.secrets,
     required this.transaction,
+    this.endpoints,
+    this.activity,
   });
+
+  /// Saved endpoints. Exports from versions without them simply have none.
+  final EndpointRepository? endpoints;
+
+  /// Records exports and imports (never their content) in the local
+  /// activity history.
+  final ActivityRecorder? activity;
 
   /// Runs an import atomically (Drift's `db.transaction`).
   final Future<ImportSummary> Function(Future<ImportSummary> Function() action) transaction;
@@ -96,6 +109,7 @@ class BackupService {
       'forwards': (await forwards.getAll()).map((e) => e.toJson()).toList(),
       'knownHosts': (await knownHosts.getAll()).map((e) => e.toJson()).toList(),
       'terminalProfiles': (await terminalProfiles.getAll()).map((e) => e.toJson()).toList(),
+      'endpoints': (await endpoints?.getAll() ?? const <Endpoint>[]).map((e) => e.toJson()).toList(),
       'credentials': creds.map((e) => e.toJson()).toList(),
       'keys': keyList.map((e) => e.toJson()).toList(),
     };
@@ -120,8 +134,21 @@ class BackupService {
     };
     final json = const JsonEncoder.withIndent('  ').convert(doc);
     _log.event('Export created', {'encrypted': hasPass, 'includesSecrets': options.includeSecrets});
-    if (!hasPass) return json;
-    return encrypt(json, options.passphrase!);
+    final out = hasPass ? await encrypt(json, options.passphrase!) : json;
+    await activity?.record(
+      ActivityCategory.configuration,
+      'export',
+      outcome: ActivityOutcome.success,
+      summary:
+          'Exported the configuration'
+          '${options.includeSecrets ? ' with credentials' : ''}${hasPass ? ', encrypted' : ''}',
+      details: {
+        'connections': (data['connections']! as List).length,
+        'encrypted': hasPass,
+        'includesSecrets': options.includeSecrets,
+      },
+    );
+    return out;
   }
 
   static bool isEncrypted(String content) {
@@ -242,11 +269,26 @@ class BackupService {
     }
 
     try {
-      return await transaction(() => _apply(data, writeSecret));
+      final summary = await transaction(() => _apply(data, writeSecret));
+      await activity?.record(
+        ActivityCategory.configuration,
+        'import',
+        outcome: summary.warnings.isEmpty ? ActivityOutcome.success : ActivityOutcome.info,
+        summary: 'Imported $summary',
+        details: {if (summary.warnings.isNotEmpty) 'warnings': summary.warnings.join(' ')},
+      );
+      return summary;
     } on Object catch (e) {
       for (final MapEntry(key: ref, value: previous) in replaced.entries) {
         previous == null ? await secrets.delete(ref) : await secrets.write(ref, previous);
       }
+      await activity?.record(
+        ActivityCategory.configuration,
+        'import',
+        outcome: ActivityOutcome.failure,
+        summary: 'Import failed; nothing was imported',
+        details: {'error': e is AppException ? e.message : 'The export is damaged or incompatible.'},
+      );
       if (e is AppException) rethrow;
       throw AppException(
         FailureKind.validation,
@@ -359,6 +401,16 @@ class BackupService {
       if (p.groupId != null && !existingGroups.contains(p.groupId)) {
         fixed = fixed.copyWith(groupId: () => null);
       }
+      // An import never loosens what the app may run on a server: a file
+      // from before policies existed would otherwise reset them all.
+      final local = (await connections.getById(p.id))?.executionPolicy;
+      if (local != null && local.isStricterThan(fixed.executionPolicy)) {
+        fixed = fixed.copyWith(executionPolicy: local);
+        summary.warnings.add(
+          '"${p.name}": kept "${local.label}" for commands from the app; the file allowed more. '
+          'Change it in the connection if you meant to.',
+        );
+      }
       await connections.upsert(fixed);
       summary.connections++;
     }
@@ -381,6 +433,36 @@ class BackupService {
     final hosts = list('knownHosts').map(KnownHost.fromJson).toList();
     await knownHosts.addAll(hosts);
     summary.knownHosts = hosts.length;
+
+    final endpointRepository = endpoints;
+    if (endpointRepository != null) {
+      for (final e in list('endpoints').map(Endpoint.fromJson)) {
+        if (e.descriptor?.store != ProtocolStore.endpoints) {
+          summary.warnings.add('"${e.name}": ${e.protocol} endpoints are not supported by this version; skipped.');
+          continue;
+        }
+        if (e.isHttp) {
+          // The same rules as an address typed in the app: no secrets.
+          try {
+            HttpAddress.parse(e.uri.toString());
+          } on Object catch (error) {
+            final reason = error is AppException ? error.message : 'its address is not valid';
+            summary.warnings.add('"${e.name}": skipped, $reason');
+            continue;
+          }
+        }
+        var fixed = e;
+        if (e.credentialId != null && !existingCreds.contains(e.credentialId)) {
+          fixed = fixed.copyWith(credentialId: () => null);
+        }
+        if (e.groupId != null && !existingGroups.contains(e.groupId)) fixed = fixed.copyWith(groupId: () => null);
+        if (e.viaConnectionId != null && await connections.getById(e.viaConnectionId!) == null) {
+          fixed = fixed.copyWith(viaConnectionId: () => null);
+        }
+        await endpointRepository.upsert(fixed);
+        summary.endpoints++;
+      }
+    }
     _log.event('Import completed', {'summary': summary.toString()});
     return summary;
   }

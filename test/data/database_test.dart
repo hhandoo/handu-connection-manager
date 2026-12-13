@@ -4,11 +4,12 @@ import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:sqlite3/sqlite3.dart' show sqlite3;
+import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 import 'package:handu_connection_manager/app/configuration/app_identity.dart';
 import 'package:handu_connection_manager/data/database/app_database.dart';
 import 'package:handu_connection_manager/data/database/database_opener.dart';
 import 'package:handu_connection_manager/data/migrations/migrations.dart';
+import 'package:handu_connection_manager/domain/entities/entities.dart';
 import 'package:handu_connection_manager/data/repositories/drift_repositories.dart';
 
 import 'generated/schema.dart';
@@ -39,6 +40,84 @@ void main() {
         await verifier.migrateAndValidate(db, AppMigrations.currentVersion);
         await db.close();
       }
+    });
+
+    test('upgrading from v1 keeps every row of every table', () async {
+      final schema = await SchemaVerifier(GeneratedHelper()).schemaAt(1);
+      _insertV1Rows(schema.rawDatabase);
+      final db = AppDatabase(schema.newConnection());
+      final connections = await DriftConnectionRepository(db).getAll();
+      expect(connections.single.name, 'web-1');
+      expect(connections.single.groupId, 'g1');
+      expect(connections.single.credentialId, 'c1');
+      expect(connections.single.tags, ['prod']);
+      expect(connections.single.executionPolicy, ExecutionPolicy.approval);
+      expect((await DriftGroupRepository(db).getAll()).single.name, 'Servers');
+      expect((await DriftCredentialRepository(db).getAll()).single.label, 'deploy password');
+      expect((await DriftSshKeyRepository(db).getAll()).single.fingerprint, 'SHA256:abc');
+      expect((await DriftKnownHostRepository(db).getAll()).single.hostPattern, 'web-1.lan');
+      expect((await DriftSessionHistoryRepository(db).forConnection('srv')).single.outcome.name, 'connected');
+      expect((await DriftPortForwardRepository(db).getAll()).single.bindPort, 8080);
+      expect((await DriftSnippetRepository(db).getAll()).single.command, 'uptime');
+      expect((await DriftTerminalProfileRepository(db).getAll()).single.name, 'Mono');
+      expect(await DriftSettingsRepository(db).read('k'), 'v');
+      final version = await db.customSelect('PRAGMA user_version').getSingle();
+      expect(version.data.values.single, AppMigrations.currentVersion);
+      expect(await db.customSelect('PRAGMA foreign_key_check').get(), isEmpty);
+      // The new tables work and link to the old rows.
+      await DriftActivityRepository(db).add(
+        ActivityEvent(
+          at: DateTime(2026),
+          category: ActivityCategory.connection,
+          action: 'connect',
+          outcome: ActivityOutcome.success,
+          summary: 'ok',
+          connectionId: 'srv',
+        ),
+      );
+      expect(await DriftActivityRepository(db).count(), 1);
+      // So does the new column: the policy is stored and read back.
+      final repo = DriftConnectionRepository(db);
+      await repo.upsert(connections.single.copyWith(executionPolicy: ExecutionPolicy.readOnly));
+      expect((await repo.getById('srv'))?.executionPolicy, ExecutionPolicy.readOnly);
+      await db.close();
+    });
+
+    test('an older database is copied before it is upgraded; three copies are kept', () async {
+      final schema = await SchemaVerifier(GeneratedHelper()).schemaAt(1);
+      _insertV1Rows(schema.rawDatabase);
+      schema.rawDatabase.execute('VACUUM INTO ?', [file.path]);
+      for (var i = 0; i < 3; i++) {
+        File('${file.path}.pre-v2-old$i')
+          ..writeAsStringSync('old copy $i')
+          ..setLastModifiedSync(DateTime(2020, 1, 1 + i));
+      }
+
+      final r = await DatabaseOpener.open(dir);
+      final copyPath = r.upgradeCopy;
+      expect(copyPath, isNotNull);
+      final copy = sqlite3.open(copyPath!);
+      expect(copy.select('PRAGMA user_version').first.values.first, 1, reason: 'the copy is the old schema');
+      expect(copy.select("SELECT value FROM app_settings WHERE key = 'k'").first['value'], 'v');
+      copy.close();
+      expect(DatabaseOpener.validateBackup(copyPath), isNull, reason: 'it can be restored from the backup screen');
+
+      expect(await DriftSettingsRepository(r.database).read('k'), 'v', reason: 'the upgraded database keeps the data');
+      await r.database.close();
+      final copies = dir.listSync().map((f) => p.basename(f.path)).where((n) => n.contains('.pre-v')).toList();
+      expect(copies, hasLength(DatabaseOpener.keptUpgradeCopies));
+      expect(copies, contains(p.basename(copyPath)));
+      expect(copies, isNot(contains('${AppIdentity.databaseFileName}.pre-v2-old0')), reason: 'the oldest went');
+
+      final again = await DatabaseOpener.open(dir);
+      expect(again.upgradeCopy, isNull, reason: 'no copy when nothing is upgraded');
+      await again.database.close();
+    });
+
+    test('a new database is not copied', () async {
+      final r = await DatabaseOpener.open(dir);
+      expect(r.upgradeCopy, isNull);
+      await r.database.close();
     });
 
     test('a database from a newer version is refused and left untouched', () async {
@@ -107,4 +186,27 @@ void main() {
       ..close();
     expect(DatabaseOpener.validateBackup(foreign), isNotNull);
   });
+}
+
+/// One row in every v1 table, inserted the way version 1 wrote them.
+void _insertV1Rows(Database db) {
+  const t = 1767225600; // 2026-01-01, seconds as Drift stores them
+  db.execute('''
+    INSERT INTO connection_groups (id, name) VALUES ('g1', 'Servers');
+    INSERT INTO credentials (id, label, username, secret_ref, created_at, updated_at)
+      VALUES ('c1', 'deploy password', 'deploy', 'cred-ref-1', $t, $t);
+    INSERT INTO ssh_keys (id, label, algorithm, public_key, fingerprint, encrypted, private_key_ref, created_at, updated_at)
+      VALUES ('k1', 'laptop', 'ssh-ed25519', 'AAAA', 'SHA256:abc', 0, 'key-ref-1', $t, $t);
+    INSERT INTO terminal_profiles (id, name, config) VALUES ('tp1', 'Mono', '{}');
+    INSERT INTO connections (id, name, host, username, group_id, tags, auth_method, credential_id, created_at, updated_at)
+      VALUES ('srv', 'web-1', 'web-1.lan', 'deploy', 'g1', '["prod"]', 'password', 'c1', $t, $t);
+    INSERT INTO known_hosts (id, host_pattern, key_type, fingerprint, created_at)
+      VALUES ('kh1', 'web-1.lan', 'ssh-ed25519', 'SHA256:host', $t);
+    INSERT INTO session_history (id, connection_id, host, port, username, started_at, outcome)
+      VALUES ('h1', 'srv', 'web-1.lan', 22, 'deploy', $t, 'connected');
+    INSERT INTO port_forwards (id, connection_id, type, bind_host, bind_port, created_at)
+      VALUES ('f1', 'srv', 'local', '127.0.0.1', 8080, $t);
+    INSERT INTO snippets (id, name, command, created_at, updated_at) VALUES ('s1', 'Uptime', 'uptime', $t, $t);
+    INSERT INTO app_settings (key, value) VALUES ('k', 'v');
+  ''');
 }

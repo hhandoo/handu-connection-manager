@@ -9,6 +9,7 @@ import 'package:xterm2/xterm.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/platform/platform_info.dart';
+import '../../domain/protocols/reconnect_policy.dart';
 import '../ssh/connection_manager.dart';
 import '../ssh/ssh_connection.dart';
 import '../ssh/ssh_connector.dart';
@@ -69,6 +70,7 @@ class TerminalSession extends ChangeNotifier {
   final Terminal terminal;
   final TerminalController controller;
   final int autoReconnectAttempts;
+  late final _reconnectPolicy = ReconnectPolicy(maxAttempts: autoReconnectAttempts);
   final ConnectionManager _manager;
   final SshInteraction _interaction;
 
@@ -178,15 +180,19 @@ class TerminalSession extends ChangeNotifier {
   }
 
   void _scheduleReconnect() {
-    if (_disposed || _reconnectAttempt >= autoReconnectAttempts) return;
+    if (_disposed) return;
+    // The waits double from 2 s up to a minute, with a little jitter so
+    // tabs that dropped together do not all reconnect at the same moment.
+    final delay = _reconnectPolicy.delayBefore(_reconnectAttempt + 1);
+    if (delay == null) return;
     _reconnectAttempt++;
-    final delay = Duration(seconds: 2 << (_reconnectAttempt - 1));
+    final seconds = (delay.inMilliseconds / 1000).round();
     terminal.write(
-      '\x1b[2mReconnecting in ${delay.inSeconds}s (attempt $_reconnectAttempt of $autoReconnectAttempts)…\x1b[0m\r\n',
+      '\x1b[2mReconnecting in ${seconds}s (attempt $_reconnectAttempt of $autoReconnectAttempts)…\x1b[0m\r\n',
     );
     // Set first: listeners look at [isReconnecting].
     _reconnectTimer = Timer(delay, () => start());
-    _setStatus(TerminalStatus.disconnected, 'Reconnecting in ${delay.inSeconds}s…');
+    _setStatus(TerminalStatus.disconnected, 'Reconnecting in ${seconds}s…');
   }
 
   void _cancelReconnect() {

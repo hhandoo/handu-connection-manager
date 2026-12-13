@@ -14,7 +14,7 @@ final _log = Logger('database');
 
 /// Result of opening the application database.
 class DatabaseOpenResult {
-  DatabaseOpenResult(this.database, this.file, {this.recoveredFrom});
+  DatabaseOpenResult(this.database, this.file, {this.recoveredFrom, this.upgradeCopy});
 
   final AppDatabase database;
   final File file;
@@ -22,6 +22,10 @@ class DatabaseOpenResult {
   /// When the previous database was unreadable it is moved aside and a new
   /// one is created; this is the path of the preserved corrupt file.
   final String? recoveredFrom;
+
+  /// When the schema is about to be upgraded, the copy of the database taken
+  /// first. It can be restored from the backup screen.
+  final String? upgradeCopy;
 }
 
 /// Opens (and if necessary recovers) the SQLite database.
@@ -31,8 +35,16 @@ class DatabaseOpenResult {
 /// deleted) and an empty database is created. The UI tells the user and
 /// offers to restore a backup. A pending restore (written by the backup
 /// screen) is swapped in before opening.
+///
+/// Upgrade policy: before a database of an older schema is opened (and so
+/// migrated), a consistent copy is written next to it as
+/// `<name>.pre-v<new version>-<timestamp>`; the [keptUpgradeCopies] newest
+/// are kept. Migrations are forward-only, so going back to an older release
+/// means restoring that copy.
 class DatabaseOpener {
   const DatabaseOpener._();
+
+  static const keptUpgradeCopies = 3;
 
   static String pendingRestorePath(String dbPath) => '$dbPath.restore-pending';
 
@@ -57,6 +69,7 @@ class DatabaseOpener {
         recoveredFrom = aside;
       }
     }
+    final upgradeCopy = recoveredFrom == null ? await _copyBeforeUpgrade(file) : null;
 
     final executor = NativeDatabase.createInBackground(
       file,
@@ -66,7 +79,47 @@ class DatabaseOpener {
         db.execute('PRAGMA busy_timeout = 5000');
       },
     );
-    return DatabaseOpenResult(AppDatabase(executor), file, recoveredFrom: recoveredFrom);
+    return DatabaseOpenResult(AppDatabase(executor), file, recoveredFrom: recoveredFrom, upgradeCopy: upgradeCopy);
+  }
+
+  /// Writes a copy of [file] when its schema is older than this build's, and
+  /// removes all but the newest [keptUpgradeCopies] such copies. A failure is
+  /// logged and does not stop the upgrade: migrations only add tables and run
+  /// in a transaction.
+  static Future<String?> _copyBeforeUpgrade(File file) async {
+    if (!await file.exists()) return null;
+    try {
+      final db = sqlite3.open(file.path, mode: OpenMode.readOnly);
+      String? copy;
+      try {
+        final version = db.select('PRAGMA user_version').first.values.first as int;
+        if (version == 0 || version >= AppMigrations.currentVersion) return null;
+        final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
+        copy = '${file.path}.pre-v${AppMigrations.currentVersion}-$stamp';
+        db.execute('VACUUM INTO ?', [copy]);
+        _log.event('Copied the database before upgrading it', {'from': version, 'to': AppMigrations.currentVersion});
+      } finally {
+        db.close();
+      }
+      await _pruneUpgradeCopies(file);
+      return copy;
+    } on Object catch (e) {
+      _log.warn('Could not copy the database before upgrading it', error: e);
+      return null;
+    }
+  }
+
+  static Future<void> _pruneUpgradeCopies(File file) async {
+    final prefix = '${p.basename(file.path)}.pre-v';
+    final copies = <File>[];
+    await for (final entry in file.parent.list()) {
+      if (entry is File && p.basename(entry.path).startsWith(prefix)) copies.add(entry);
+    }
+    if (copies.length <= keptUpgradeCopies) return;
+    final dated = [for (final f in copies) (f, await f.lastModified())]..sort((a, b) => a.$2.compareTo(b.$2));
+    for (final (old, _) in dated.take(dated.length - keptUpgradeCopies)) {
+      await old.delete();
+    }
   }
 
   static Future<void> _applyPendingRestore(File file) async {

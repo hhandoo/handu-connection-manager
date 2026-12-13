@@ -1,9 +1,12 @@
 import 'package:dartssh2/dartssh2.dart';
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
 
 final posix = p.posix;
+final _log = Logger('sftp.fs');
 
 /// A remote directory entry, normalised for the UI.
 class RemoteEntry {
@@ -63,6 +66,13 @@ class RemoteFs {
       final entries = <RemoteEntry>[];
       for (final n in names) {
         if (n.filename == '.' || n.filename == '..') continue;
+        // An SFTP file name never contains "/" or NUL. A server that sends
+        // one is broken or hostile; the entry is left out rather than joined
+        // into a path that points somewhere else.
+        if (n.filename.isEmpty || n.filename.contains('/') || n.filename.contains('\u0000')) {
+          _log.warn('Ignored an invalid file name in a listing', context: {'dir': dir});
+          continue;
+        }
         final path = posix.join(dir, n.filename);
         var isDir = n.attr.isDirectory;
         final isLink = n.attr.isSymbolicLink;

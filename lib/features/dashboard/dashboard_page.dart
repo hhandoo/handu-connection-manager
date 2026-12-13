@@ -10,6 +10,7 @@ import '../../domain/entities/entities.dart';
 import '../../shared/shell/app_shortcuts.dart';
 import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
+import '../../shared/viz/stat_tile.dart';
 import '../../shared/widgets/responsive.dart';
 import '../connections/ui/connection_actions.dart';
 import '../connections/ui/connection_editor.dart';
@@ -39,6 +40,8 @@ class DashboardPage extends ConsumerWidget {
         .length;
 
     final phone = Layout.isPhone(context);
+    // Two tiles per row on a phone.
+    final tileWidth = phone ? (MediaQuery.sizeOf(context).width - Space.lg * 2 - Space.md) / 2 - 0.5 : 168.0;
 
     if (connections.isEmpty) return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
 
@@ -68,33 +71,44 @@ class DashboardPage extends ConsumerWidget {
           spacing: Space.md,
           runSpacing: Space.md,
           children: [
-            _Stat(
+            StatTile(
+              width: tileWidth,
               icon: LucideIcons.server,
               label: 'Connections',
               value: '${connections.length}',
               onTap: () => context.go('/connections'),
             ),
-            _Stat(
+            StatTile(
+              width: tileWidth,
               icon: LucideIcons.activity,
               label: 'Active sessions',
               value: '${active.length}',
               accent: active.isEmpty ? null : StatusColors.online,
               onTap: () => context.go('/terminal'),
             ),
-            _Stat(
+            StatTile(
+              width: tileWidth,
               icon: LucideIcons.star,
               label: 'Favorites',
               value: '${favorites.length}',
               onTap: () => context.go('/connections/favorites'),
             ),
-            _Stat(icon: LucideIcons.key, label: 'SSH keys', value: '${keys.length}', onTap: () => context.go('/keys')),
-            _Stat(
+            StatTile(
+              width: tileWidth,
+              icon: LucideIcons.key,
+              label: 'SSH keys',
+              value: '${keys.length}',
+              onTap: () => context.go('/keys'),
+            ),
+            StatTile(
+              width: tileWidth,
               icon: LucideIcons.fingerprint,
               label: 'Known hosts',
               value: '${hosts.length}',
               onTap: () => context.go('/known-hosts'),
             ),
-            _Stat(
+            StatTile(
+              width: tileWidth,
               icon: LucideIcons.circleAlert,
               label: 'Failures (24 h)',
               value: '$failures24h',
@@ -206,56 +220,6 @@ class DashboardPage extends ConsumerWidget {
           },
         ),
       ],
-    );
-  }
-}
-
-class _Stat extends StatelessWidget {
-  const _Stat({required this.icon, required this.label, required this.value, this.accent, this.onTap});
-  final IconData icon;
-  final String label;
-  final String value;
-  final Color? accent;
-  final VoidCallback? onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
-        child: Container(
-          // Two per row on a phone.
-          width: Layout.isPhone(context) ? (MediaQuery.sizeOf(context).width - Space.lg * 2 - Space.md) / 2 - 0.5 : 168,
-          padding: const EdgeInsets.all(Space.md),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.card,
-            border: Border.all(color: theme.colorScheme.border),
-            borderRadius: BorderRadius.circular(theme.radiusLg),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 16, color: accent ?? theme.colorScheme.mutedForeground),
-              const SizedBox(width: Space.md),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    value,
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w600,
-                      color: accent ?? theme.colorScheme.foreground,
-                    ),
-                  ),
-                  Text(label).xSmall().muted(),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 }

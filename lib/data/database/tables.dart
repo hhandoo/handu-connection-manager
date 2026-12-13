@@ -93,6 +93,10 @@ class Connections extends Table {
   TextColumn get proxyJump => text().withDefault(const Constant(''))();
   TextColumn get environment => text().withDefault(const Constant('none'))();
 
+  /// `ExecutionPolicy` name: what the app may run here without a terminal.
+  /// Added in schema v2.
+  TextColumn get executionPolicy => text().withDefault(const Constant('approval'))();
+
   /// JSON object of string → string.
   TextColumn get metadata => text().withDefault(const Constant('{}'))();
   BoolColumn get favorite => boolean().withDefault(const Constant(false))();
@@ -189,4 +193,129 @@ class AppSettingsTable extends Table {
 
   @override
   Set<Column<Object>> get primaryKey => {key};
+}
+
+// ------------------------------------------------------------------ schema v2
+
+/// The local activity history: what was done, to which server, and how it
+/// ended. Summaries and details are redacted before they are written.
+@DataClassName('ActivityEventRow')
+@TableIndex(name: 'idx_activity_at', columns: {#at})
+@TableIndex(name: 'idx_activity_category', columns: {#category, #at})
+@TableIndex(name: 'idx_activity_connection', columns: {#connectionId, #at})
+class ActivityEvents extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  DateTimeColumn get at => dateTime()();
+  TextColumn get category => text()();
+  TextColumn get action => text()();
+  TextColumn get outcome => text()();
+  TextColumn get connectionId => text().nullable().references(Connections, #id, onDelete: KeyAction.setNull)();
+
+  /// What the action was applied to, for display: `deploy@web-1:22`, a path.
+  TextColumn get target => text().withDefault(const Constant(''))();
+  TextColumn get summary => text()();
+
+  /// JSON object of string → string.
+  TextColumn get details => text().withDefault(const Constant('{}'))();
+  IntColumn get durationMs => integer().nullable()();
+  TextColumn get jobId => text().nullable()();
+}
+
+/// Background jobs. Parameters and results are JSON without secrets.
+@DataClassName('JobRow')
+@TableIndex(name: 'idx_jobs_state', columns: {#state})
+@TableIndex(name: 'idx_jobs_created', columns: {#createdAt})
+class Jobs extends Table {
+  TextColumn get id => text()();
+  TextColumn get kind => text()();
+  TextColumn get title => text()();
+  TextColumn get state => text()();
+  TextColumn get executionMode => text()();
+  TextColumn get connectionId => text().nullable().references(Connections, #id, onDelete: KeyAction.setNull)();
+  TextColumn get params => text().withDefault(const Constant('{}'))();
+  TextColumn get result => text().nullable()();
+  RealColumn get progress => real().nullable()();
+  TextColumn get progressLabel => text().withDefault(const Constant(''))();
+  IntColumn get attempts => integer().withDefault(const Constant(0))();
+  IntColumn get maxAttempts => integer().withDefault(const Constant(1))();
+  IntColumn get timeoutSeconds => integer().nullable()();
+  BoolColumn get idempotent => boolean().withDefault(const Constant(false))();
+  TextColumn get errorMessage => text().nullable()();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get startedAt => dateTime().nullable()();
+  DateTimeColumn get finishedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Output and progress messages of a job, redacted.
+@DataClassName('JobLogRow')
+@TableIndex(name: 'idx_job_logs_job', columns: {#jobId, #id})
+@TableIndex(name: 'idx_job_logs_at', columns: {#at})
+class JobLogs extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get jobId => text().references(Jobs, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get at => dateTime()();
+  TextColumn get level => text()();
+  TextColumn get message => text()();
+}
+
+/// Server monitoring samples, one row per sample of a server.
+@DataClassName('MetricSampleRow')
+@TableIndex(name: 'idx_metrics_connection', columns: {#connectionId, #at})
+@TableIndex(name: 'idx_metrics_at', columns: {#at})
+class MetricSamples extends Table {
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get connectionId => text().references(Connections, #id, onDelete: KeyAction.cascade)();
+  DateTimeColumn get at => dateTime()();
+
+  /// CPU busy time, percent of all cores.
+  RealColumn get cpuPercent => real().nullable()();
+  IntColumn get memoryUsed => integer().nullable()();
+  IntColumn get memoryTotal => integer().nullable()();
+  IntColumn get swapUsed => integer().nullable()();
+  IntColumn get swapTotal => integer().nullable()();
+  RealColumn get load1 => real().nullable()();
+  RealColumn get load5 => real().nullable()();
+  RealColumn get load15 => real().nullable()();
+
+  /// Bytes per second received and sent, each packet counted once: network
+  /// cards only (see `ServerReadings.countsTowardsTotal`), not loopback,
+  /// bridges, or container, tunnel, VPN and bond interfaces.
+  RealColumn get networkRx => real().nullable()();
+  RealColumn get networkTx => real().nullable()();
+
+  /// JSON: per-filesystem use, per-interface rates, temperatures.
+  TextColumn get extra => text().withDefault(const Constant('{}'))();
+}
+
+/// Saved connections that are not SSH servers (HTTP services, Telnet, VNC,
+/// RDP, serial lines, databases). Options are JSON without secrets;
+/// passwords live in the OS credential store behind [credentialId].
+@DataClassName('EndpointRow')
+@TableIndex(name: 'idx_endpoints_group', columns: {#groupId})
+class Endpoints extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 200)();
+  TextColumn get protocol => text()();
+  TextColumn get host => text().withDefault(const Constant(''))();
+  IntColumn get port => integer().nullable()();
+  TextColumn get username => text().withDefault(const Constant(''))();
+  TextColumn get credentialId => text().nullable().references(Credentials, #id, onDelete: KeyAction.setNull)();
+
+  /// An SSH connection to tunnel through.
+  TextColumn get viaConnectionId => text().nullable().references(Connections, #id, onDelete: KeyAction.setNull)();
+  TextColumn get groupId => text().nullable().references(ConnectionGroups, #id, onDelete: KeyAction.setNull)();
+  TextColumn get tags => text().withDefault(const Constant('[]'))();
+  TextColumn get options => text().withDefault(const Constant('{}'))();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  BoolColumn get favorite => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get lastUsedAt => dateTime().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
 }

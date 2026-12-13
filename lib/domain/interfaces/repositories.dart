@@ -79,8 +79,55 @@ abstract interface class TerminalProfileRepository {
   Future<void> delete(String id);
 }
 
+abstract interface class EndpointRepository {
+  Stream<List<Endpoint>> watchAll();
+  Future<List<Endpoint>> getAll();
+  Future<Endpoint?> getById(String id);
+  Future<void> upsert(Endpoint endpoint);
+  Future<void> delete(String id);
+  Future<void> markUsed(String id, DateTime at);
+}
+
 abstract interface class SettingsRepository {
   Future<String?> read(String key);
   Future<void> write(String key, String value);
   Future<void> remove(String key);
+}
+
+abstract interface class ActivityRepository {
+  /// Stores an event and returns its id.
+  Future<int> add(ActivityEvent event);
+  Stream<List<ActivityEvent>> watch(ActivityFilter filter);
+  Future<List<ActivityEvent>> query(ActivityFilter filter);
+  Future<int> count();
+
+  /// Removes events older than [cutoff]; returns how many.
+  Future<int> deleteBefore(DateTime cutoff);
+  Future<void> clear();
+}
+
+abstract interface class JobRepository {
+  Future<void> upsert(JobRecord job);
+  Future<JobRecord?> get(String id);
+  Stream<List<JobRecord>> watchRecent({int limit = 200});
+  Stream<JobRecord?> watch(String id);
+  Future<List<JobRecord>> inStates(Set<JobState> states);
+  Future<void> appendLog(String jobId, JobLogLevel level, String message, {DateTime? at});
+
+  /// Appends several lines in one transaction.
+  Future<void> appendLogs(String jobId, List<({JobLogLevel level, String message, DateTime at})> lines);
+  Stream<List<JobLogEntry>> watchLog(String jobId, {int limit = 2000});
+  Future<List<JobLogEntry>> log(String jobId, {int? limit});
+
+  /// Removes finished jobs (and their logs) that ended before [cutoff].
+  Future<int> deleteFinishedBefore(DateTime cutoff);
+  Future<void> delete(String id);
+}
+
+abstract interface class MetricRepository {
+  Future<void> add(MetricSample sample);
+
+  /// Samples of one server between [from] and [to], oldest first.
+  Future<List<MetricSample>> range(String connectionId, DateTime from, DateTime to);
+  Future<int> deleteBefore(DateTime cutoff);
 }

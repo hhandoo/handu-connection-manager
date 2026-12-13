@@ -12,6 +12,10 @@ enum FailureKind {
   authentication,
   hostKeyRejected,
   hostKeyChanged,
+
+  /// A TLS certificate was not trusted (not verifiable and not pinned, or
+  /// different from the pinned one).
+  certificate,
   keyDecode,
   keyPassphrase,
   secureStorageUnavailable,
@@ -23,6 +27,9 @@ enum FailureKind {
   disconnected,
   unsupported,
   storage,
+
+  /// Refused by a rule the user set, such as a server's execution policy.
+  notAllowed,
   unknown,
 }
 

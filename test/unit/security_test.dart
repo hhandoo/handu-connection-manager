@@ -1,0 +1,425 @@
+import 'dart:io';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_connection_manager/core/errors/app_exception.dart';
+import 'package:handu_connection_manager/core/security/command_policy.dart';
+import 'package:handu_connection_manager/core/security/network_policy.dart';
+import 'package:handu_connection_manager/core/security/path_guard.dart';
+import 'package:handu_connection_manager/core/security/redaction.dart';
+import 'package:handu_connection_manager/core/security/shell.dart';
+import 'package:handu_connection_manager/core/security/validators.dart';
+import 'package:path/path.dart' as p;
+
+void main() {
+  group('shell quoting', () {
+    test('plain values stay readable', () {
+      expect(shellQuote('nginx.service'), 'nginx.service');
+      expect(shellQuote('/var/log/syslog'), '/var/log/syslog');
+      expect(shellQuote(''), "''");
+      expect(shellJoin(['ls', '-la', 'my dir']), "ls -la 'my dir'");
+    });
+
+    test('quotes are escaped', () {
+      expect(shellQuote("it's"), r"'it'\''s'");
+      expect(powerShellQuote("it's"), "'it''s'");
+      expect(powerShellQuote('a\u2019b'), "'a\u2019\u2019b'");
+      expect(powerShellQuote(r'$env:PATH `whoami`'), r"'$env:PATH `whoami`'");
+    });
+
+    test('NUL is rejected', () {
+      expect(() => shellQuote('a\u0000b'), throwsArgumentError);
+      expect(() => powerShellQuote('a\u0000b'), throwsArgumentError);
+    });
+
+    // The decisive check: a real POSIX shell receives exactly the value.
+    final nasty = [
+      r'$(touch /tmp/pwned)',
+      '`id`',
+      "'; rm -rf / #",
+      r'a"b\c',
+      'line1\nline2',
+      r'$HOME ${PATH}',
+      '*',
+      '-n',
+      'tab\there',
+      'emoji 🚀 and ünïcode',
+      r"\'",
+      '',
+    ];
+    for (final value in nasty) {
+      test('sh receives ${value.replaceAll('\n', r'\n')} unchanged', () async {
+        final r = await Process.run('/bin/sh', ['-c', 'printf %s ${shellQuote(value)}']);
+        expect(r.exitCode, 0, reason: '${r.stderr}');
+        expect(r.stdout, value);
+      }, skip: Platform.isWindows ? 'needs /bin/sh' : null);
+    }
+  });
+
+  group('validators', () {
+    test('process ids', () {
+      expect(Validators.pid('1'), isNull);
+      expect(Validators.pid('4194304'), isNull);
+      for (final bad in ['0', '-1', '1;id', '4194305', 'abc', '']) {
+        expect(Validators.pid(bad), isNotNull, reason: bad);
+      }
+    });
+
+    test('signals', () {
+      expect(Validators.signal('term'), isNull);
+      expect(Validators.signal('KILL'), isNull);
+      expect(Validators.signal('SEGV; id'), isNotNull);
+    });
+
+    test('systemd units', () {
+      for (final ok in ['nginx.service', 'getty@tty1.service', r'dev-disk-by\x2duuid.device', 'sshd']) {
+        expect(Validators.unitName(ok), isNull, reason: ok);
+      }
+      for (final bad in ['', '-H evil', 'a b', 'x;id', r'$(id)', 'a/b']) {
+        expect(Validators.unitName(bad), isNotNull, reason: bad);
+      }
+    });
+
+    test('docker names and images', () {
+      expect(Validators.dockerName('web-1'), isNull);
+      expect(Validators.dockerName('3f4e5d6c7b8a'), isNull);
+      expect(Validators.dockerName('-f'), isNotNull);
+      expect(Validators.dockerName('a b'), isNotNull);
+      expect(Validators.imageReference('registry.local:5000/team/app:1.2@sha256:abc'), isNull);
+      expect(Validators.imageReference('nginx'), isNull);
+      expect(Validators.imageReference('--privileged'), isNotNull);
+      expect(Validators.imageReference('a//b'), isNotNull);
+    });
+
+    test('kubernetes names', () {
+      expect(Validators.kubernetesName('my-app.v1'), isNull);
+      expect(Validators.kubernetesName('MyApp'), isNotNull);
+      expect(Validators.kubernetesName('-x'), isNotNull);
+    });
+
+    test('hosts and addresses', () {
+      for (final ok in [
+        'example.com',
+        'host',
+        'a-b.c',
+        '192.0.2.1',
+        '::1',
+        'fe80::1%eth0',
+        '::ffff:192.0.2.1',
+        '2001:db8::',
+        'example.com.',
+      ]) {
+        expect(Validators.host(ok), isNull, reason: ok);
+      }
+      for (final bad in [
+        '',
+        '-x',
+        'a..b',
+        'host name',
+        '256.1.1.1',
+        '01.2.3.4',
+        '1::2::3',
+        'a_b.com',
+        'x;id',
+        '1:2:3:4:5:6:7:8:9',
+      ]) {
+        expect(Validators.host(bad), isNotNull, reason: bad);
+      }
+      expect(Validators.isIpAddress('1.2.3.4'), isTrue);
+      expect(Validators.isIpAddress('1:2:3:4:5:6:7:8'), isTrue);
+      expect(Validators.isIpAddress('example.com'), isFalse);
+    });
+
+    test('remote paths', () {
+      expect(Validators.remotePath('/var/log'), isNull);
+      expect(Validators.remotePath('var/log'), isNotNull);
+      expect(Validators.remotePath('/a\nb'), isNotNull);
+    });
+
+    test('ensure throws a validation error', () {
+      expect(
+        () => Validators.ensure(Validators.pid('x')),
+        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
+      );
+      Validators.ensure(null);
+    });
+  });
+
+  group('path guard', () {
+    final posix = p.posix;
+    final windows = p.windows;
+
+    test('ordinary names are joined', () {
+      expect(PathGuard.child('/home/me/dl', 'report.pdf', context: posix), '/home/me/dl/report.pdf');
+      expect(PathGuard.child('/home/me/dl', '..hidden', context: posix), '/home/me/dl/..hidden');
+      expect(PathGuard.child(r'C:\Users\me', 'a b.txt', context: windows), r'C:\Users\me\a b.txt');
+    });
+
+    test('names that leave the folder are refused', () {
+      for (final bad in ['..', '.', '', '../x', '/etc/passwd', 'a/b', 'a\u0000b']) {
+        expect(
+          () => PathGuard.child('/home/me/dl', bad, context: posix),
+          throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
+          reason: bad,
+        );
+      }
+      for (final bad in [r'..\x', r'C:\x', 'C:x', 'a:stream', 'CON', 'nul.txt', 'a|b']) {
+        expect(() => PathGuard.child(r'C:\Users\me', bad, context: windows), throwsA(isA<AppException>()), reason: bad);
+      }
+    });
+
+    test('isWithin', () {
+      expect(PathGuard.isWithin('/a/b', '/a/b/c', context: posix), isTrue);
+      expect(PathGuard.isWithin('/a/b', '/a/b', context: posix), isTrue);
+      expect(PathGuard.isWithin('/a/b', '/a/b/../c', context: posix), isFalse);
+      expect(PathGuard.isWithin('/a/b', '/a/bc', context: posix), isFalse);
+    });
+  });
+
+  group('command policy', () {
+    CommandAssessment a(String c) => CommandPolicy.assess(c);
+
+    for (final c in [
+      'ls -la /var/log',
+      'df -h',
+      'free -m',
+      'ps aux --sort=-%cpu | head -20',
+      'systemctl status nginx',
+      'systemctl list-units --type=service --state=failed --no-pager',
+      'systemctl',
+      'journalctl -u nginx --since "1 hour ago" --no-pager',
+      "cat /var/log/syslog | grep -i 'error' | tail -50",
+      'ip addr show',
+      'ip -s link',
+      'ip route get 192.0.2.1',
+      'ss -tlnp',
+      'docker ps -a',
+      'docker compose -f stack.yml ps',
+      'docker container ls',
+      'kubectl get pods -n default -o wide',
+      'kubectl logs deploy/web --tail 100',
+      'git status',
+      'git log --oneline -5',
+      'git branch -a',
+      'du -sh /var/* 2>/dev/null | sort -h',
+      'find /var/log -name "*.log" -size +100M',
+      'uptime; uname -a && hostname -f',
+      'top -bn1 | head -15',
+      'dpkg -l nginx',
+      'rpm -qa',
+      'curl -sI http://localhost:8080/health',
+      'curl -s -X GET http://localhost/status',
+      'cd /var/log && ls',
+      'LC_ALL=C df -P',
+      'timeout 5 ping -c 3 192.0.2.1',
+      'iptables -L -n',
+      'smartctl -a /dev/sda',
+      'echo "a | b > c"',
+      '# just a comment',
+    ]) {
+      test('read-only: $c', () {
+        final r = a(c);
+        expect(r.risk, CommandRisk.readOnly, reason: r.reasons.join('; '));
+        expect(r.readsSecrets, isFalse, reason: r.sensitive.join('; '));
+      });
+    }
+
+    for (final c in [
+      'systemctl restart nginx',
+      'sudo ls',
+      'echo hi > /etc/motd',
+      'echo hi >> notes.txt',
+      'ls \$(whoami)',
+      'ls `whoami`',
+      'echo "\$(id)"',
+      'curl -o x http://h',
+      'curl -d a=b http://h',
+      'curl -X POST http://h',
+      'find / -name x -exec cat {} \\;',
+      'python3 -c "print(1)"',
+      'ip link set eth0 down',
+      'ip netns exec x ls',
+      'kill 123',
+      'git -c core.pager=sh log',
+      'git branch new-feature',
+      'docker run -it ubuntu',
+      'docker exec web ls',
+      'kubectl apply -f x.yaml',
+      'apt-get install x',
+      'sleep 10 &',
+      'cat <<EOF\nx\nEOF',
+      'date -s "2020-01-01"',
+      'date 010112002020',
+      'hostname newname',
+      'unknowncmd --flag',
+      'tee /tmp/x',
+      'ls | xargs cat',
+      "echo 'unterminated",
+      'ls > ',
+      '(cd /tmp && ls)',
+      'sort -o out.txt in.txt',
+      'journalctl --vacuum-time=1d',
+      'ss -K dst 192.0.2.1',
+      'iptables -A INPUT -j DROP',
+      'smartctl -t long /dev/sda',
+      'env -i ls',
+    ]) {
+      test('not read-only: ${c.replaceAll('\n', r'\n')}', () {
+        final r = a(c);
+        expect(r.risk, isNot(CommandRisk.readOnly), reason: 'should not be read-only');
+        expect(r.reasons, isNotEmpty);
+      });
+    }
+
+    for (final c in [
+      'rm -rf /',
+      'docker rm web',
+      'docker rmi nginx',
+      'DELETE FROM users;',
+      'pacman -Rs foo',
+      'crontab -r',
+      'systemctl stop nginx',
+      'find /tmp -name "*.tmp" -delete',
+      'redis-cli FLUSHALL',
+      'docker compose down -v',
+      'kubectl scale deploy/web --replicas=0',
+      'Remove-Item C:\\data -Recurse -Force',
+      'echo b > /proc/sysrq-trigger',
+    ]) {
+      test('destructive: $c', () => expect(a(c).risk, CommandRisk.destructive));
+    }
+
+    test('DELETE with WHERE is not destructive', () {
+      expect(a('DELETE FROM users WHERE id = 1;').risk, isNot(CommandRisk.destructive));
+    });
+
+    for (final c in [
+      'cat /etc/shadow',
+      'sudo cat /etc/gshadow',
+      'cat ~/.ssh/id_ed25519',
+      'cat /etc/ssh/ssh_host_ed25519_key',
+      'cat ~/.ssh/*',
+      'env',
+      'printenv',
+      'cat .env',
+      'cat /srv/app/production.env',
+      'docker inspect web',
+      'kubectl get secret db -o yaml',
+      'kubectl config view --raw',
+      'cat /proc/1/environ',
+      'cat ~/.aws/credentials',
+      'cat ~/.bash_history',
+      'git config --list',
+      'openssl x509 -in server.key -noout',
+      'grep x < /etc/shadow',
+    ]) {
+      test('reads secrets: $c', () => expect(a(c).readsSecrets, isTrue));
+    }
+
+    for (final c in [
+      'cat ~/.ssh/id_ed25519.pub',
+      'cat ~/.ssh/authorized_keys',
+      'cat /etc/ssh/sshd_config',
+      'kubectl get secrets',
+    ]) {
+      test('does not read secrets: $c', () => expect(a(c).readsSecrets, isFalse));
+    }
+  });
+
+  group('redaction of tokens', () {
+    final cases = {
+      'AWS_SECRET_ACCESS_KEY=wJalrXUtnFEMI/K7MDENG': 'wJalrXUtnFEMI',
+      'export API_TOKEN=abc123xyz': 'abc123xyz',
+      'Authorization: Bearer abc.def.ghi': 'abc.def.ghi',
+      'authorization: Basic dXNlcjpwYXNz': 'dXNlcjpwYXNz',
+      'token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.c2lnbmF0dXJl': 'eyJzdWIiOiIxMjM0In0',
+      'remote: ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789': 'ghp_ABCDEFGHIJKLMNOPQRSTUVWX',
+      'key AKIAIOSFODNN7EXAMPLE used': 'AKIAIOSFODNN7EXAMPLE',
+      r'root:$6$saltsalt$hashhashhashhash:19000:0:99999:7:::': 'hashhashhash',
+      r'admin:$y$j9T$abc$def:1:::': r'$def',
+      '"client_secret": "s3cr3t-value"': 's3cr3t-value',
+    };
+    cases.forEach((input, secret) {
+      test('hides ${input.split(' ').first}', () {
+        final out = redact(input);
+        expect(out, isNot(contains(secret)));
+        expect(out, contains(redactedMarker));
+      });
+    });
+
+    test('ordinary diagnostics stay readable', () {
+      for (final text in [
+        'nginx.service - A high performance web server',
+        'passive mode enabled',
+        'Filesystem Size Used Avail Use% Mounted on',
+        'tcp LISTEN 0 511 0.0.0.0:80',
+      ]) {
+        expect(redact(text), text);
+      }
+    });
+  });
+
+  group('local network policy', () {
+    bool local(String a) => LocalNetworkPolicy.isLocalAddress(InternetAddress(a));
+
+    test('local addresses', () {
+      for (final a in [
+        '127.0.0.1',
+        '127.8.9.10',
+        '10.1.2.3',
+        '172.16.0.1',
+        '172.31.255.254',
+        '192.168.1.20',
+        '169.254.10.1',
+        '100.64.0.1',
+        '100.127.255.254',
+        '::1',
+        'fe80::1',
+        'fd12:3456::1',
+        'fc00::1',
+        '::ffff:192.168.0.1',
+      ]) {
+        expect(local(a), isTrue, reason: a);
+      }
+    });
+
+    test('public and unspecified addresses', () {
+      for (final a in [
+        '8.8.8.8',
+        '172.32.0.1',
+        '172.15.255.255',
+        '192.169.0.1',
+        '100.128.0.1',
+        '0.0.0.0',
+        '::',
+        '2001:4860:4860::8888',
+        '::ffff:8.8.8.8',
+        'fec0::1',
+      ]) {
+        expect(local(a), isFalse, reason: a);
+      }
+    });
+
+    test('names are checked after resolution', () async {
+      Future<List<InternetAddress>> fake(String host) async => switch (host) {
+        'ollama.lan' => [InternetAddress('192.168.1.5')],
+        'mixed.example' => [InternetAddress('10.0.0.2'), InternetAddress('203.0.113.9')],
+        _ => throw const SocketException('no such host'),
+      };
+      expect((await LocalNetworkPolicy.resolveLocal('ollama.lan', lookup: fake)).single.address, '192.168.1.5');
+      expect((await LocalNetworkPolicy.resolveLocal('127.0.0.1', lookup: fake)).single.address, '127.0.0.1');
+      expect((await LocalNetworkPolicy.resolveLocal('[::1]', lookup: fake)).single.address, '::1');
+      await expectLater(
+        LocalNetworkPolicy.resolveLocal('mixed.example', lookup: fake),
+        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
+      );
+      await expectLater(
+        LocalNetworkPolicy.resolveLocal('api.example.com', lookup: fake),
+        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.network)),
+      );
+      await expectLater(
+        LocalNetworkPolicy.resolveLocal('8.8.8.8', lookup: fake),
+        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
+      );
+    });
+  });
+}

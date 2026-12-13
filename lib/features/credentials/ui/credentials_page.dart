@@ -10,6 +10,7 @@ import '../../../domain/entities/entities.dart';
 import '../../../domain/interfaces/secret_store.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/skeleton.dart';
 
 class CredentialsPage extends ConsumerWidget {
   const CredentialsPage({super.key});
@@ -47,7 +48,7 @@ class CredentialsPage extends ConsumerWidget {
           ),
         Expanded(
           child: async.isLoading && creds.isEmpty
-              ? const LoadingState()
+              ? const SkeletonList()
               : creds.isEmpty
               ? const EmptyState(
                   icon: LucideIcons.keyRound,

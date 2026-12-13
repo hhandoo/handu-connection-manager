@@ -10,11 +10,12 @@ import 'package:path/path.dart' as p;
 /// as the current user on 127.0.0.1 with a random high port; only the
 /// current user can log in, with keys from [authorizedKeys].
 class TestSshd {
-  TestSshd._(this.dir, this.port, this._root);
+  TestSshd._(this.dir, this.port, this._root, this._extraConfig);
 
   final Directory dir;
   final int port;
   final String _root;
+  final List<String> _extraConfig;
   Process? _process;
   final _log = StringBuffer();
 
@@ -38,14 +39,16 @@ class TestSshd {
 
   static bool _which(String tool) => Process.runSync('sh', ['-c', 'command -v $tool']).exitCode == 0;
 
-  static Future<TestSshd> start() async {
+  /// [extraConfig] lines are appended to sshd_config (for example
+  /// `SetEnv PATH=…` to put fake programs in front of the real ones).
+  static Future<TestSshd> start({List<String> extraConfig = const []}) async {
     final root = findRoot();
     if (root == null) throw StateError('sshd not found');
     final dir = await Directory.systemTemp.createTemp('sw-sshd-');
     final socket = await ServerSocket.bind(InternetAddress.loopbackIPv4, 0);
     final port = socket.port;
     await socket.close();
-    final s = TestSshd._(dir, port, root);
+    final s = TestSshd._(dir, port, root, extraConfig);
     await s._keygen('host_ed25519', type: 'ed25519');
     await File(s.authorizedKeys).writeAsString('');
     await s._run();
@@ -125,6 +128,7 @@ class TestSshd {
         // the same release, and older versions reject the unknown option.
         if (File(p.join(lib, 'sshd-session')).existsSync()) 'PerSourcePenalties no',
         'LogLevel VERBOSE',
+        ..._extraConfig,
         '',
       ].join('\n'),
     );

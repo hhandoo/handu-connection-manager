@@ -40,6 +40,12 @@ class AndroidBridge {
   static Future<bool> saveToPhone(String path) async =>
       await channel.invokeMethod<bool>('saveToPhone', {'path': path}) ?? false;
 
+  /// Hands the APK at [path] to Android's installer, which asks the user to
+  /// confirm. Returns `needsPermission` when the user must first allow this
+  /// app to install apps (the settings page is then open), else `started`.
+  static Future<String> installApk(String path) async =>
+      await channel.invokeMethod<String>('installApk', {'path': path}) ?? 'started';
+
   static Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     if (!PlatformInfo.isAndroid) return null;
     try {

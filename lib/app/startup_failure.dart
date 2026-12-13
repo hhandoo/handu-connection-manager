@@ -9,8 +9,11 @@ import '../domain/entities/app_settings.dart';
 /// Shown instead of the app when the database or another essential service
 /// cannot be opened. No data is changed in this state.
 class StartupFailureApp extends StatelessWidget {
-  const StartupFailureApp({super.key, required this.error});
+  const StartupFailureApp({super.key, required this.error, this.logPath});
   final Object error;
+
+  /// The log file the failure was written to, if there is one.
+  final String? logPath;
 
   String get _message => switch (error) {
     final AppException e => e.message,
@@ -40,6 +43,14 @@ class StartupFailureApp extends StatelessWidget {
                 const Text(
                   'Your data has not been changed. If you recently went back to an older version of the app, install the newer version again.',
                 ).small().muted(),
+                if (logPath case final path?) ...[
+                  const SizedBox(height: Space.md),
+                  const Text('Details are in the log file, which stays on this computer:').small().muted(),
+                  SelectableText(
+                    path,
+                    style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                  ),
+                ],
               ],
             ),
           ),

@@ -17,6 +17,12 @@ part 'app_database.g.dart';
     PortForwards,
     Snippets,
     AppSettingsTable,
+    // v2
+    ActivityEvents,
+    Jobs,
+    JobLogs,
+    MetricSamples,
+    Endpoints,
   ],
 )
 class AppDatabase extends _$AppDatabase {

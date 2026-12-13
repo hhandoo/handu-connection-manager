@@ -7,15 +7,24 @@ import '../database/app_database.dart';
 /// Version history:
 ///   1 — initial schema (connections, groups, credentials, keys, known hosts,
 ///       history, forwards, snippets, terminal profiles, settings).
+///   2 — activity history, jobs and job logs, monitoring samples, saved
+///       non-SSH endpoints; `connections.execution_policy` (what the app
+///       may run on a server without a terminal), 'approval' for existing
+///       rows. Adds tables and that one column; no v1 row is rewritten.
+///
+/// Rules: steps only add tables, columns and indexes; a version that has
+/// been merged is never edited, a change gets a new version. Before an
+/// upgrade `DatabaseOpener` keeps a copy of the old database.
 ///
 /// To add version N+1: change the tables, bump [currentVersion], add a
-/// `case N:` block below that migrates from N to N+1, run
-/// `dart run drift_dev make-migrations` to dump the schema and regenerate
-/// the migration test helpers, then extend test/data/migration_test.dart.
+/// `case N:` block below that migrates from N to N+1, regenerate the code,
+/// dump the schema and regenerate the test helpers (DEVELOPMENT.md →
+/// Database migrations). test/data/database_test.dart then checks that
+/// every released schema upgrades to the new one.
 class AppMigrations {
   const AppMigrations._();
 
-  static const currentVersion = 1;
+  static const currentVersion = 2;
 
   static Future<void> run(AppDatabase db, Migrator m, int from, int to) async {
     if (from > to) {
@@ -33,7 +42,31 @@ class AppMigrations {
   /// Migrates from [version] to version + 1.
   static Future<void> _step(AppDatabase db, Migrator m, int version) async {
     switch (version) {
-      // case 1: await m.addColumn(db.connections, db.connections.newColumn);
+      case 1:
+        for (final table in <TableInfo<Table, Object?>>[
+          db.activityEvents,
+          db.jobs,
+          db.jobLogs,
+          db.metricSamples,
+          db.endpoints,
+        ]) {
+          await m.createTable(table);
+        }
+        for (final index in [
+          db.idxActivityAt,
+          db.idxActivityCategory,
+          db.idxActivityConnection,
+          db.idxJobsState,
+          db.idxJobsCreated,
+          db.idxJobLogsJob,
+          db.idxJobLogsAt,
+          db.idxMetricsConnection,
+          db.idxMetricsAt,
+          db.idxEndpointsGroup,
+        ]) {
+          await m.createIndex(index);
+        }
+        await m.addColumn(db.connections, db.connections.executionPolicy);
       default:
         throw StateError('No migration path from schema v$version');
     }

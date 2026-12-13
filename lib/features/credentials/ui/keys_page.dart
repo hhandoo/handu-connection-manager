@@ -11,6 +11,7 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
+import '../../../shared/widgets/skeleton.dart';
 import 'key_dialogs.dart';
 
 class KeysPage extends ConsumerWidget {
@@ -55,7 +56,7 @@ class KeysPage extends ConsumerWidget {
           ),
         Expanded(
           child: async.isLoading && keys.isEmpty
-              ? const LoadingState()
+              ? const SkeletonList()
               : keys.isEmpty
               ? EmptyState(
                   icon: LucideIcons.key,
