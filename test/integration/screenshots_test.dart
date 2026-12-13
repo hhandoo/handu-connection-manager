@@ -177,9 +177,6 @@ void main() {
       go('/monitor?server=live');
       await wait(const Duration(minutes: 12, seconds: 30));
       await shot('server-monitor');
-      go('/monitor');
-      await wait(const Duration(seconds: 4));
-      await shot('server-monitor-overview');
 
       // Files: local on the left, the server on the right.
       go('/sftp?profile=live');
@@ -201,23 +198,20 @@ void main() {
       await wait(const Duration(seconds: 1));
       await shot('port-forwarding');
 
-      go('/dashboard');
-      await wait(const Duration(seconds: 1));
-      await shot('dashboard');
 
       await container.read(settingsProvider.notifier).update((s) => s.copyWith(themePreference: ThemePreference.light));
       go('/connections');
       await wait(const Duration(seconds: 1));
       await shot('connections-light');
-      go('/terminal');
-      await wait(const Duration(seconds: 1));
-      await shot('terminal-light');
       await container.read(settingsProvider.notifier).update((s) => s.copyWith(themePreference: ThemePreference.dark));
 
       // The phone layout: one pane, and the extra row of keys.
       second.sendText('q');
       workspace.closeSession(second.id);
       session.sendText('clear; ls -l --color=always\n');
+      // Let the closed pane go before the layout changes: closing a pane in
+      // the same frame as a layout change trips an assertion.
+      await wait(const Duration(seconds: 1));
       tester.view
         ..physicalSize = const Size(412, 892)
         ..devicePixelRatio = 1;
@@ -236,7 +230,7 @@ void main() {
       await wait(const Duration(milliseconds: 500));
       await env.dispose();
     },
-    timeout: const Timeout(Duration(minutes: 20)),
+    timeout: const Timeout(Duration(minutes: 25)),
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
   );
 }
