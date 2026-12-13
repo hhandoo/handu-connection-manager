@@ -209,9 +209,6 @@ void main() {
       second.sendText('q');
       workspace.closeSession(second.id);
       session.sendText('clear; ls -l --color=always\n');
-      // Let the closed pane go before the layout changes: closing a pane in
-      // the same frame as a layout change trips an assertion.
-      await wait(const Duration(seconds: 1));
       tester.view
         ..physicalSize = const Size(412, 892)
         ..devicePixelRatio = 1;
