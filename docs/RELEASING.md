@@ -14,15 +14,21 @@ new version.
 
 ## Every release
 
-From an up-to-date `main` branch with everything committed:
+Every push to `main` publishes a release. `.github/workflows/release.yml`
+picks the next patch version after the latest release (v0.2.0, v0.2.1, …),
+tests and builds the app for Linux, Windows, macOS and Android, and, if all of
+that succeeds, creates the tag and publishes the release. Installed copies
+then offer it through the in-app updater.
 
-```bash
-tool/release.sh 0.2.0
-```
+- To start a new minor or major version, raise `version:` in `pubspec.yaml`
+  (for example to `0.3.0`) in the push: a version higher than the latest
+  release is used as it is.
+- Pushes that change only documentation (`*.md`, `docs/`) publish nothing,
+  nor does a commit whose message contains `[skip release]`.
+- `tool/release.sh 0.3.0` still works: it pushes a tag and that version is
+  released, once.
 
-The script runs the checks, asks for confirmation, sets the version, and pushes
-a tag named `v0.2.0`. GitHub Actions then tests and builds the app for Linux,
-Windows, macOS and Android. If all of that succeeds, it publishes a release with:
+A release has:
 
 | System | File |
 | --- | --- |
@@ -34,8 +40,8 @@ Windows, macOS and Android. If all of that succeeds, it publishes a release with
 | Other Linux | `…-linux-x64.AppImage`, `…-linux-x64.tar.gz` |
 | Checksums | `SHA256SUMS` |
 
-If a build fails, nothing is published. Fix the problem and release the next
-version number.
+If a build fails, nothing is published. Fix the problem and push again; the
+version that failed is used by the next release.
 
 - A version with a suffix, such as `1.0.0-beta.1`, is marked as a pre-release.
 - The text at the top of each release is in `.github/release-notes.md`. GitHub
