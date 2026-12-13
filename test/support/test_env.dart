@@ -5,6 +5,7 @@ import 'package:handu_connection_manager/data/database/app_database.dart';
 import 'package:handu_connection_manager/data/repositories/drift_repositories.dart';
 import 'package:handu_connection_manager/data/secure/secure_secret_store.dart';
 import 'package:handu_connection_manager/domain/entities/app_settings.dart';
+import 'package:handu_connection_manager/features/activity/activity_recorder.dart';
 import 'package:handu_connection_manager/features/credentials/credential_vault.dart';
 import 'package:handu_connection_manager/features/ssh/connection_manager.dart';
 import 'package:handu_connection_manager/features/ssh/host_key_verifier.dart';
@@ -33,11 +34,34 @@ class TestEnv {
   late final snippets = DriftSnippetRepository(db);
   late final terminalProfiles = DriftTerminalProfileRepository(db);
   late final settings = DriftSettingsRepository(db);
+  late final activity = DriftActivityRepository(db);
+  late final jobs = DriftJobRepository(db);
+  late final endpoints = DriftEndpointRepository(db);
 
-  late final vault = CredentialVault(secrets: secrets, credentials: credentials, keys: keys, sessionStore: session);
-  late final verifier = HostKeyVerifier(knownHosts, () => policy);
-  late final connector = SshConnector(vault: vault, verifier: verifier, history: history, keys: keys);
-  late final manager = ConnectionManager(connector: connector, history: history, connections: connections);
+  /// Records into [activity], as the app does.
+  late final recorder = ActivityRecorder(activity);
+
+  late final vault = CredentialVault(
+    secrets: secrets,
+    credentials: credentials,
+    keys: keys,
+    sessionStore: session,
+    activity: recorder,
+  );
+  late final verifier = HostKeyVerifier(knownHosts, () => policy, activity: recorder);
+  late final connector = SshConnector(
+    vault: vault,
+    verifier: verifier,
+    history: history,
+    keys: keys,
+    activity: recorder,
+  );
+  late final manager = ConnectionManager(
+    connector: connector,
+    history: history,
+    connections: connections,
+    activity: recorder,
+  );
 
   Future<void> dispose() async {
     await manager.dispose();

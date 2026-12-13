@@ -8,6 +8,7 @@ import 'package:handu_connection_manager/shared/dialogs/app_dialogs.dart';
 import 'package:handu_connection_manager/app/app.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/features/settings/ui/settings_page.dart';
 import 'package:handu_connection_manager/core/platform/platform_info.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
 import 'package:handu_connection_manager/domain/services/known_hosts.dart';
@@ -58,17 +59,7 @@ void main() {
           expect(error, isNull, reason: '${d.path} at $size: $error');
           expectNoOverflow(tester, reason: '${d.path} at $size');
         }
-        for (final s in [
-          'general',
-          'appearance',
-          'terminal',
-          'ssh',
-          'security',
-          'data',
-          'diagnostics',
-          'shortcuts',
-          'about',
-        ]) {
+        for (final s in SettingsSection.values.map((s) => s.name)) {
           rootNavigatorKey.currentContext!.go('/settings?section=$s');
           await settle(tester);
           final error = tester.takeException();
@@ -117,6 +108,31 @@ void main() {
     expect((saved.host, saved.username, saved.name, saved.port), ('new.example.com', 'alice', 'new.example.com', 22));
     expect(find.text('new.example.com'), findsWidgets);
     expect(tester.takeException(), isNull);
+    await finish(tester, env);
+  });
+
+  testApp('the editor sets which commands the app may run on a server', (tester) async {
+    final env = await pumpApp(tester, data: true, location: '/connections?id=c1');
+    expect(find.text('App commands'), findsOneWidget);
+    expect(find.text('Ask before changes'), findsOneWidget, reason: 'the standard for saved connections');
+    await tester.tap(find.widgetWithText(OutlineButton, 'Edit'));
+    await settle(tester);
+
+    final inDialog = find.descendant(of: find.byType(AppDialog), matching: find.text('Ask before changes'));
+    await tester.ensureVisible(inDialog);
+    await settle(tester);
+    await tester.tap(inDialog);
+    await settle(tester);
+    await tester.tap(find.text('Read-only').last);
+    await settle(tester);
+    expect(find.textContaining('Only commands known to be read-only run'), findsOneWidget);
+    expectNoOverflow(tester);
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+
+    final saved = (await tester.runAsync(() => env.connections.getById('c1')))!;
+    expect(saved.executionPolicy, ExecutionPolicy.readOnly);
+    expect(find.text('Read-only'), findsOneWidget, reason: 'the details show the new policy');
     await finish(tester, env);
   });
 

@@ -7,6 +7,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
 import '../../domain/services/ssh_key_codec.dart';
+import '../activity/activity_recorder.dart';
 
 final _log = Logger('vault');
 
@@ -17,12 +18,32 @@ final _log = Logger('vault');
 /// so a crash can at worst leave an orphaned secret, never a row that
 /// points to nothing. Deletion removes the row first, then the secret.
 class CredentialVault {
-  CredentialVault({required this.secrets, required this.credentials, required this.keys, SecretStore? sessionStore})
-    : _session = sessionStore;
+  CredentialVault({
+    required this.secrets,
+    required this.credentials,
+    required this.keys,
+    SecretStore? sessionStore,
+    this.activity,
+  }) : _session = sessionStore;
 
   final SecretStore secrets;
   final CredentialRepository credentials;
   final SshKeyRepository keys;
+
+  /// Records which credentials and keys were added, changed or removed (never
+  /// their values) in the local activity history.
+  final ActivityRecorder? activity;
+
+  Future<void> _record(String action, String summary, {Map<String, Object?> details = const {}, String? secret}) =>
+      activity?.record(
+        ActivityCategory.credential,
+        action,
+        outcome: ActivityOutcome.success,
+        summary: summary,
+        details: details,
+        secrets: [secret],
+      ) ??
+      Future.value();
 
   /// Optional in-memory cache for secrets the user entered with
   /// "don't remember" during this session.
@@ -52,6 +73,14 @@ class CredentialVault {
         CredentialMetadata(id: id, label: label, username: username, secretRef: ref, createdAt: now, updatedAt: now);
     await credentials.upsert(meta);
     _log.event('Password credential saved', {'credentialId': id});
+    final changed = password != null && password.isNotEmpty;
+    await _record(
+      existing == null ? 'credential_added' : 'credential_updated',
+      existing == null
+          ? 'Saved the password "${meta.label}"'
+          : 'Updated the password "${meta.label}"${changed ? ' (new password)' : ''}',
+      secret: password,
+    );
     return meta;
   }
 
@@ -67,6 +96,7 @@ class CredentialVault {
     await credentials.delete(credentialId);
     await secrets.delete(meta.secretRef);
     _log.event('Credential deleted', {'credentialId': credentialId});
+    await _record('credential_deleted', 'Deleted the password "${meta.label}"');
   }
 
   // --------------------------------------------------------------------- keys
@@ -118,6 +148,12 @@ class CredentialVault {
       rethrow;
     }
     _log.event('SSH key stored', {'keyId': id, 'algorithm': info.algorithm, 'fingerprint': info.fingerprint});
+    await _record(
+      source == SshKeySource.generated ? 'key_generated' : 'key_imported',
+      '${source == SshKeySource.generated ? 'Generated' : 'Imported'} the SSH key "${meta.label}"',
+      details: {'algorithm': info.algorithm, 'fingerprint': info.fingerprint},
+      secret: passphrase,
+    );
     return meta;
   }
 
@@ -159,6 +195,11 @@ class CredentialVault {
     await secrets.write(ref, passphrase);
     final updated = key.copyWith(passphraseRef: () => ref, updatedAt: DateTime.now());
     await keys.upsert(updated);
+    await _record(
+      'key_passphrase_saved',
+      'Saved the passphrase of the SSH key "${key.label}" in the system credential store',
+      secret: passphrase,
+    );
     return updated;
   }
 
@@ -167,6 +208,7 @@ class CredentialVault {
     await _session?.delete('session.key.${key.id}.passphrase');
     final updated = key.copyWith(passphraseRef: () => null, updatedAt: DateTime.now());
     await keys.upsert(updated);
+    await _record('key_passphrase_forgotten', 'Forgot the saved passphrase of the SSH key "${key.label}"');
     return updated;
   }
 
@@ -180,6 +222,7 @@ class CredentialVault {
     await secrets.delete(meta.privateKeyRef);
     if (meta.passphraseRef != null) await secrets.delete(meta.passphraseRef!);
     _log.event('SSH key deleted', {'keyId': keyId});
+    await _record('key_deleted', 'Deleted the SSH key "${meta.label}"', details: {'fingerprint': meta.fingerprint});
   }
 
   /// Session-only password cache (used when the user types a password and

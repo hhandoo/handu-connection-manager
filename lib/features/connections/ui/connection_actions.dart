@@ -11,6 +11,7 @@ import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
+import '../../protocols/ui/reachability_dialog.dart';
 import '../../terminal/workspace_controller.dart';
 import 'connection_editor.dart';
 
@@ -39,13 +40,24 @@ Future<void> deleteProfile(BuildContext context, WidgetRef ref, ConnectionProfil
     context,
     title: 'Delete "${p.name}"?',
     message:
-        'The connection, its port-forwarding rules and its history are removed. '
+        'The connection and its port-forwarding rules are removed. Its session history and activity stay, '
+        'without the link; clear them in Settings → Backup & data. '
         'Saved passwords and keys stay under Credentials and SSH keys.',
     confirmLabel: 'Delete',
     destructive: true,
   );
   if (!ok || !context.mounted) return;
-  await guarded(context, () => ref.read(connectionRepositoryProvider).delete(p.id));
+  final activity = ref.read(activityRecorderProvider);
+  await guarded(context, () async {
+    await ref.read(connectionRepositoryProvider).delete(p.id);
+    await activity.record(
+      ActivityCategory.configuration,
+      'connection_deleted',
+      outcome: ActivityOutcome.success,
+      summary: 'Deleted the connection "${p.name}"',
+      target: p.displayAddress,
+    );
+  });
 }
 
 List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionProfile p) => [
@@ -58,6 +70,11 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
     leading: const Icon(LucideIcons.hardDrive, size: 14),
     onPressed: (_) => context.go('/sftp?profile=${p.id}'),
     child: const Text('Open SFTP'),
+  ),
+  MenuButton(
+    leading: const Icon(LucideIcons.radar, size: 14),
+    onPressed: (_) => showReachabilityCheck(context, p),
+    child: const Text('Check reachability'),
   ),
   const MenuDivider(),
   MenuButton(

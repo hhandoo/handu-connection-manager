@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/legacy.dart';
 
+import '../core/logging/log_file.dart';
+import '../core/platform/capabilities.dart';
+import '../features/activity/activity_recorder.dart';
+import '../features/activity/retention.dart';
 import '../data/database/app_database.dart';
 import '../data/repositories/drift_repositories.dart';
 import '../data/secure/secure_secret_store.dart';
@@ -39,14 +43,32 @@ final secretStoreStatusProvider = Provider<SecretStoreStatus>(
 );
 
 class StartupInfo {
-  const StartupInfo({this.databasePath = '', this.recoveredDatabase, this.version = '', this.buildNumber = ''});
+  const StartupInfo({
+    this.databasePath = '',
+    this.recoveredDatabase,
+    this.upgradeCopy,
+    this.version = '',
+    this.buildNumber = '',
+  });
   final String databasePath;
   final String? recoveredDatabase;
+
+  /// The copy of the database kept before this start upgraded its schema.
+  final String? upgradeCopy;
   final String version;
   final String buildNumber;
 }
 
 final startupInfoProvider = Provider<StartupInfo>((ref) => const StartupInfo());
+
+/// The rotating log file in the data folder, whether or not it is being
+/// written to (see `AppSettings.keepLogFile`). Null where there is none, as
+/// in widget tests.
+final logFileProvider = Provider<LogFile?>((ref) => null);
+
+/// What this operating system and computer support. Tests override it to
+/// render other platforms.
+final capabilityRegistryProvider = Provider<CapabilityRegistry>((ref) => CapabilityRegistry());
 
 // --------------------------------------------------------------- repositories
 
@@ -78,6 +100,16 @@ final terminalProfileRepositoryProvider = Provider<TerminalProfileRepository>(
 final settingsRepositoryProvider = Provider<SettingsRepository>(
   (ref) => DriftSettingsRepository(ref.watch(databaseProvider)),
 );
+final activityRepositoryProvider = Provider<ActivityRepository>(
+  (ref) => DriftActivityRepository(ref.watch(databaseProvider)),
+);
+final jobRepositoryProvider = Provider<JobRepository>((ref) => DriftJobRepository(ref.watch(databaseProvider)));
+final endpointRepositoryProvider = Provider<EndpointRepository>(
+  (ref) => DriftEndpointRepository(ref.watch(databaseProvider)),
+);
+final metricRepositoryProvider = Provider<MetricRepository>(
+  (ref) => DriftMetricRepository(ref.watch(databaseProvider)),
+);
 
 // ---------------------------------------------------------------- live lists
 
@@ -96,6 +128,7 @@ final recentHistoryProvider = StreamProvider<List<SessionHistoryEntry>>(
 final forwardRulesProvider = StreamProvider<List<PortForwardRule>>(
   (ref) => ref.watch(forwardRepositoryProvider).watchAll(),
 );
+final endpointsProvider = StreamProvider<List<Endpoint>>((ref) => ref.watch(endpointRepositoryProvider).watchAll());
 final snippetsProvider = StreamProvider<List<CommandSnippet>>((ref) => ref.watch(snippetRepositoryProvider).watchAll());
 final terminalProfilesProvider = StreamProvider<List<TerminalProfile>>(
   (ref) => ref.watch(terminalProfileRepositoryProvider).watchAll(),
@@ -131,17 +164,41 @@ final settingsProvider = NotifierProvider<SettingsController, AppSettings>(Setti
 
 // -------------------------------------------------------------- application
 
+/// Writes the local activity history; records nothing while the user has
+/// turned it off in Settings → Backup & data.
+final activityRecorderProvider = Provider<ActivityRecorder>(
+  (ref) =>
+      ActivityRecorder(ref.watch(activityRepositoryProvider), enabled: () => ref.read(settingsProvider).recordActivity),
+);
+
+/// Prunes local history; started by the app shell.
+final retentionServiceProvider = Provider<RetentionService>((ref) {
+  final service = RetentionService(
+    activity: ref.watch(activityRepositoryProvider),
+    jobs: ref.watch(jobRepositoryProvider),
+    metrics: ref.watch(metricRepositoryProvider),
+    settings: () => ref.read(settingsProvider),
+  );
+  ref.onDispose(service.stop);
+  return service;
+});
+
 final credentialVaultProvider = Provider<CredentialVault>(
   (ref) => CredentialVault(
     secrets: ref.watch(secretStoreProvider),
     credentials: ref.watch(credentialRepositoryProvider),
     keys: ref.watch(sshKeyRepositoryProvider),
     sessionStore: ref.watch(sessionSecretStoreProvider),
+    activity: ref.watch(activityRecorderProvider),
   ),
 );
 
 final hostKeyVerifierProvider = Provider<HostKeyVerifier>(
-  (ref) => HostKeyVerifier(ref.watch(knownHostRepositoryProvider), () => ref.read(settingsProvider).hostKeyPolicy),
+  (ref) => HostKeyVerifier(
+    ref.watch(knownHostRepositoryProvider),
+    () => ref.read(settingsProvider).hostKeyPolicy,
+    activity: ref.watch(activityRecorderProvider),
+  ),
 );
 
 final sshConnectorProvider = Provider<SshConnector>(
@@ -150,6 +207,7 @@ final sshConnectorProvider = Provider<SshConnector>(
     verifier: ref.watch(hostKeyVerifierProvider),
     history: ref.watch(historyRepositoryProvider),
     keys: ref.watch(sshKeyRepositoryProvider),
+    activity: ref.watch(activityRecorderProvider),
   ),
 );
 
@@ -158,6 +216,7 @@ final connectionManagerProvider = Provider<ConnectionManager>((ref) {
     connector: ref.watch(sshConnectorProvider),
     history: ref.watch(historyRepositoryProvider),
     connections: ref.watch(connectionRepositoryProvider),
+    activity: ref.watch(activityRecorderProvider),
   );
   ref.onDispose(manager.dispose);
   return manager;
@@ -173,9 +232,13 @@ final targetResolverProvider = Provider<SshTargetResolver>(
   (ref) => SshTargetResolver(ref.watch(connectionRepositoryProvider)),
 );
 
-final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) => TransferQueue());
+final transferQueueProvider = ChangeNotifierProvider<TransferQueue>(
+  (ref) => TransferQueue(activity: ref.watch(activityRecorderProvider)),
+);
 
-final forwardingServiceProvider = ChangeNotifierProvider<ForwardingService>((ref) => ForwardingService());
+final forwardingServiceProvider = ChangeNotifierProvider<ForwardingService>(
+  (ref) => ForwardingService(activity: ref.watch(activityRecorderProvider)),
+);
 
 final backupServiceProvider = Provider<BackupService>(
   (ref) => BackupService(
@@ -189,6 +252,8 @@ final backupServiceProvider = Provider<BackupService>(
     terminalProfiles: ref.watch(terminalProfileRepositoryProvider),
     secrets: ref.watch(secretStoreProvider),
     transaction: ref.watch(databaseProvider).transaction,
+    endpoints: ref.watch(endpointRepositoryProvider),
+    activity: ref.watch(activityRecorderProvider),
   ),
 );
 

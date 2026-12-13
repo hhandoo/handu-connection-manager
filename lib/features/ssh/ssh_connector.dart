@@ -10,11 +10,13 @@ import '../../core/platform/platform_info.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/redaction.dart';
+import '../../domain/entities/activity_event.dart';
 import '../../domain/entities/connection_profile.dart';
 import '../../domain/entities/session_history.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/known_hosts.dart';
 import '../../domain/services/ssh_key_codec.dart';
+import '../activity/activity_recorder.dart';
 import '../credentials/credential_vault.dart';
 import 'host_key_verifier.dart';
 import 'ssh_agent_client.dart';
@@ -67,6 +69,7 @@ class SshConnector {
     required this.verifier,
     required this.history,
     required this.keys,
+    this.activity,
     SshAgentClient? agent,
     SocketFactory? socketFactory,
   }) : _agent = agent ?? SshAgentClient(),
@@ -76,6 +79,9 @@ class SshConnector {
   final HostKeyVerifier verifier;
   final SessionHistoryRepository history;
   final SshKeyRepository keys;
+
+  /// Records connection attempts in the local activity history.
+  final ActivityRecorder? activity;
   final SshAgentClient _agent;
   final SocketFactory _socketFactory;
   static const _uuid = Uuid();
@@ -122,6 +128,16 @@ class SshConnector {
         'hops': target.jumpChain.length,
         'ms': sw.elapsedMilliseconds,
       });
+      await activity?.record(
+        ActivityCategory.connection,
+        'connect',
+        outcome: ActivityOutcome.success,
+        summary: 'Connected to ${target.label}',
+        connectionId: target.profileId,
+        target: _address(target),
+        duration: sw.elapsed,
+        details: {if (target.jumpChain.isNotEmpty) 'jumpHosts': target.jumpChain.length},
+      );
       return SshConnection(
         id: _uuid.v4(),
         target: target,
@@ -145,6 +161,18 @@ class SshConnector {
         );
         if (failure.kind == FailureKind.unknown) _log.failure('Unexpected connection error', error: e, stackTrace: st);
       }
+      if (failure.kind != FailureKind.cancelled) {
+        final auth = failure.kind == FailureKind.authentication;
+        await activity?.record(
+          auth ? ActivityCategory.authentication : ActivityCategory.connection,
+          auth ? 'authentication_failed' : 'connect_failed',
+          outcome: ActivityOutcome.failure,
+          summary: '${auth ? 'Authentication failed for' : 'Could not connect to'} ${target.label}: ${failure.message}',
+          connectionId: target.profileId,
+          target: _address(target),
+          details: {'kind': failure.kind.name},
+        );
+      }
       if (target.profileId != null && failure.kind != FailureKind.cancelled) {
         await _record(
           SessionHistoryEntry(
@@ -163,6 +191,8 @@ class SshConnector {
       throw failure;
     }
   }
+
+  static String _address(SshTarget t) => '${t.username}@${t.host}${t.port == 22 ? '' : ':${t.port}'}';
 
   /// History is best effort: a failed write (for example because the profile
   /// was deleted meanwhile) must neither leak a live connection nor replace

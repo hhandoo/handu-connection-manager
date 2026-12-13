@@ -69,6 +69,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   late String? _jumpHostId = _base?.jumpHostId;
   late String? _terminalProfileId = _base?.terminalProfileId;
   late EnvironmentTag _env = _base?.environment ?? EnvironmentTag.none;
+  late ExecutionPolicy _policy = _base?.executionPolicy ?? ExecutionPolicy.standard;
   late bool _favorite = _base?.favorite ?? false;
   late bool _compression = _base?.compression ?? ref.read(settingsProvider).compression;
   bool _savePassword = true;
@@ -183,6 +184,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         jumpHostId: _jumpHostId,
         proxyJump: _proxyJump.text.trim(),
         environment: _env,
+        executionPolicy: _policy,
         metadata: metadata,
         favorite: _favorite,
         sortOrder: widget.existing?.sortOrder ?? 0,
@@ -206,6 +208,16 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         }
       }
       await ref.read(connectionRepositoryProvider).upsert(profile);
+      await ref
+          .read(activityRecorderProvider)
+          .record(
+            ActivityCategory.configuration,
+            widget.existing == null ? 'connection_added' : 'connection_updated',
+            outcome: ActivityOutcome.success,
+            summary: '${widget.existing == null ? 'Added' : 'Changed'} the connection "${profile.name}"',
+            connectionId: profile.id,
+            target: profile.displayAddress,
+          );
       if (mounted) Navigator.of(context).pop(profile);
     } on Object catch (e) {
       if (mounted) showError(context, e, title: 'Could not save');
@@ -473,6 +485,21 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
           const SizedBox(height: 2),
           const Text(
             'The SSH library used does not implement zlib compression yet; the preference is saved and exported to ssh_config but has no effect on connections.',
+          ).xSmall().muted(),
+          _section('Commands from the app'),
+          LabeledField(
+            label: 'Commands run without a terminal',
+            child: AppSelect<ExecutionPolicy>(
+              value: _policy,
+              options: ExecutionPolicy.values,
+              label: (p) => p.label,
+              onChanged: (v) => setState(() => _policy = v ?? _policy),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${_policy.description} It applies to every command the app runs for you without a terminal, '
+            'such as a snippet run in the background. What you type in a terminal is not affected.',
           ).xSmall().muted(),
           _section('Metadata'),
           _field(

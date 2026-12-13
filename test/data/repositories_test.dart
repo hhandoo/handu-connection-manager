@@ -67,7 +67,48 @@ void main() {
     terminalProfiles: e.terminalProfiles,
     secrets: e.secrets,
     transaction: e.db.transaction,
+    endpoints: e.endpoints,
   );
+
+  Endpoint endpoint(String id, {String name = 'Grafana', String? group, String? pin, String protocol = 'https'}) =>
+      Endpoint(
+        id: id,
+        name: name,
+        protocol: protocol,
+        host: 'grafana.lan',
+        port: 3000,
+        groupId: group,
+        tags: const ['monitoring'],
+        options: HttpEndpointOptions(path: '/api/health?verbose=1', pinnedCertificate: pin).toJson(),
+        description: 'notes',
+        createdAt: at,
+        updatedAt: at,
+      );
+
+  test('endpoints: CRUD, options, ordering by name, last use', () async {
+    await env.endpoints.upsert(endpoint('b', name: 'zabbix'));
+    await env.endpoints.upsert(endpoint('a', pin: 'ab' * 32));
+    var all = await env.endpoints.getAll();
+    expect(all.map((e) => e.name), ['Grafana', 'zabbix']);
+    final a = (await env.endpoints.getById('a'))!;
+    expect(a.uri.toString(), 'https://grafana.lan:3000/api/health?verbose=1');
+    expect(a.http.pinnedCertificate, 'ab' * 32);
+    expect(a.tags, ['monitoring']);
+    expect((a.description, a.lastUsedAt), ('notes', null));
+    await env.endpoints.markUsed('a', at);
+    expect((await env.endpoints.getById('a'))!.lastUsedAt, at);
+    await env.endpoints.delete('b');
+    all = await env.endpoints.getAll();
+    expect(all.map((e) => e.id), ['a']);
+    expect(await env.endpoints.getById('b'), isNull);
+  });
+
+  test('endpoints keep their row when the group goes, without the link', () async {
+    await env.groups.upsert(const ConnectionGroup(id: 'g', name: 'G'));
+    await env.endpoints.upsert(endpoint('a', group: 'g'));
+    await env.groups.delete('g');
+    expect((await env.endpoints.getById('a'))!.groupId, isNull);
+  });
 
   test('connections: CRUD, favourites, usage counters', () async {
     await env.connections.upsert(profile('a'));
@@ -215,6 +256,74 @@ void main() {
       expect(s.warnings.single, contains('password'));
       final web = (await other.connections.getById('web'))!;
       expect((web.jumpHostId, web.groupId, web.credentialId), ('bastion', 'g2', null));
+    });
+
+    test('endpoints and their trusted certificates are exported and imported', () async {
+      await fill();
+      await env.endpoints.upsert(endpoint('e1', group: 'g1', pin: 'cd' * 32));
+      await env.endpoints.upsert(endpoint('e2', name: 'Telnet box', protocol: 'telnet-from-the-future'));
+      // Written by hand: the app refuses such an address.
+      await env.endpoints.upsert(
+        endpoint('e3', name: 'Leaky').copyWith(options: const HttpEndpointOptions(path: '/?token=abc').toJson()),
+      );
+      final text = await backup(env).export(const ExportOptions());
+      final other = TestEnv();
+      addTearDown(other.dispose);
+      final s = await backup(other).import(text);
+      expect(s.endpoints, 1);
+      expect(s.toString(), endsWith(', 1 endpoints'));
+      expect(s.warnings, contains(contains('"Telnet box": telnet-from-the-future endpoints are not supported')));
+      final e1 = (await other.endpoints.getById('e1'))!;
+      expect((e1.groupId, e1.http.pinnedCertificate, e1.uri.path), ('g1', 'cd' * 32, '/api/health'));
+      expect(await other.endpoints.getById('e2'), isNull);
+      expect(s.warnings, contains(contains('"Leaky": skipped, The address contains a "token" parameter')));
+      expect(await other.endpoints.getById('e3'), isNull);
+    });
+
+    test('an export without endpoints imports as before', () async {
+      await fill();
+      final doc = jsonDecode(await backup(env).export(const ExportOptions())) as Map<String, Object?>;
+      (doc['data']! as Map<String, Object?>).remove('endpoints');
+      final other = TestEnv();
+      addTearDown(other.dispose);
+      final s = await backup(other).import(jsonEncode(doc));
+      expect((s.connections, s.endpoints), (2, 0));
+      expect(s.toString(), isNot(contains('endpoints')));
+    });
+
+    test('an import never loosens what the app may run on a server', () async {
+      await fill();
+      await env.connections.upsert(
+        (await env.connections.getById('web'))!.copyWith(executionPolicy: ExecutionPolicy.off),
+      );
+      final doc = jsonDecode(await backup(env).export(const ExportOptions())) as Map<String, Object?>;
+      final rows = (doc['data']! as Map<String, Object?>)['connections']! as List;
+      final web = rows.cast<Map<String, Object?>>().singleWhere((r) => r['id'] == 'web');
+      expect(web['executionPolicy'], 'off');
+
+      // A file from before policies existed, imported where "web" is stricter.
+      for (final r in rows.cast<Map<String, Object?>>()) {
+        r.remove('executionPolicy');
+      }
+      final other = TestEnv();
+      addTearDown(other.dispose);
+      await other.connections.upsert(profile('web').copyWith(executionPolicy: ExecutionPolicy.readOnly));
+      final s = await backup(other).import(jsonEncode(doc));
+      expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.readOnly);
+      expect((await other.connections.getById('bastion'))!.executionPolicy, ExecutionPolicy.approval);
+      expect(s.warnings, contains(contains('"web": kept "Read-only" for commands from the app')));
+      expect(s.warnings.where((w) => w.contains('commands from the app')), hasLength(1));
+
+      // A stricter file is applied, and says nothing.
+      web['executionPolicy'] = 'off';
+      final again = await backup(other).import(jsonEncode(doc));
+      expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.off);
+      expect(again.warnings.where((w) => w.contains('commands from the app')), isEmpty);
+
+      // A value this version does not know reads as the strictest.
+      web['executionPolicy'] = 'from-the-future';
+      await backup(other).import(jsonEncode(doc));
+      expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.off);
     });
 
     test('secrets are refused without a passphrase', () async {

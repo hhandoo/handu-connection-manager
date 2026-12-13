@@ -10,6 +10,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../core/logging/app_logger.dart';
+import '../core/logging/log_file.dart';
 import '../core/platform/app_window.dart';
 import '../core/platform/platform_info.dart';
 import '../data/database/database_opener.dart';
@@ -36,11 +37,11 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
   AppLogging.init(level: kDebugMode ? Level.FINE : Level.INFO, echoToConsole: kDebugMode);
 
   FlutterError.onError = (details) {
-    _log.failure('Unhandled Flutter error', error: details.exception);
+    _log.failure('Unhandled Flutter error', error: details.exception, stackTrace: details.stack);
     if (kDebugMode) FlutterError.presentError(details);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    _log.failure('Unhandled error', error: error);
+    _log.failure('Unhandled error', error: error, stackTrace: stack);
     return true;
   };
 
@@ -50,23 +51,40 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
   } on Object catch (e, st) {
     // Never leave the user with a blank window.
     _log.failure('Startup failed', error: e, stackTrace: st);
-    runApp(StartupFailureApp(error: e));
+    // Point to the log file only once the failure is in it.
+    final logFile = AppLogging.file;
+    if (logFile != null) await logFile.flush();
+    final written = logFile != null && logFile.isActive;
+    runApp(StartupFailureApp(error: e, logPath: written ? logFile.path : null));
   }
 }
 
 Future<void> _start(Directory? dataDirectory) async {
   final dataDir = dataDirectory ?? await getApplicationSupportDirectory();
-  if (PlatformInfo.isAndroid) {
-    final files = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'Phone files'));
-    await files.create(recursive: true);
-    PlatformInfo.mobileFilesDirectory = files.path;
+  final logFile = LogFile(Directory(p.join(dataDir.path, LogFile.folderName)));
+  final AppSettings settings;
+  final DatabaseOpenResult opened;
+  try {
+    if (PlatformInfo.isAndroid) {
+      final files = Directory(p.join((await getApplicationDocumentsDirectory()).path, 'Phone files'));
+      await files.create(recursive: true);
+      PlatformInfo.mobileFilesDirectory = files.path;
+    }
+    opened = await DatabaseOpener.open(dataDir);
+    settings = await SettingsController.load(DriftSettingsRepository(opened.database));
+  } on Object {
+    // The settings could not be read, so whether the user keeps a log file
+    // is unknown: keep it (the default) so the failure can be looked at
+    // after a restart.
+    await AppLogging.attachFile(logFile, includeEarlier: true);
+    rethrow;
   }
-  final opened = await DatabaseOpener.open(dataDir);
+  if (settings.keepLogFile) await AppLogging.attachFile(logFile, includeEarlier: true);
+
   final secrets = SecureSecretStore();
   final status = await secrets.probe();
   if (!status.isAvailable) _log.warn('Credential store unavailable', context: {'detail': status.detail});
 
-  final settings = await SettingsController.load(DriftSettingsRepository(opened.database));
   var version = '0.1.0';
   var build = '1';
   try {
@@ -84,12 +102,14 @@ Future<void> _start(Directory? dataDirectory) async {
         databaseProvider.overrideWithValue(opened.database),
         secretStoreProvider.overrideWithValue(secrets),
         secretStoreStatusProvider.overrideWithValue(status),
+        logFileProvider.overrideWithValue(logFile),
         initialSettingsProvider.overrideWithValue(settings),
         sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
         startupInfoProvider.overrideWithValue(
           StartupInfo(
             databasePath: opened.file.path,
             recoveredDatabase: opened.recoveredFrom,
+            upgradeCopy: opened.upgradeCopy,
             version: version,
             buildNumber: build,
           ),

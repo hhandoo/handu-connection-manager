@@ -10,6 +10,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/security/path_guard.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -174,9 +175,16 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     if (list == null) return;
     final queue = ref.read(transferQueueProvider);
     for (final e in list) {
+      final String localPath;
+      try {
+        localPath = PathGuard.child(dir, e.name);
+      } on AppException catch (err) {
+        if (mounted) showError(context, err);
+        continue;
+      }
       queue.enqueue(
         direction: TransferDirection.download,
-        localPath: p.join(dir, e.name),
+        localPath: localPath,
         remotePath: e.path,
         isDirectory: e.isDirectory,
         connection: conn,

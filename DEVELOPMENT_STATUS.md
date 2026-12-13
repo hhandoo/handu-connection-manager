@@ -1,19 +1,26 @@
 # Development status
 
-Last updated: 2026-12-12, version 0.1.0.
+Last updated: 2026-12-13, version 0.1.0.
 
 **Summary:** every feature below is implemented on Linux, macOS, Windows and
 Android. Linux and Android have been used by hand as well as tested. The macOS
 and Windows builds pass their tests and package in CI, but nobody has used them
 on a real computer yet. Nothing has been released.
 
+Work toward the infrastructure workstation ([PRODUCT_VISION.md](PRODUCT_VISION.md))
+is under way: phase 1 steps 1.1 to 1.11 and phase 2 step 2.1 of
+[IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) are done and listed under
+"Phase 1 foundations" and "Phase 2" below. It is not committed yet and has not
+been used by hand; [FEATURE_MATRIX.md](FEATURE_MATRIX.md) tracks every row.
+
 ## Checks
 
 | Check | Result |
 | --- | --- |
 | `flutter analyze` | No issues |
-| `flutter test` (Debian 13, OpenSSH 10.0) | 144 passed, 5 skipped |
-| Skipped here, run in CI | `tmux`, `htop` and 3 password-login tests |
+| `flutter test` (Debian 13, OpenSSH 10.0) | 144 passed, 5 skipped (version 0.1.0) |
+| `flutter test` (Ubuntu 24.04, OpenSSH 9.6) | 558 passed, 3 skipped (with the phase 1 work and phase 2 step 2.1) |
+| Skipped here, run in CI | 3 password-login tests (they need a server that checks passwords) |
 | Linux | Builds and starts (Debian 13, KDE). `flutter test integration_test -d linux` passed: native window, GNOME Keyring, connect, restart, reconnect |
 | macOS, Windows | Build, tests and packaging passed in CI for the desktop version. Not used by hand |
 | Android | Release build on an Android 16 emulator, by hand; see below. Not tried on a real phone |
@@ -50,6 +57,43 @@ OpenSSH server.
 | App lock, command palette, terminal profiles | Tested |
 | Android: every page and dialog at phone size, menus, Back | Tested |
 | Android: background sessions, files, on-screen keyboard | Checked by hand on an emulator |
+
+## Phase 1 foundations (not released)
+
+| Area | State |
+| --- | --- |
+| Local-only: inventory of every network call, offline start with sockets trapped, local-endpoint policy | Tested |
+| Shell quoting, input validators, command risk classification, path guard against `../` in downloads | Tested |
+| Platform capabilities (Settings → Platform) | Tested |
+| Running commands over SSH: output limits, time limits, cancel, sudo with a password that never appears on a command line; a stopped command's process group is killed on the server | Tested against OpenSSH with a stand-in `sudo` |
+| Database version 2 with a copy of the old database before upgrading | Tested: every v1 row kept, three copies kept |
+| Activity history: recording, search, filters, details, CSV and JSON export, retention, off switch | Tested (unit, widget, OpenSSH) |
+| Background jobs: Jobs page, snippets run on a chosen server, cancel, time limit, retry rules, interrupted jobs after a crash | Tested (unit, widget) |
+| Closing the app stops running jobs and closes connections | Tested in a widget test; not yet checked by hand on each desktop system |
+| Endpoints page: saved HTTP and HTTPS services, check, check all, open in the browser; addresses with passwords or tokens refused; in backups | Tested (unit, widget, local HTTP and TLS servers) |
+| Trusting a self-signed certificate by its SHA-256, compared with the server's own certificate before anything is sent; changed certificates refused | Tested with openssl-made certificates, including a pinned authority that must not vouch for another certificate |
+| "Check reachability" of a saved connection: SSH version and connect time without logging in; through jump hosts, the first hop | Tested (unit, widget, OpenSSH) |
+| Terminal reconnect waits: 2 s doubling to at most a minute, with jitter (was unbounded) | Tested (unit) |
+| Sidebar sections fold from their heading and stay folded; a folded section still shows the open page and how much live work it hides | Tested (widget, desktop and phone menu) |
+| Shared widgets for the coming modules: time-series chart with tooltip, keyboard and table view; sparkline; usage bar; sortable table; stat tile; loading skeleton | Tested (unit, widget) and looked at in light and dark. Only the stat tiles and skeletons are on screen so far |
+| Log file: the redacted log also goes to `logs/` in the data folder, at most 3 files of 1 MB; Diagnostics shows earlier sessions, can turn the file off and delete it; the report includes earlier sessions and leaves the computer only when copied or saved | Tested (unit, widget with real files); looked at in light and dark. Not yet checked by hand after a real crash |
+| Redaction of long texts: a 20 KB hex dump took 3 s (time grew with the square of the length); now milliseconds, and a log record redacts at most 32,000 characters | Tested (unit) |
+| Commands from the app, per saved server: ask before changes (default), read-only, or off. The run dialog shows what a command can do and offers "Approve and run"; the job checks again before sending; "Run again" asks again; an import never loosens a server's setting | Tested (unit, widget, OpenSSH). Background commands are the only commands the app runs outside a terminal so far |
+| Fixed: on a phone that opened on a page without a connection list (Snippets, Settings), "Run in the background" said "Save a connection first." and the command palette listed no connections or snippets the first time; both now read the saved lists from the database. The palette problem was in 0.1.0 | Tested (phone widget tests) |
+
+## Phase 2 (not released)
+
+| Area | State |
+| --- | --- |
+| Monitoring data from Linux servers over SSH (step 2.1): one read-only script per poll reads CPU (all and per processor, steal, I/O wait), memory and swap, load, uptime, network counters, filesystems with inodes, temperatures and every process. Rates come from the server's own clock, a restart is noticed, and other systems are named and reported as not supported. **Nothing shows it in the app until the Server Monitor page (step 2.2)** | Tested (unit; the real scripts through `sh` on this computer; OpenSSH) |
+| A server set to Off is not polled. The scripts are read-only, read no command lines or environments, and run under time and size limits; `df` cannot hang a poll | Tested (unit, OpenSSH) |
+| Names that other people on a server choose cannot pass for other entries: a program that renames itself with a line break cannot pose as another process or hide one, and a FUSE mount point cannot add a made-up disk row. Text from servers (process names, mount points, SSH greetings, HTTP status text) is shown without control characters or characters that reorder text | Tested (unit, and a process renamed on this computer) |
+
+Recorded activity: connections, drops and failed logins, host key decisions,
+transfers, port forwards, jobs, credential and key changes, connection changes,
+export, import and database backup, endpoint changes and checks, reachability
+checks, and certificates trusted or forgotten. Typed terminal input is never
+recorded.
 
 ## Not done
 

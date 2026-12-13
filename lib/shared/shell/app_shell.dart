@@ -17,6 +17,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/secret_store.dart';
 import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
+import '../../features/jobs/job_providers.dart';
 import '../../features/settings/app_lock.dart';
 import '../../features/terminal/terminal_session.dart';
 import '../../features/terminal/ui/terminal_key_bar.dart';
@@ -491,14 +492,18 @@ class Sidebar extends ConsumerWidget {
     final creds = ref.watch(credentialsProvider).value ?? const [];
     final hosts = ref.watch(knownHostsProvider).value ?? const [];
     final snippets = ref.watch(snippetsProvider).value ?? const [];
+    final endpoints = ref.watch(endpointsProvider).value ?? const [];
     final tabs = ref.watch(workspaceProvider.select((s) => s.tabs.length));
     final forwards = ref.watch(forwardingServiceProvider).activeCount;
     final transfers = ref.watch(transferQueueProvider).activeCount;
+    final jobs = ref.watch(activeJobCountProvider);
+    final folded = ref.watch(settingsProvider.select((s) => s.collapsedNavSections));
 
     int? count(AppDestination d) => switch (d) {
       AppDestination.connections => connections.length,
       AppDestination.favorites => connections.where((c) => c.favorite).length,
       AppDestination.groups => groups.length,
+      AppDestination.endpoints => endpoints.length,
       AppDestination.terminal => tabs,
       AppDestination.keys => keys.length,
       AppDestination.credentials => creds.length,
@@ -506,14 +511,22 @@ class Sidebar extends ConsumerWidget {
       AppDestination.snippets => snippets.length,
       AppDestination.forwarding => forwards,
       AppDestination.sftp => transfers,
+      AppDestination.jobs => jobs,
       _ => null,
     };
+
+    // Live work: open terminals, forwards, transfers and running jobs.
+    bool live(AppDestination d) =>
+        (d == AppDestination.forwarding ||
+            d == AppDestination.sftp ||
+            d == AppDestination.terminal ||
+            d == AppDestination.jobs) &&
+        (count(d) ?? 0) > 0;
 
     Widget item(AppDestination d) {
       final selected = d == current;
       final n = count(d);
-      final highlight =
-          (d == AppDestination.forwarding || d == AppDestination.sftp || d == AppDestination.terminal) && (n ?? 0) > 0;
+      final highlight = live(d);
       final tile = _SidebarTile(
         icon: d.icon,
         label: d.label,
@@ -530,20 +543,33 @@ class Sidebar extends ConsumerWidget {
       );
     }
 
-    Widget section(String label) => collapsed
-        ? const SizedBox(height: Space.md)
-        : Padding(
-            padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.md, Space.xs),
-            child: Text(
-              label.toUpperCase(),
-              style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 0.6,
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.mutedForeground,
-              ),
-            ),
-          );
+    void toggle(NavSection section) => ref.read(settingsProvider.notifier).update((s) {
+      final next = {...s.collapsedNavSections};
+      if (!next.remove(section.name)) next.add(section.name);
+      return s.copyWith(collapsedNavSections: next);
+    });
+
+    List<Widget> section(NavSection s) {
+      final label = s.label;
+      if (label == null) {
+        return [if (s == NavSection.app) const SizedBox(height: Space.md), for (final d in s.destinations) item(d)];
+      }
+      // With icons only there is no heading to unfold a section with, so
+      // every destination stays visible.
+      if (collapsed) return [const SizedBox(height: Space.md), for (final d in s.destinations) item(d)];
+      final isFolded = folded.contains(s.name);
+      return [
+        _SectionHeading(
+          label: label,
+          expanded: !isFolded,
+          live: s.destinations.where(live).fold(0, (sum, d) => sum + (count(d) ?? 0)),
+          onToggle: () => toggle(s),
+        ),
+        // A folded section still shows the page that is open.
+        for (final d in s.destinations)
+          if (!isFolded || d == current) item(d),
+      ];
+    }
 
     return AnimatedContainer(
       duration: const Duration(milliseconds: 160),
@@ -551,25 +577,62 @@ class Sidebar extends ConsumerWidget {
       color: theme.colorScheme.card,
       child: ListView(
         padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.sm),
-        children: [
-          item(AppDestination.dashboard),
-          item(AppDestination.terminal),
-          section('Connections'),
-          item(AppDestination.connections),
-          item(AppDestination.favorites),
-          item(AppDestination.recent),
-          item(AppDestination.groups),
-          section('Security'),
-          item(AppDestination.credentials),
-          item(AppDestination.keys),
-          item(AppDestination.knownHosts),
-          section('Tools'),
-          item(AppDestination.sftp),
-          item(AppDestination.forwarding),
-          item(AppDestination.snippets),
-          const SizedBox(height: Space.md),
-          item(AppDestination.settings),
-        ],
+        children: [for (final s in NavSection.values) ...section(s)],
+      ),
+    );
+  }
+}
+
+/// A section heading in the sidebar; activating it folds or unfolds the
+/// section. A folded section shows how much live work it hides.
+class _SectionHeading extends StatefulWidget {
+  const _SectionHeading({required this.label, required this.expanded, required this.live, required this.onToggle});
+  final String label;
+  final bool expanded;
+  final int live;
+  final VoidCallback onToggle;
+
+  @override
+  State<_SectionHeading> createState() => _SectionHeadingState();
+}
+
+class _SectionHeadingState extends State<_SectionHeading> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = _hover ? cs.foreground : cs.mutedForeground;
+    final hidden = !widget.expanded && widget.live > 0;
+    return Semantics(
+      button: true,
+      expanded: widget.expanded,
+      label: hidden ? '${widget.label}, ${widget.live} active' : widget.label,
+      excludeSemantics: true,
+      child: Clickable(
+        onPressed: widget.onToggle,
+        onHover: (v) => setState(() => _hover = v),
+        mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.sm, Space.xs),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  widget.label.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600, color: color),
+                ),
+              ),
+              if (hidden) ...[
+                Text('${widget.live}', style: const TextStyle(fontSize: 11, color: StatusColors.online)),
+                const SizedBox(width: Space.xs),
+              ],
+              Icon(widget.expanded ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 12, color: color),
+            ],
+          ),
+        ),
       ),
     );
   }

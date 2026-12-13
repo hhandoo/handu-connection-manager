@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show AppExitResponse;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -8,6 +9,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../core/logging/app_logger.dart';
 import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
+import '../features/jobs/job_providers.dart';
 import '../features/settings/app_lock.dart';
 import '../features/ssh/ssh_connection.dart';
 import '../features/terminal/background_sessions.dart';
@@ -31,11 +33,17 @@ class HanduConnectionManagerApp extends ConsumerStatefulWidget {
 class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManagerApp> {
   late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation);
   final _autoStarted = <String>{};
+  late final AppLifecycleListener _lifecycle;
 
   @override
   void initState() {
     super.initState();
     ref.read(backgroundSessionsProvider);
+    // Marks jobs left running by an earlier session as interrupted; starts
+    // nothing on servers by itself.
+    ref.read(jobEngineProvider);
+    ref.read(retentionServiceProvider).start();
+    _lifecycle = AppLifecycleListener(onExitRequested: _onExitRequested);
     if (widget.restoreWorkspace) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         // Wait for unlock so prompts are not hidden behind the lock screen.
@@ -55,8 +63,22 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
 
   @override
   void dispose() {
+    _lifecycle.dispose();
     _router.dispose();
     super.dispose();
+  }
+
+  /// The app is closing (desktop window closed, Quit): running jobs are
+  /// stopped and marked interrupted and connections are closed, for at most
+  /// a few seconds. The exit itself is never refused.
+  Future<AppExitResponse> _onExitRequested() async {
+    try {
+      await Future.wait([ref.read(jobEngineProvider).dispose(), ref.read(connectionManagerProvider).disconnectAll()])
+          .timeout(const Duration(seconds: 4));
+    } on Object catch (e) {
+      _log.warn('Shutting down did not finish', error: e);
+    }
+    return AppExitResponse.exit;
   }
 
   /// Starts rules marked "auto" when a connection to their profile opens.
@@ -84,6 +106,10 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
   @override
   Widget build(BuildContext context) {
     ref.listen(activeConnectionsProvider, (_, next) => _autoStartForwards(next.value ?? const []));
+    ref.listen(
+      settingsProvider.select((s) => s.keepLogFile),
+      (_, keep) => unawaited(AppLogging.useFile(ref.read(logFileProvider), enabled: keep)),
+    );
     final settings = ref.watch(settingsProvider);
     final mode = switch (settings.themePreference) {
       ThemePreference.system => ThemeMode.system,

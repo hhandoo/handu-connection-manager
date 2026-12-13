@@ -1,10 +1,13 @@
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import '../features/activity/activity_page.dart';
 import '../features/connections/ui/connections_page.dart';
 import '../features/credentials/ui/credentials_page.dart';
 import '../features/credentials/ui/keys_page.dart';
 import '../features/dashboard/dashboard_page.dart';
+import '../features/endpoints/ui/endpoints_page.dart';
+import '../features/jobs/jobs_page.dart';
 import '../features/known_hosts/known_hosts_page.dart';
 import '../features/port_forwarding/ui/forwarding_page.dart';
 import '../features/settings/ui/settings_page.dart';
@@ -20,12 +23,15 @@ enum AppDestination {
   favorites('/connections/favorites', 'Favorites', LucideIcons.star),
   recent('/connections/recent', 'Recent', LucideIcons.history),
   groups('/connections/groups', 'Groups', LucideIcons.folder),
+  endpoints('/endpoints', 'Endpoints', LucideIcons.globe),
   credentials('/credentials', 'Credentials', LucideIcons.keyRound),
   keys('/keys', 'SSH keys', LucideIcons.key),
   knownHosts('/known-hosts', 'Known hosts', LucideIcons.fingerprint),
   sftp('/sftp', 'SFTP', LucideIcons.hardDrive),
   forwarding('/forwarding', 'Port forwarding', LucideIcons.arrowLeftRight),
   snippets('/snippets', 'Snippets', LucideIcons.code),
+  jobs('/jobs', 'Jobs', LucideIcons.listChecks),
+  activity('/activity', 'Activity', LucideIcons.scrollText),
   settings('/settings', 'Settings', LucideIcons.settings);
 
   const AppDestination(this.path, this.label, this.icon);
@@ -42,6 +48,34 @@ enum AppDestination {
     }
     return best ?? AppDestination.dashboard;
   }
+}
+
+/// The sidebar's sections, in order. Each destination belongs to exactly one
+/// section (a test checks this), so a new page only needs adding here.
+enum NavSection {
+  start(null, [AppDestination.dashboard, AppDestination.terminal]),
+  connections('Connections', [
+    AppDestination.connections,
+    AppDestination.favorites,
+    AppDestination.recent,
+    AppDestination.groups,
+    AppDestination.endpoints,
+  ]),
+  security('Security', [AppDestination.credentials, AppDestination.keys, AppDestination.knownHosts]),
+  tools('Tools', [AppDestination.sftp, AppDestination.forwarding, AppDestination.snippets]),
+  operations('Operations', [AppDestination.jobs, AppDestination.activity]),
+  app(null, [AppDestination.settings]);
+
+  const NavSection(this.label, this.destinations);
+
+  /// The heading shown above the section. A section without one has no
+  /// heading and cannot be collapsed.
+  final String? label;
+  final List<AppDestination> destinations;
+
+  bool get collapsible => label != null;
+
+  static NavSection of(AppDestination d) => values.firstWhere((s) => s.destinations.contains(d));
 }
 
 final rootNavigatorKey = GlobalKey<NavigatorState>(debugLabel: 'root');
@@ -68,12 +102,15 @@ GoRouter buildRouter({required String initialLocation}) => GoRouter(
           '/connections/groups',
           (s) => ConnectionsPage(filter: ConnectionFilter.groups, groupId: s.uri.queryParameters['group']),
         ),
+        _page('/endpoints', (_) => const EndpointsPage()),
         _page('/credentials', (_) => const CredentialsPage()),
         _page('/keys', (_) => const KeysPage()),
         _page('/known-hosts', (_) => const KnownHostsPage()),
         _page('/sftp', (s) => SftpPage(initialProfileId: s.uri.queryParameters['profile'])),
         _page('/forwarding', (_) => const ForwardingPage()),
         _page('/snippets', (_) => const SnippetsPage()),
+        _page('/jobs', (s) => JobsPage(selectId: s.uri.queryParameters['id'])),
+        _page('/activity', (s) => ActivityPage(connectionId: s.uri.queryParameters['server'])),
         _page('/settings', (s) => SettingsPage(section: s.uri.queryParameters['section'])),
       ],
     ),

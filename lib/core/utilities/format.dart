@@ -29,6 +29,10 @@ String formatDuration(Duration d) {
   return '${d.inSeconds}s';
 }
 
+/// A response or connect time: `42 ms`, `1.3 s`.
+String formatLatency(Duration d) =>
+    d.inMilliseconds < 1000 ? '${d.inMilliseconds} ms' : '${(d.inMilliseconds / 1000).toStringAsFixed(1)} s';
+
 String formatDateTime(DateTime t) {
   String two(int v) => v.toString().padLeft(2, '0');
   final l = t.toLocal();
@@ -50,3 +54,44 @@ String formatOctal(int? mode) => mode == null ? '—' : (mode & 0x1FF).toRadixSt
 
 /// Transfer rate in bytes per second.
 String formatRate(double bytesPerSecond) => '${formatBytes(bytesPerSecond.round())}/s';
+
+/// A count or amount, in full below 10,000 and compact above it:
+/// `950`, `1,284`, `12.9K`, `4.2M`, `1.3B`.
+String formatCount(num value) {
+  final v = value.toDouble();
+  if (!v.isFinite) return '—';
+  final abs = v.abs();
+  if (abs >= 10000) {
+    const units = [(1e9, 'B'), (1e6, 'M'), (1e3, 'K')];
+    for (final (size, suffix) in units) {
+      if (abs >= size) {
+        final scaled = v / size;
+        return '${scaled.abs() >= 100 ? scaled.toStringAsFixed(0) : scaled.toStringAsFixed(1)}$suffix';
+      }
+    }
+  }
+  final whole = abs == abs.roundToDouble();
+  final digits = whole ? abs.round().toString() : abs.toStringAsFixed(abs >= 100 ? 0 : (abs >= 1 ? 1 : 2));
+  final parts = digits.split('.');
+  final grouped = parts.first.replaceAllMapped(RegExp(r'\B(?=(\d{3})+(?!\d))'), (_) => ',');
+  return '${v < 0 ? '-' : ''}$grouped${parts.length > 1 ? '.${parts[1]}' : ''}';
+}
+
+/// A percentage: `42%`, `7.5%`, `<1%` for a small non-zero share.
+String formatPercent(double percent) {
+  if (!percent.isFinite) return '—';
+  if (percent > 0 && percent < 0.5) return '<1%';
+  final whole = percent == percent.roundToDouble();
+  return whole || percent.abs() >= 10 ? '${percent.round()}%' : '${percent.toStringAsFixed(1)}%';
+}
+
+/// [text] with control characters, and the invisible characters that
+/// reorder text (bidirectional overrides and isolates), replaced by
+/// [replacement].
+///
+/// For text that came from a server or from other people on it, such as a
+/// banner or a process name: it cannot then break a line, move the cursor,
+/// or make what is shown read differently from what it is.
+String printable(String text, {String replacement = '?'}) => text.replaceAll(_unprintable, replacement);
+
+final _unprintable = RegExp(r'[\x00-\x1f\x7f-\x9f\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]');

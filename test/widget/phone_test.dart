@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:handu_connection_manager/app/app.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/features/settings/ui/settings_page.dart';
 import 'package:handu_connection_manager/core/platform/platform_info.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
 import 'package:handu_connection_manager/features/connections/ui/import_dialogs.dart';
@@ -72,7 +73,7 @@ void main() {
         for (final d in AppDestination.values) {
           await check(d.path);
         }
-        for (final s in ['general', 'appearance', 'terminal', 'ssh', 'security', 'data', 'diagnostics', 'about']) {
+        for (final s in SettingsSection.values.where((s) => s != SettingsSection.shortcuts).map((s) => s.name)) {
           await check('/settings?section=$s');
         }
         if (data) await check('/connections?id=c1');
@@ -144,6 +145,39 @@ void main() {
     await settle(tester);
     expect(find.text('Configuration'), findsNothing);
     expect(find.text('server-1'), findsOneWidget);
+    await finish(tester, env);
+  });
+
+  testPhone('a snippet can run in the background when the app opened on Snippets', (tester) async {
+    // Nothing on this page lists connections, so the run must read them itself.
+    final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2, location: '/snippets');
+    final open = find.bySemanticsLabel('Run in the background on a server…').last;
+    await tester.ensureVisible(open);
+    await settle(tester);
+    await tester.tap(open);
+    await settle(tester);
+    expect(find.text('Save a connection first.'), findsNothing);
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+    expect(find.text('Run in the background'), findsOneWidget);
+    await tester.tap(find.text('Choose a server…'));
+    await settle(tester);
+    expect(find.textContaining('server-1 (deploy@host-1.example.com)'), findsWidgets);
+    expectNoOverflow(tester);
+    await tester.binding.handlePopRoute();
+    await settle(tester);
+    await finish(tester, env);
+  });
+
+  testPhone('the command palette lists connections when the app opened on Settings', (tester) async {
+    final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2, location: '/settings');
+    await tester.tap(find.bySemanticsLabel('Search or run a command'));
+    await settle(tester);
+    expect(find.text('server-1'), findsWidgets);
+    // The palette's own search field, on top of the page.
+    await tester.enterText(find.byType(TextField).last, 'disk');
+    await settle(tester);
+    expect(find.text('Disk usage'), findsWidgets, reason: 'snippets too');
     await finish(tester, env);
   });
 

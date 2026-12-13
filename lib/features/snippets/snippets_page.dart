@@ -237,6 +237,11 @@ class _SnippetCard extends ConsumerWidget {
               ),
               IconAction(icon: LucideIcons.pencil, tooltip: 'Edit', onPressed: onEdit),
               IconAction(
+                icon: LucideIcons.listChecks,
+                tooltip: 'Run in the background on a server…',
+                onPressed: () => runSnippetInBackground(context, ref, s),
+              ),
+              IconAction(
                 icon: LucideIcons.trash2,
                 tooltip: 'Delete',
                 onPressed: () async {

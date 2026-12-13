@@ -58,9 +58,14 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
   final keymap = ref.read(keymapProvider);
   final dispatcher = ref.read(commandDispatcherProvider);
   final router = GoRouter.of(context);
-  final connections = ref.read(connectionsProvider).value ?? const [];
-  final snippets = ref.read(snippetsProvider).value ?? const [];
   final ws = ref.read(workspaceProvider.notifier);
+  final connectionRepository = ref.read(connectionRepositoryProvider);
+  final snippetRepository = ref.read(snippetRepositoryProvider);
+  // From the database, not the live lists: those are loaded only once a page
+  // showing them has been opened (a phone started on Settings).
+  final connections = await connectionRepository.getAll();
+  final snippets = await snippetRepository.getAll();
+  if (!context.mounted) return;
 
   final entries = <PaletteEntry>[
     for (final c in [

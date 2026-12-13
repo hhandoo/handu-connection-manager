@@ -35,6 +35,25 @@ void main() {
       expect(redact(text), text);
     });
 
+    test('long runs of text take little time', () {
+      // Each took seconds at 20 KB when patterns could look arbitrarily far.
+      final watch = Stopwatch()..start();
+      for (final text in ['x' * 100000, 'a.' * 50000, 'token_' * 17000, '0123456789abcdef' * 6000, 'sftp://' * 15000]) {
+        redact(text);
+      }
+      expect(watch.elapsed, lessThan(const Duration(seconds: 2)));
+    });
+
+    test('bounded patterns still find the usual secrets', () {
+      for (final input in [
+        'DB_PASSWORD_FOR_THE_PRODUCTION_REPLICA_READONLY_USER=hunter2',
+        'see git+ssh://deploy:hunter2@git.example.com/repo.git',
+        '${'a' * 200}sftp://me:hunter2@host',
+      ]) {
+        expect(redact(input), isNot(contains('hunter2')), reason: input);
+      }
+    });
+
     test('known values are removed wherever they appear', () {
       expect(redactKnown('server echoed hunter2!', ['hunter2', null, 'ab']), isNot(contains('hunter2')));
     });
@@ -161,6 +180,14 @@ void main() {
     expect(t.wouldCycle('c', 'd'), isTrue);
     expect(t.wouldCycle('d', 'c'), isFalse);
     expect(t.descendants('c'), {'d'});
+  });
+
+  test('printable text: no control characters, nothing that reorders what is shown', () {
+    final esc = String.fromCharCode(0x1b), rlo = String.fromCharCode(0x202e), lri = String.fromCharCode(0x2066);
+    expect(printable('a\nb\tc$esc[2Jd'), 'a?b?c?[2Jd');
+    expect(printable('invoice${rlo}gpj.exe'), 'invoice?gpj.exe');
+    expect(printable('x${lri}y', replacement: ' '), 'x y');
+    expect(printable('Grüße, 東京 — ok'), 'Grüße, 東京 — ok');
   });
 
   test('formatting', () {

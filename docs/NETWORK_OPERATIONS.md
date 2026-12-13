@@ -1,0 +1,72 @@
+# Network operations
+
+Handu Connection Manager is a local application. It has no backend, no
+account, no telemetry, no crash reporting, no remote configuration, no update
+check and no automatic download. It reaches the network only to connect to
+infrastructure the user configured, or when the user asks for something that
+needs the network.
+
+This page lists every place in `lib/` that opens or accepts a network
+connection, resolves a name, opens a URL or starts another program. The test
+`test/unit/network_inventory_test.dart` scans the code and fails when a call
+is added, removed or moved without updating the inventory below, so this page
+stays complete.
+
+## Rules
+
+1. **No automatic traffic.** Starting the app opens no connection. The test
+   `test/widget/offline_startup_test.dart` starts the app with saved
+   connections and visits every page while all sockets and HTTP clients are
+   trapped; any attempt fails the test.
+2. **User-initiated or user-configured only.** Every operation below is
+   started by a user action, or by an option the user turned on (for example
+   "restore the workspace at startup" or a port forward marked "start
+   automatically").
+3. **Destinations come from the user.** Hosts, ports, URLs and endpoints are
+   those the user typed or saved. The app has no built-in destination except
+   the project links on the About page, which open in the system browser
+   only when clicked.
+4. **Verification stays on.** SSH host keys are always verified; TLS
+   certificates are always verified (a self-signed certificate is trusted by
+   pinning its fingerprint, never by turning verification off).
+5. **Local AI only.** The optional assistant accepts only endpoints that
+   resolve to loopback, private, link-local or carrier-grade NAT addresses
+   (`core/security/network_policy.dart`), checked before each request.
+6. **Errors stay local.** Errors go to the redacted log in memory and, unless
+   the user turns it off, to rotating files under `logs/` in the data folder
+   (`core/logging/log_file.dart`, no network code). A diagnostic report
+   leaves the computer only when the user copies or saves it.
+
+Build-time downloads (Dart and Flutter packages, the prebuilt SQLite library
+fetched by the `sqlite3` build hook, Gradle dependencies) happen on the
+machine that builds the app, never at run time.
+
+## Inventory
+
+`Calls` is the number of call sites of that API in the file. The test
+compares this table with the code.
+
+| File | API | Calls | Started by | Reaches |
+| --- | --- | --- | --- | --- |
+| `lib/features/ssh/ssh_connector.dart` | `SSHSocket.connect` | 1 | Connecting to a server: terminal, SFTP, forwards, snippets, every administration page; a background job the user started or ran again (a job left waiting when the app closed is not started at the next launch); restoring the workspace when the user enabled it | The host and port of the user's connection or jump host |
+| `lib/features/ssh/ssh_agent_client.dart` | `Socket.connect` | 1 | Authenticating with the SSH agent | The local agent socket (`SSH_AUTH_SOCK`); no network |
+| `lib/features/port_forwarding/forwarding_service.dart` | `ServerSocket.bind` | 2 | Starting a local or SOCKS forward, or checking that its port is free | Listens on the address and port of the user's rule (loopback by default) |
+| `lib/features/port_forwarding/forwarding_service.dart` | `Socket.connect` | 1 | A remote forward receiving a connection from the server | The target host and port of the user's rule |
+| `lib/features/sftp/file_source.dart` | `Process.run` | 1 | Changing permissions of a local file in the file manager | Runs `chmod` on this computer; no network |
+| `lib/features/protocols/ssh_check.dart` | `Socket.connect` | 1 | "Check reachability" on a saved connection | The host and port of the connection, or of its first jump host. Reads the server's SSH greeting, sends one line naming the check and closes: no key exchange, no user name, no credential |
+| `lib/features/protocols/http_check.dart` | `HttpClient` | 1 | "Check" or "Check all" on the Endpoints page, and the check that follows trusting a certificate | The user's saved endpoint, directly (environment proxy settings are not used). One `GET` with `Host`, `Accept` and a fixed `User-Agent`; no cookies, no credentials. Redirects are reported, not followed; the body is not downloaded |
+| `lib/features/protocols/http_check.dart` | `Socket.startConnect` | 1 | The same checks, for `http://` endpoints | The endpoint's host and port |
+| `lib/features/protocols/http_check.dart` | `SecureSocket.connect` | 1 | The same checks, for `https://` endpoints | The endpoint's host and port. The server's certificate is verified against the system's authorities, or compared with the one the user trusted for that endpoint, before the request is sent; a refused server receives nothing but the TLS handshake |
+| `lib/features/endpoints/ui/endpoint_actions.dart` | `launchUrl` | 1 | "Open in the browser" on an endpoint | Opens the endpoint's address in the system browser |
+| `lib/features/remote/local_process_runner.dart` | `Process.start` | 2 | A tool the user runs on this computer (for example ping or traceroute in the network toolkit, Git, Ansible); never at startup | The program and arguments the user's action names, without a shell; it reaches only what that program reaches for the user's input |
+| `lib/core/security/network_policy.dart` | `InternetAddress.lookup` | 1 | Checking an endpoint the user entered for a local-only feature (local AI engine), when it is a name rather than an address | The system resolver; the name is the one the user typed |
+| `lib/features/settings/ui/settings_page.dart` | `launchUrl` | 1 | Clicking a link on the About page | Opens the project page, issue tracker, releases or an email in the system browser or mail app |
+
+## Not used
+
+Apart from the rows above, no code in `lib/` creates an `HttpClient`,
+`WebSocket`, `SecureSocket`, `RawSocket` or `RawDatagramSocket`, binds an
+`HttpServer`, or resolves names. Nothing is checked in the background: the
+endpoint and reachability checks run only when the user asks for them. No dependency is an analytics, crash reporting,
+feature flag or tracking package; the inventory test checks `pubspec.yaml`
+for them.

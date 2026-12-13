@@ -13,6 +13,7 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
+import '../../../shared/widgets/skeleton.dart';
 import 'connection_actions.dart';
 import 'connection_editor.dart';
 import 'import_dialogs.dart';
@@ -236,7 +237,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
 
     Widget listView;
     if (asyncConnections.isLoading && all.isEmpty) {
-      listView = const LoadingState();
+      listView = const SkeletonList();
     } else if (asyncConnections.hasError) {
       listView = Padding(
         padding: const EdgeInsets.all(Space.lg),
@@ -827,6 +828,7 @@ class _ConnectionDetails extends ConsumerWidget {
               if (p.proxyJump.isNotEmpty) kv('ProxyJump', p.proxyJump, mono: true),
               kv('Timeout', '${p.connectTimeoutSeconds} s'),
               kv('Keep-alive', p.keepAliveSeconds == 0 ? 'off' : '${p.keepAliveSeconds} s'),
+              kv('App commands', p.executionPolicy.label),
               if (p.startupCommand.isNotEmpty) kv('Startup', p.startupCommand, mono: true),
               if (p.tags.isNotEmpty) kv('Tags', p.tags.join(', ')),
               for (final e in p.metadata.entries) kv(e.key, e.value),

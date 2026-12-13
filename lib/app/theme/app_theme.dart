@@ -35,6 +35,13 @@ class StatusColors {
   static const staging = Color(0xFFF59E0B);
   static const development = Color(0xFF3B82F6);
   static const testing = Color(0xFF8B5CF6);
+
+  // Generic meanings for states that are not about a connection.
+  static const success = online;
+  static const warning = connecting;
+  static const danger = error;
+  static const neutral = offline;
+  static const info = development;
 }
 
 /// Monospace font for UI text (fingerprints, paths, addresses), bundled with

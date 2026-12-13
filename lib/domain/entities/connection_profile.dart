@@ -1,5 +1,7 @@
 import 'package:collection/collection.dart';
 
+import 'execution_policy.dart';
+
 /// How the client authenticates to the server.
 enum AuthMethod {
   password('Password'),
@@ -57,6 +59,7 @@ class ConnectionProfile {
     this.jumpHostId,
     this.proxyJump = '',
     this.environment = EnvironmentTag.none,
+    this.executionPolicy = ExecutionPolicy.standard,
     this.metadata = const {},
     this.favorite = false,
     this.sortOrder = 0,
@@ -98,6 +101,9 @@ class ConnectionProfile {
   final String proxyJump;
   final EnvironmentTag environment;
 
+  /// What the app may run here without a terminal.
+  final ExecutionPolicy executionPolicy;
+
   /// Arbitrary key/value notes (location, owner, ticket...). Never secrets.
   final Map<String, String> metadata;
   final bool favorite;
@@ -128,6 +134,7 @@ class ConnectionProfile {
     String? Function()? jumpHostId,
     String? proxyJump,
     EnvironmentTag? environment,
+    ExecutionPolicy? executionPolicy,
     Map<String, String>? metadata,
     bool? favorite,
     int? sortOrder,
@@ -157,6 +164,7 @@ class ConnectionProfile {
       jumpHostId: jumpHostId != null ? jumpHostId() : this.jumpHostId,
       proxyJump: proxyJump ?? this.proxyJump,
       environment: environment ?? this.environment,
+      executionPolicy: executionPolicy ?? this.executionPolicy,
       metadata: metadata ?? this.metadata,
       favorite: favorite ?? this.favorite,
       sortOrder: sortOrder ?? this.sortOrder,
@@ -188,6 +196,7 @@ class ConnectionProfile {
     'jumpHostId': jumpHostId,
     'proxyJump': proxyJump,
     'environment': environment.name,
+    'executionPolicy': executionPolicy.name,
     'metadata': metadata,
     'favorite': favorite,
     'sortOrder': sortOrder,
@@ -217,6 +226,12 @@ class ConnectionProfile {
       jumpHostId: j['jumpHostId'] as String?,
       proxyJump: (j['proxyJump'] as String?) ?? '',
       environment: EnvironmentTag.parse(j['environment'] as String?),
+      executionPolicy: ExecutionPolicy.parse(switch (j['executionPolicy']) {
+        final String name => name,
+        null => null,
+        // Present but not a name: read as unknown, which is the safe "off".
+        final other => '$other',
+      }),
       metadata: ((j['metadata'] as Map<String, Object?>?) ?? const {}).map((k, v) => MapEntry(k, v.toString())),
       favorite: (j['favorite'] as bool?) ?? false,
       sortOrder: (j['sortOrder'] as num?)?.toInt() ?? 0,

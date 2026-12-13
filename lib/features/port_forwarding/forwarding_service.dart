@@ -7,7 +7,9 @@ import 'package:logging/logging.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import '../../domain/entities/activity_event.dart';
 import '../../domain/entities/port_forward_rule.dart';
+import '../activity/activity_recorder.dart';
 import '../ssh/ssh_connection.dart';
 
 final _log = Logger('forwarding');
@@ -42,7 +44,25 @@ class ActiveForward {
 /// When the SSH connection closes, every forward on it is torn down and
 /// marked failed, so no listener outlives its tunnel.
 class ForwardingService extends ChangeNotifier {
+  ForwardingService({this.activity});
+
+  /// Records forwards starting, stopping and failing in the local activity
+  /// history.
+  final ActivityRecorder? activity;
+
   final _forwards = <String, ActiveForward>{};
+
+  void _record(ActiveForward fwd, String action, ActivityOutcome outcome, String summary) => unawaited(
+    activity?.record(
+      ActivityCategory.tunnel,
+      action,
+      outcome: outcome,
+      summary: summary,
+      connectionId: fwd.rule.connectionId,
+      target: fwd.rule.summary,
+      details: {'type': fwd.rule.type.name, if (fwd.boundPort != null) 'boundPort': fwd.boundPort},
+    ),
+  );
 
   Map<String, ActiveForward> get forwards => Map.unmodifiable(_forwards);
   ActiveForward? statusOf(String ruleId) => _forwards[ruleId];
@@ -97,8 +117,15 @@ class ForwardingService extends ChangeNotifier {
       }
       fwd.status = ForwardStatus.active;
       _log.event('Forward started', {'type': rule.type.name, 'bind': '${rule.bindHost}:${fwd.boundPort}'});
+      _record(fwd, 'forward_started', ActivityOutcome.success, 'Started forward "${rule.displayName}"');
       connection.closed.then((_) {
         if (_forwards[rule.id] == fwd && fwd.status == ForwardStatus.active) {
+          _record(
+            fwd,
+            'forward_lost',
+            ActivityOutcome.failure,
+            'Forward "${rule.displayName}" stopped: the SSH connection closed',
+          );
           unawaited(_teardown(fwd, error: 'SSH connection closed'));
         }
       }).ignore();
@@ -109,6 +136,12 @@ class ForwardingService extends ChangeNotifier {
               'Port ${rule.bindPort} on ${rule.bindHost} is already in use by another program.',
             )
           : AppException.from(e, action: 'Starting forward');
+      _record(
+        fwd,
+        'forward_failed',
+        ActivityOutcome.failure,
+        'Could not start forward "${rule.displayName}": ${failure.message}',
+      );
       await _teardown(fwd, error: failure.message);
       throw failure;
     } finally {
@@ -238,6 +271,9 @@ class ForwardingService extends ChangeNotifier {
   Future<void> stop(String ruleId) async {
     final fwd = _forwards[ruleId];
     if (fwd == null) return;
+    if (fwd.status == ForwardStatus.active) {
+      _record(fwd, 'forward_stopped', ActivityOutcome.info, 'Stopped forward "${fwd.rule.displayName}"');
+    }
     await _teardown(fwd);
     _forwards.remove(ruleId);
     notifyListeners();

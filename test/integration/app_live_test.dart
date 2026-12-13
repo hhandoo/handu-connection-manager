@@ -116,7 +116,8 @@ void main() {
       expect(GoRouter.of(rootNavigatorKey.currentContext!).state.uri.path, '/terminal');
 
       String screen(TerminalSession s) => s.terminal.buffer.getText();
-      await until(() => screen(session).contains(r'$'), 'a prompt');
+      // `$`, or `#` when the tests run as root.
+      await until(() => screen(session).contains(r'$') || screen(session).contains('#'), 'a prompt');
       await until(() => session.terminal.viewWidth > 100, 'terminal resize');
 
       // Keyboard input goes through the real text input path.

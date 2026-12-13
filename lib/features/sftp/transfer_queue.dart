@@ -9,6 +9,9 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/security/path_guard.dart';
+import '../../domain/entities/activity_event.dart';
+import '../activity/activity_recorder.dart';
 import '../ssh/ssh_connection.dart';
 import 'remote_fs.dart';
 
@@ -67,9 +70,12 @@ class TransferTask {
 /// success, so a cancelled or failed download never leaves a truncated file
 /// under the real name.
 class TransferQueue extends ChangeNotifier {
-  TransferQueue({this.maxConcurrent = 2});
+  TransferQueue({this.maxConcurrent = 2, this.activity});
 
   final int maxConcurrent;
+
+  /// Records finished transfers in the local activity history.
+  final ActivityRecorder? activity;
   final _tasks = <TransferTask>[];
   int _running = 0;
   Timer? _notifyTimer;
@@ -168,6 +174,33 @@ class TransferQueue extends ChangeNotifier {
     task._abortCurrent = null;
     unawaited(task.connection.release());
     notifyListeners();
+    unawaited(_record(task));
+  }
+
+  Future<void> _record(TransferTask task) async {
+    final up = task.direction == TransferDirection.upload;
+    final server = task.connection.target.label;
+    final outcome = switch (task.status) {
+      TransferStatus.completed => ActivityOutcome.success,
+      TransferStatus.cancelled => ActivityOutcome.cancelled,
+      _ => ActivityOutcome.failure,
+    };
+    final summary = switch (task.status) {
+      TransferStatus.completed => up ? 'Uploaded ${task.name} to $server' : 'Downloaded ${task.name} from $server',
+      TransferStatus.cancelled => '${up ? 'Upload' : 'Download'} of ${task.name} cancelled',
+      _ => '${up ? 'Upload' : 'Download'} of ${task.name} failed: ${task.error ?? 'unknown error'}',
+    };
+    final started = task.startedAt;
+    await activity?.record(
+      ActivityCategory.transfer,
+      up ? 'upload' : 'download',
+      outcome: outcome,
+      summary: summary,
+      connectionId: task.connection.target.profileId,
+      target: task.remotePath,
+      duration: started == null ? null : task.finishedAt?.difference(started),
+      details: {'local': task.localPath, 'bytes': task.transferredBytes, if (task.isDirectory) 'files': task.filesDone},
+    );
   }
 
   void _progress() {
@@ -265,10 +298,12 @@ class TransferQueue extends ChangeNotifier {
       await Directory(localDir).create(recursive: true);
       for (final e in await fs.list(remoteDir)) {
         if (task._cancelRequested) return;
+        // Names come from the server: never let one leave the target folder.
+        final local = PathGuard.child(localDir, e.name);
         if (e.isDirectory && !e.isSymlink) {
-          await walk(e.path, p.join(localDir, e.name));
+          await walk(e.path, local);
         } else if (!e.isDirectory) {
-          files.add((e.path, p.join(localDir, e.name), e.size ?? 0));
+          files.add((e.path, local, e.size ?? 0));
         }
       }
     }

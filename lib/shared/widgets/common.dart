@@ -197,6 +197,50 @@ class ErrorPanel extends StatelessWidget {
   }
 }
 
+enum NoticeTone { info, warning }
+
+/// An inline notice: something the user should know that is not an error
+/// (a kept copy of the database, an unencrypted protocol).
+class NoticePanel extends StatelessWidget {
+  const NoticePanel({super.key, required this.message, this.hint, this.tone = NoticeTone.info, this.action});
+  final String message;
+  final String? hint;
+  final NoticeTone tone;
+  final Widget? action;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final color = tone == NoticeTone.warning ? StatusColors.warning : StatusColors.info;
+    return Semantics(
+      container: true,
+      label: tone == NoticeTone.warning ? 'Warning' : 'Notice',
+      child: Container(
+        padding: const EdgeInsets.all(Space.md),
+        decoration: BoxDecoration(
+          color: color.withValues(alpha: 0.08),
+          border: Border.all(color: color.withValues(alpha: 0.4)),
+          borderRadius: BorderRadius.circular(theme.radiusMd),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(tone == NoticeTone.warning ? LucideIcons.triangleAlert : LucideIcons.info, size: 16, color: color),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(message).small().medium(), if (hint != null) Text(hint!).xSmall().muted()],
+              ),
+            ),
+            ?action,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A form row: label above the control, optional help text below.
 class LabeledField extends StatelessWidget {
   const LabeledField({super.key, required this.label, required this.child, this.help, this.trailing});
@@ -310,11 +354,17 @@ class IconAction extends StatelessWidget {
     final touch = Layout.isTouch(context);
     return Tooltip(
       tooltip: (_) => TooltipContainer(child: Text(tooltip)),
-      child: IconButton.ghost(
-        icon: Icon(icon, size: touch ? size + 3 : size, color: color),
-        size: touch ? ButtonSize.normal : ButtonSize.small,
-        density: touch ? ButtonDensity.icon : ButtonDensity.iconDense,
-        onPressed: onPressed,
+      // Screen readers announce the tooltip as the button's name.
+      child: MergeSemantics(
+        child: Semantics(
+          label: tooltip,
+          child: IconButton.ghost(
+            icon: Icon(icon, size: touch ? size + 3 : size, color: color),
+            size: touch ? ButtonSize.normal : ButtonSize.small,
+            density: touch ? ButtonDensity.icon : ButtonDensity.iconDense,
+            onPressed: onPressed,
+          ),
+        ),
       ),
     );
   }
