@@ -36,7 +36,7 @@ replaced. Summaries can still contain host names, user names and paths.
 | Version | Adds | Since |
 | --- | --- | --- |
 | 1 | `connection_groups`, `credentials`, `ssh_keys`, `terminal_profiles`, `connections`, `known_hosts`, `session_history`, `port_forwards`, `snippets`, `app_settings` | 0.1.0 |
-| 2 | `activity_events`, `jobs`, `job_logs`, `metric_samples`, `endpoints` and their indexes; the column `connections.execution_policy` | not released yet |
+| 2 | `activity_events`, `jobs`, `job_logs`, `metric_samples`, `endpoints` and their indexes; the column `connections.execution_policy` | 0.2.0 |
 
 Rules (`lib/data/migrations/migrations.dart`):
 

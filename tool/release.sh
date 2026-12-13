@@ -1,9 +1,12 @@
 #!/usr/bin/env bash
 # Releases a new version: tool/release.sh 1.2.0
 #
-# Checks the code, sets the version in pubspec.yaml, then commits, tags and
-# pushes. The tag starts .github/workflows/release.yml, which builds every
-# platform and publishes the GitHub release.
+# Starts a new minor or major version. (Every push to main already releases
+# the next patch version on its own; you only need this to jump ahead.)
+#
+# Checks the code, sets the version in pubspec.yaml, commits it and pushes
+# main. The push starts .github/workflows/release.yml, which builds every
+# platform, tags the commit and publishes the GitHub release.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -30,10 +33,8 @@ read -rp "Publish $tag to everyone on GitHub? [y/N] " answer
 
 current=$(sed -n 's/^version: *//p' pubspec.yaml)
 build=${current##*+}
-if [ "${current%%+*}" != "$version" ]; then
-  sed -i.bak "s/^version: .*/version: $version+$((build + 1))/" pubspec.yaml && rm pubspec.yaml.bak
-  git commit --quiet -m "Release $version" pubspec.yaml
-fi
-git tag -a "$tag" -m "Handu Connection Manager $version"
-git push --atomic origin main "$tag"
+[ "${current%%+*}" != "$version" ] || fail "pubspec.yaml already says $version; push to main to release it"
+sed -i.bak "s/^version: .*/version: $version+$((build + 1))/" pubspec.yaml && rm pubspec.yaml.bak
+git commit --quiet -m "Release $version" pubspec.yaml
+git push origin main
 echo "Building. Follow it at https://github.com/hhandoo/handu-connection-manager/actions"
