@@ -395,6 +395,33 @@ class ServerReading {
   /// so no rates are given.
   final bool restarted;
 
+  /// This reading without its process lists, for keeping many readings:
+  /// a busy server's list runs to megabytes.
+  ServerReading withoutProcesses() => processes == null && snapshot.processes == null
+      ? this
+      : ServerReading(
+          snapshot: ProbeSnapshot(
+            at: snapshot.at,
+            uptime: snapshot.uptime,
+            cpu: snapshot.cpu,
+            memory: snapshot.memory,
+            load: snapshot.load,
+            network: snapshot.network,
+            physicalInterfaces: snapshot.physicalInterfaces,
+            filesystems: snapshot.filesystems,
+            temperatures: snapshot.temperatures,
+            problems: snapshot.problems,
+          ),
+          cpuPercent: cpuPercent,
+          corePercents: corePercents,
+          stealPercent: stealPercent,
+          ioWaitPercent: ioWaitPercent,
+          rxPerSecond: rxPerSecond,
+          txPerSecond: txPerSecond,
+          interfaces: interfaces,
+          restarted: restarted,
+        );
+
   DateTime get at => snapshot.at;
   MemoryInfo? get memory => snapshot.memory;
   LoadAverage? get load => snapshot.load;

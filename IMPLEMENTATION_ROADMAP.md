@@ -44,9 +44,9 @@ Nothing is committed or pushed without the maintainer's approval.
 
 | Step | Output | Matrix rows | Status |
 | --- | --- | --- | --- |
-| 2.1 | Collectors and parsers: one read-only script per poll reads /proc, /sys, df, uname and os-release | B-01..B-08, B-15, B-16 | Done (shown in the app from 2.2) |
-| 2.2 | Server Monitor page: live view, history, several servers, comparison, export | B-09..B-12, B-14 | Next |
-| 2.3 | Process manager | C-01..C-05 | Planned |
+| 2.1 | Collectors and parsers: one read-only script per poll reads /proc, /sys, df, uname and os-release | B-01..B-08, B-15, B-16 | Done |
+| 2.2 | Server Monitor page: live view, history, several servers, comparison, export | B-01..B-12, B-14, B-16 | Done (alerts, B-13, come with the alert rules in step 6.1) |
+| 2.3 | Process manager | C-01..C-05 | Next |
 | 2.4 | Service manager | D-01..D-07 | Planned |
 | 2.5 | Log explorer | E-01..E-08 | Planned |
 | 2.6 | Storage | F-01..F-08 | Planned |

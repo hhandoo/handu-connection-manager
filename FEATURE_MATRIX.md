@@ -53,7 +53,7 @@ hardware, or a platform CI does not run).
 | CORE-10 | Per-server execution policy (disabled, read-only, with approval) | P0 | CORE-09 | Implemented ("Commands from the app" in the connection editor: Ask before changes, the default; Read-only; Off. Checked by `ExecutionGate` in the run dialog, in "Run again" and in the job just before the command is sent; an approval covers one run; an import never loosens a server's policy. Background commands are the only such path today; L-01, M-08 and N-05 will use it) | All | U, W, I (sshd) |
 | CORE-11 | Path traversal guard for local and remote paths | P0 | — | Implemented; used by SFTP downloads | All | U |
 | CORE-12 | Persistent local error log (rotating, redacted) | P0 | — | Implemented | All | U |
-| CORE-13 | Shared UI: charts, sparklines, usage bars, data table, skeletons | P0 | — | Implemented (widgets and tests in `lib/shared/viz/` and `lib/shared/widgets/`; stat tiles on the dashboard and skeletons on list pages are in use; charts and usage bars wait for monitoring, step 2.1) | All | W |
+| CORE-13 | Shared UI: charts, sparklines, usage bars, data table, skeletons | P0 | — | Implemented (widgets and tests in `lib/shared/viz/` and `lib/shared/widgets/`; stat tiles on the dashboard and skeletons on list pages are in use; charts, sparklines, usage bars and the data table are used by the Server Monitor, step 2.2) | All | W |
 | CORE-14 | Grouped, collapsible sidebar | P0 | — | Implemented (sections fold from their heading, stay folded across restarts, still show the open page and any live work; the phone menu folds the same way) | All | W |
 
 ## Local-only requirements
@@ -113,22 +113,22 @@ hardware, or a platform CI does not run).
 
 | ID | Feature | Pri | Depends on | Status | Platforms | Tests |
 | --- | --- | --- | --- | --- | --- | --- |
-| B-01 | CPU utilisation, per-core usage, core count | P1 | CORE-02 | Partially implemented: read and computed (busy, per processor, steal, I/O wait) by `features/server_monitoring`; not shown in the app until step 2.2 | All | U (parser), I (sshd) |
-| B-02 | Memory and swap | P1 | CORE-02 | Partially implemented: read and computed; not shown in the app until step 2.2 | All | U, I |
-| B-03 | Disk utilisation, filesystems, inodes | P1 | CORE-02 | Partially implemented: read, with types from /proc/mounts and memory filesystems told apart; not shown in the app until step 2.2 | All | U, I |
-| B-04 | Network throughput and interface statistics | P1 | CORE-02 | Partially implemented: per-interface rates, and totals that count each packet once (network cards only, not bridges or container interfaces); not shown in the app until step 2.2 | All | U, I |
-| B-05 | Uptime, load averages, host name, OS, kernel | P1 | CORE-02 | Partially implemented: read, and a restart is noticed; not shown in the app until step 2.2 | All | U, I |
-| B-06 | Temperatures where the kernel exposes them | P1 | CORE-02 | Partially implemented: hwmon sensors, or thermal zones when there are none; not shown in the app until step 2.2 | All | U |
-| B-07 | Hardware information (CPU model, memory, DMI where readable) | P1 | CORE-02 | Partially implemented: read; not shown in the app until step 2.2 | All | U, I |
-| B-08 | Top processes | P1 | CORE-02 | Partially implemented: every process with its CPU share, memory and owner, from one read of /proc; a renamed process cannot pass for another; not shown in the app until step 2.2 | All | U, I |
-| B-09 | Live monitoring with configurable polling, paused when not visible | P1 | B-01..B-08 | Planned | All | U, W |
-| B-10 | Local history and charts | P1 | CORE-05, CORE-13 | Planned | All | U, W |
-| B-11 | Several servers at once (bounded) | P1 | B-09 | Planned | All | U, W |
-| B-12 | Server comparison | P1 | B-11 | Planned | All | W |
+| B-01 | CPU utilisation, per-core usage, core count | P1 | CORE-02 | Implemented: busy share on the server card, tile and chart (steal and I/O wait drawn when the server has any); per-processor shares in the Processors card; processor model and count in the System card | All | U (parser), I (sshd), W |
+| B-02 | Memory and swap | P1 | CORE-02 | Implemented: tiles with used share, memory chart, totals in the System card | All | U, I, W |
+| B-03 | Disk utilisation, filesystems, inodes | P1 | CORE-02 | Implemented: Disks card with used and free space and the filesystem type, inode use shown from 80%, memory filesystems hidden until asked for; the fullest disk on the server card | All | U, I, W |
+| B-04 | Network throughput and interface statistics | P1 | CORE-02 | Implemented: received and sent totals (tiles, chart, server card) that count each packet once; per-interface rates, with receive and send errors and drops since the interface came up; loopback hidden | All | U, I, W |
+| B-05 | Uptime, load averages, host name, OS, kernel | P1 | CORE-02 | Implemented: uptime tile and start time, load tile and chart with the processor count marked, host name, OS and kernel in the System card and page header; a restart between readings is noted | All | U, I, W |
+| B-06 | Temperatures where the kernel exposes them | P1 | CORE-02 | Implemented: Temperatures card (hwmon sensors, or thermal zones when there are none), hottest first, with a warning from 85 °C | All | U, W |
+| B-07 | Hardware information (CPU model, memory, DMI where readable) | P1 | CORE-02 | Implemented: System card with processor model and count, memory and swap totals, vendor and product, and firmware version where readable without root | All | U, I, W |
+| B-08 | Top processes | P1 | CORE-02 | Implemented: sortable process table on a server's page (CPU share, memory, owner, state, threads), read only while it is open; kernel threads hidden by default; a renamed process cannot pass for another; command lines are never read | All | U, I, W |
+| B-09 | Live monitoring with configurable polling, paused when not visible | P1 | B-01..B-08 | Implemented: every 2 to 60 seconds (setting), one poll at a time per server; nothing is polled while the app is hidden, the page is left, or the user pauses; reconnects with back-off after network failures and stops on a refused login or host key | All | U (fake time), W, I (sshd) |
+| B-10 | Local history and charts | P1 | CORE-05, CORE-13 | Implemented: one averaged sample a minute per polled server in the local database (kept 7 days by default, setting), charts for the last 15 minutes live and 1 hour to 7 days from history | All | U, W, I |
+| B-11 | Several servers at once (bounded) | P1 | B-09 | Implemented: up to 8 watched servers on the overview, each polled only while the overview is shown; servers with commands off are never connected | All | U, W |
+| B-12 | Server comparison | P1 | B-11 | Implemented: up to 4 servers on one chart (CPU, memory, load, received, sent) over 1 hour to 7 days, from saved history only, without connecting | All | W |
 | B-13 | Monitoring alerts | P3 | T-01 | Planned | All | U |
-| B-14 | Report export (CSV, JSON, Markdown) | P1 | B-10 | Planned | All | U |
+| B-14 | Report export (CSV, JSON, Markdown) | P1 | B-10 | Implemented: the live window or a history range as CSV, JSON or a Markdown summary, saved where the user chooses; figures and the server name only | All | U |
 | B-15 | Collector interface allowing a future lightweight agent | P1 | — | Implemented (`MetricsCollector`; today `ShellMetricsCollector` runs read-only scripts over SSH, and asks the server's execution policy first) | All | U, I |
-| B-16 | Linux only for now; other systems reported as unsupported | P1 | — | Partially implemented: the collector says which system a server runs and that it is not supported; not shown in the app until step 2.2 | All | U |
+| B-16 | Linux only for now; other systems reported as unsupported | P1 | — | Implemented: a server that is not Linux is shown as not supported, with the system it reported, and is not polled again until the user retries | All | U |
 
 ## Module C: Process manager
 

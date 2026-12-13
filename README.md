@@ -14,6 +14,11 @@ offline: there is no account, cloud service or telemetry.
 - **Security**: secrets stay in the system keychain, host keys are always
   verified, app lock, encrypted exports
 
+In development for the next version, not released yet: saved HTTP and HTTPS
+endpoints, background jobs, an activity history, and a Server Monitor for
+Linux servers. [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) says what works
+so far.
+
 ## Download
 
 Get the app for Windows, macOS, Linux or Android from the

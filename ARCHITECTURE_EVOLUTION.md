@@ -274,7 +274,7 @@ and is not covered.
 
 ## Server monitoring (`features/server_monitoring`)
 
-Step 2.1 built the data; the Server Monitor page that shows it is step 2.2.
+Step 2.1 built the data and step 2.2 the Server Monitor page that shows it.
 
 | Part | Where | Does |
 | --- | --- | --- |
@@ -282,6 +282,11 @@ Step 2.1 built the data; the Server Monitor page that shows it is step 2.2.
 | `ServerReadings` | `domain/services/server_readings.dart` | Usage and rates between two snapshots. No I/O |
 | `MetricsCollector` | `features/server_monitoring/metrics_collector.dart` | `facts()` once per server, `snapshot(sections)` per poll |
 | `ShellMetricsCollector` | same file | Runs the scripts through a `CommandRunner` (SSH today) |
+| `ServerMonitor` | `features/server_monitoring/server_monitor.dart` | Polls one server: connects, reads its facts, polls, reconnects, saves a sample a minute. Its state (`MonitorState`) is a stream; no Flutter |
+| `MonitorSource`, `SshMonitorSource` | same file | Opens a collector for a saved server: a lease from `RemoteAccess`, released when the monitor stops |
+| `serverMonitorProvider` | `features/server_monitoring/monitor_providers.dart` | One `ServerMonitor` per server shown, created when a widget watches it and disposed when none does; applies the interval setting and whether the app is hidden |
+| `MonitorExport` | `features/server_monitoring/monitor_export.dart` | CSV, JSON and Markdown from live readings or saved samples. No I/O |
+| Pages | `features/server_monitoring/ui/` | Overview of watched servers, a server's page, comparison, export and watch dialogs |
 
 - **One round trip per poll.** One script prints every part asked for
   (`ProbeSection`: CPU, memory, load, network, filesystems, temperatures,
@@ -321,6 +326,36 @@ Step 2.1 built the data; the Server Monitor page that shows it is step 2.2.
   (`uname -s`) and says it is not supported, rather than showing empty or
   wrong numbers. A small agent on the server could implement
   `MetricsCollector` later without changes above it.
+
+Polling (`ServerMonitor`, step 2.2):
+
+- **Only while someone looks.** A monitor exists while the overview shows
+  the server's card or the server's own page is open (Riverpod
+  `autoDispose`); leaving the page disposes it, which saves the minute in
+  progress and releases the connection. While the app is hidden or
+  minimised (`AppLifecycleListener`) or the user pauses, nothing is polled;
+  the connection is kept so that resuming is quick. Nothing polls at
+  startup: the overview is a page the user opens.
+- **One poll at a time.** The next poll starts an interval after the last
+  one started, and at least half a second after it ended, so a slow server
+  is polled less often instead of being queued up. Intervals are 2 to 60
+  seconds (setting, default 5); at most 8 servers are watched.
+- **Failures.** A network failure, time-out or dropped connection drops the
+  link and retries after 5 s, doubling to a minute (`ReconnectPolicy`). A
+  refused login, a refused host key, a server set to Off, a deleted server
+  and a system that is not Linux stop the monitor until the user presses
+  Retry, so a server is never asked again and again for a password or a
+  host key decision. The host key is checked as for terminals.
+- **History.** Readings of one minute are averaged into one `MetricSample`
+  (CPU, steal and I/O wait, received and sent; the rest from the last
+  reading, with filesystems, hottest sensor and uptime in `extra`) and saved
+  in `metric_samples` when the next minute starts or the monitor pauses or
+  stops. `RetentionService` deletes samples older than the setting (7 days by
+  default). Charts of a past range and the comparison read these samples and
+  never connect.
+- **Export** writes a file where the user chooses, with the server's saved
+  name, figures and (in JSON) mount points only: no host names, addresses,
+  user names or process lists.
 
 ## Activity history (`features/activity`)
 
@@ -444,8 +479,9 @@ its heading and the folded set is saved with the settings. A folded section
 still shows the page that is open, and the number of live transfers,
 forwards or jobs it hides. With icons only, every page stays visible.
 
-Today's sections are Connections, Security, Tools and Operations; Endpoints
-sits under Connections, Jobs and Activity under Operations. As phase 2 and
+Today's sections are Connections, Security, Tools, Infrastructure and
+Operations; Endpoints sits under Connections, the Server monitor under
+Infrastructure, Jobs and Activity under Operations. As phase 2 and
 later add pages, the sections become the planned groups (Overview,
 Connections, Workspaces, Infrastructure, Automation, Assistant, Management),
 so the sidebar stays short. Every page remains reachable from the command

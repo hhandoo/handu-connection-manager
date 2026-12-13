@@ -10,6 +10,7 @@ import '../features/endpoints/ui/endpoints_page.dart';
 import '../features/jobs/jobs_page.dart';
 import '../features/known_hosts/known_hosts_page.dart';
 import '../features/port_forwarding/ui/forwarding_page.dart';
+import '../features/server_monitoring/ui/monitor_page.dart';
 import '../features/settings/ui/settings_page.dart';
 import '../features/sftp/ui/sftp_page.dart';
 import '../features/snippets/snippets_page.dart';
@@ -30,6 +31,7 @@ enum AppDestination {
   sftp('/sftp', 'SFTP', LucideIcons.hardDrive),
   forwarding('/forwarding', 'Port forwarding', LucideIcons.arrowLeftRight),
   snippets('/snippets', 'Snippets', LucideIcons.code),
+  monitor('/monitor', 'Server monitor', LucideIcons.activity),
   jobs('/jobs', 'Jobs', LucideIcons.listChecks),
   activity('/activity', 'Activity', LucideIcons.scrollText),
   settings('/settings', 'Settings', LucideIcons.settings);
@@ -63,6 +65,7 @@ enum NavSection {
   ]),
   security('Security', [AppDestination.credentials, AppDestination.keys, AppDestination.knownHosts]),
   tools('Tools', [AppDestination.sftp, AppDestination.forwarding, AppDestination.snippets]),
+  infrastructure('Infrastructure', [AppDestination.monitor]),
   operations('Operations', [AppDestination.jobs, AppDestination.activity]),
   app(null, [AppDestination.settings]);
 
@@ -109,6 +112,19 @@ GoRouter buildRouter({required String initialLocation}) => GoRouter(
         _page('/sftp', (s) => SftpPage(initialProfileId: s.uri.queryParameters['profile'])),
         _page('/forwarding', (_) => const ForwardingPage()),
         _page('/snippets', (_) => const SnippetsPage()),
+        _page(
+          '/monitor',
+          (s) => MonitorPage(
+            server: s.uri.queryParameters['server'],
+            compare: switch (s.uri.queryParameters['compare']) {
+              final String ids => [
+                for (final id in ids.split(','))
+                  if (id.isNotEmpty) id,
+              ],
+              null => null,
+            },
+          ),
+        ),
         _page('/jobs', (s) => JobsPage(selectId: s.uri.queryParameters['id'])),
         _page('/activity', (s) => ActivityPage(connectionId: s.uri.queryParameters['server'])),
         _page('/settings', (s) => SettingsPage(section: s.uri.queryParameters['section'])),

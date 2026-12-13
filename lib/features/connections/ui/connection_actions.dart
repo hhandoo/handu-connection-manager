@@ -76,6 +76,11 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
     onPressed: (_) => showReachabilityCheck(context, p),
     child: const Text('Check reachability'),
   ),
+  MenuButton(
+    leading: const Icon(LucideIcons.activity, size: 14),
+    onPressed: (_) => context.go('/monitor?server=${p.id}'),
+    child: const Text('Monitor'),
+  ),
   const MenuDivider(),
   MenuButton(
     leading: const Icon(LucideIcons.pencil, size: 14),

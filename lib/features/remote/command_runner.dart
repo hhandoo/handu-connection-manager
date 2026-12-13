@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import '../../core/errors/app_exception.dart';
 import '../../core/security/redaction.dart';
 import '../../core/utilities/cancellation.dart';
+import '../../core/utilities/format.dart';
 
 /// Who a command runs as.
 enum Elevation {
@@ -46,9 +47,17 @@ class CommandResult {
 
   /// The first lines of stderr, or of stdout when stderr is empty, for an
   /// error message.
+  ///
+  /// The server wrote them, so characters that could reorder the text or
+  /// pose as something else are replaced, as with any other text from it.
   String get summary {
     final text = (stderr.trim().isNotEmpty ? stderr : stdout).trim();
-    final lines = text.split('\n').where((l) => l.trim().isNotEmpty).take(4).join('\n');
+    final lines = text
+        .split('\n')
+        .where((l) => l.trim().isNotEmpty)
+        .take(4)
+        .map((l) => printable(l.trimRight().replaceAll('\t', '  ')))
+        .join('\n');
     return lines.length > 600 ? '${lines.substring(0, 600)}…' : lines;
   }
 

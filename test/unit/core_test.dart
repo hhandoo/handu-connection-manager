@@ -141,6 +141,24 @@ void main() {
       expect(s.defaultPort, 65535);
       expect(s.autoLockMinutes, 1);
     });
+    test('watched servers and the monitor interval survive a round trip, within their limits', () {
+      const watched = AppSettings(monitoredServers: ['a', 'b'], monitorIntervalSeconds: 10);
+      final back = AppSettings.fromJson(watched.toJson());
+      expect(back.monitoredServers, ['a', 'b']);
+      expect(back.monitorIntervalSeconds, 10);
+
+      // A settings file edited by hand cannot make the monitor poll every
+      // millisecond or watch every server.
+      final edited = AppSettings.fromJson({
+        'monitoredServers': ['a', 'a', 7, null, for (var i = 0; i < 20; i++) 'server-$i'],
+        'monitorIntervalSeconds': 0,
+      });
+      expect(edited.monitoredServers, hasLength(AppSettings.maxMonitoredServers));
+      expect(edited.monitoredServers.take(2), ['a', 'server-0']);
+      expect(edited.monitorIntervalSeconds, 2);
+      expect(AppSettings.fromJson({'monitorIntervalSeconds': 86400}).monitorIntervalSeconds, 300);
+      expect(AppSettings.fromJson({'monitoredServers': 'all'}).monitoredServers, isEmpty);
+    });
   });
 
   group('pane tree', () {

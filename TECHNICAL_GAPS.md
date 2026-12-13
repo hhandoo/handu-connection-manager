@@ -169,7 +169,7 @@ None critical. Points to improve:
 | No execution layer | `features/remote` | Phase 1 |
 | No jobs, activity history | Schema v2, `features/jobs`, `features/activity` | Phase 1 |
 | No protocol abstraction | `domain/protocols`, `features/protocols` | Phase 1 |
-| No server administration | Monitoring, processes, services, logs, storage | Phase 2 |
+| No server administration | Monitoring, processes, services, logs, storage | Phase 2 (monitoring done in step 2.2) |
 | No containers, databases, network tools, automation | Phase 3 modules | Phase 3 |
 | No VNC/RDP/serial/Telnet/Mosh | Adapters; RDP through the system client; Mosh needs a local terminal | Phase 4 |
 | No local AI or MCP | Local-only connector and stdio bridge | Phase 5 |

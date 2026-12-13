@@ -129,6 +129,15 @@ void main() {
       ),
     );
     expect(() => ensureSupported(const HostFacts(kernelName: 'Linux'), 'x'), returnsNormally);
+
+    // What the server wrote is shown as it is, never as text that reorders
+    // itself or poses as something else.
+    final rlo = String.fromCharCode(0x202e), esc = String.fromCharCode(0x1b);
+    final hostile = _ScriptedRunner((_) => ('', 'nope ${rlo}txt.exe$esc[2J\r\n\tsecond line'));
+    await expectLater(
+      collector(hostile).facts(),
+      throwsA(isA<AppException>().having((e) => e.hint, 'hint', 'nope ?txt.exe?[2J\n  second line')),
+    );
   });
 
   test('the real scripts work on a Linux system and give rates on the second snapshot', () async {

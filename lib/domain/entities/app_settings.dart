@@ -79,7 +79,16 @@ class AppSettings {
     this.activityRetentionDays = 90,
     this.jobRetentionDays = 30,
     this.metricRetentionDays = 7,
+    this.monitoredServers = const [],
+    this.monitorIntervalSeconds = 5,
   });
+
+  /// The most servers the monitor watches at once: each costs a poll every
+  /// [monitorIntervalSeconds] while the monitor is open.
+  static const maxMonitoredServers = 8;
+
+  /// Refresh intervals the monitor offers, in seconds.
+  static const monitorIntervals = [2, 5, 10, 30, 60];
 
   final ThemePreference themePreference;
   final AccentColor accent;
@@ -123,6 +132,13 @@ class AppSettings {
   final int jobRetentionDays;
   final int metricRetentionDays;
 
+  /// Saved connections the server monitor watches, in the order shown; at
+  /// most [maxMonitoredServers].
+  final List<String> monitoredServers;
+
+  /// How often the server monitor reads each server it shows.
+  final int monitorIntervalSeconds;
+
   AppSettings copyWith({
     ThemePreference? themePreference,
     AccentColor? accent,
@@ -151,6 +167,8 @@ class AppSettings {
     int? activityRetentionDays,
     int? jobRetentionDays,
     int? metricRetentionDays,
+    List<String>? monitoredServers,
+    int? monitorIntervalSeconds,
   }) => AppSettings(
     themePreference: themePreference ?? this.themePreference,
     accent: accent ?? this.accent,
@@ -179,6 +197,8 @@ class AppSettings {
     activityRetentionDays: activityRetentionDays ?? this.activityRetentionDays,
     jobRetentionDays: jobRetentionDays ?? this.jobRetentionDays,
     metricRetentionDays: metricRetentionDays ?? this.metricRetentionDays,
+    monitoredServers: monitoredServers ?? this.monitoredServers,
+    monitorIntervalSeconds: monitorIntervalSeconds ?? this.monitorIntervalSeconds,
   );
 
   Map<String, Object?> toJson() => {
@@ -209,6 +229,8 @@ class AppSettings {
     'activityRetentionDays': activityRetentionDays,
     'jobRetentionDays': jobRetentionDays,
     'metricRetentionDays': metricRetentionDays,
+    'monitoredServers': monitoredServers,
+    'monitorIntervalSeconds': monitorIntervalSeconds,
   };
 
   static AppSettings fromJson(Map<String, Object?> j) {
@@ -249,6 +271,11 @@ class AppSettings {
       activityRetentionDays: i('activityRetentionDays', d.activityRetentionDays).clamp(1, 3650),
       jobRetentionDays: i('jobRetentionDays', d.jobRetentionDays).clamp(1, 3650),
       metricRetentionDays: i('metricRetentionDays', d.metricRetentionDays).clamp(1, 365),
+      monitoredServers: switch (j['monitoredServers']) {
+        final List<Object?> ids => ids.whereType<String>().toSet().take(maxMonitoredServers).toList(),
+        _ => d.monitoredServers,
+      },
+      monitorIntervalSeconds: i('monitorIntervalSeconds', d.monitorIntervalSeconds).clamp(2, 300),
     );
   }
 

@@ -48,7 +48,7 @@ compares this table with the code.
 
 | File | API | Calls | Started by | Reaches |
 | --- | --- | --- | --- | --- |
-| `lib/features/ssh/ssh_connector.dart` | `SSHSocket.connect` | 1 | Connecting to a server: terminal, SFTP, forwards, snippets, every administration page; a background job the user started or ran again (a job left waiting when the app closed is not started at the next launch); restoring the workspace when the user enabled it | The host and port of the user's connection or jump host |
+| `lib/features/ssh/ssh_connector.dart` | `SSHSocket.connect` | 1 | Connecting to a server: terminal, SFTP, forwards, snippets, every administration page; the Server Monitor while it shows a server (see "Monitoring" below); a background job the user started or ran again (a job left waiting when the app closed is not started at the next launch); restoring the workspace when the user enabled it | The host and port of the user's connection or jump host |
 | `lib/features/ssh/ssh_agent_client.dart` | `Socket.connect` | 1 | Authenticating with the SSH agent | The local agent socket (`SSH_AUTH_SOCK`); no network |
 | `lib/features/port_forwarding/forwarding_service.dart` | `ServerSocket.bind` | 2 | Starting a local or SOCKS forward, or checking that its port is free | Listens on the address and port of the user's rule (loopback by default) |
 | `lib/features/port_forwarding/forwarding_service.dart` | `Socket.connect` | 1 | A remote forward receiving a connection from the server | The target host and port of the user's rule |
@@ -61,6 +61,24 @@ compares this table with the code.
 | `lib/features/remote/local_process_runner.dart` | `Process.start` | 2 | A tool the user runs on this computer (for example ping or traceroute in the network toolkit, Git, Ansible); never at startup | The program and arguments the user's action names, without a shell; it reaches only what that program reaches for the user's input |
 | `lib/core/security/network_policy.dart` | `InternetAddress.lookup` | 1 | Checking an endpoint the user entered for a local-only feature (local AI engine), when it is a name rather than an address | The system resolver; the name is the one the user typed |
 | `lib/features/settings/ui/settings_page.dart` | `launchUrl` | 1 | Clicking a link on the About page | Opens the project page, issue tracker, releases or an email in the system browser or mail app |
+
+## Monitoring
+
+The Server Monitor is the only page that keeps talking to servers on its
+own while it is open, so its rules are written down here:
+
+- It connects only to servers on screen in it: the servers the user chose to
+  watch, while the monitor's overview is open, or the one server whose page
+  is open. A server set to Off for commands from the app is never connected.
+  The app always starts on the dashboard, so nothing is polled at startup.
+- It sends one read-only script per poll, every 2 to 60 seconds (the user's
+  setting), and stops polling while the app is hidden or minimised, while
+  paused, and when the page is left; leaving releases the connection.
+- After a network failure it tries again after 5 seconds, doubling to one
+  minute. A refused login or host key stops it until the user presses Retry.
+- Charts of past hours and days, the comparison of servers and the export
+  read figures saved in the local database and never connect. An export is a
+  file written where the user chooses; nothing is sent anywhere.
 
 ## Not used
 
