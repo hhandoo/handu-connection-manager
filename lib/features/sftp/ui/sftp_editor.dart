@@ -64,9 +64,9 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
   late String? _credentialId = _base?.credentialId;
   late String? _keyId = _base?.keyId;
   late String? _jumpHostId = _base?.jumpHostId;
-  late TransferConflictPolicy _conflict = _base?.conflictPolicy ?? TransferConflictPolicy.ask;
-  late bool _preserveTimes = _base?.preserveTimestamps ?? true;
-  late bool _showHidden = _base?.showHiddenFiles ?? false;
+  late TransferConflictPolicy _conflict = _base?.conflictPolicy ?? _defaults.sftpConflictPolicy;
+  late bool _preserveTimes = _base?.preserveTimestamps ?? _defaults.sftpPreserveTimestamps;
+  late bool _showHidden = _base?.showHiddenFiles ?? _defaults.sftpShowHiddenFiles;
   late bool _favorite = _base?.favorite ?? false;
   bool _savePassword = true;
   bool _saving = false;

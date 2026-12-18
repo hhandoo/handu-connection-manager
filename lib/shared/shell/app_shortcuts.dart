@@ -9,7 +9,7 @@ import '../../core/platform/platform_info.dart';
 enum AppCommand {
   commandPalette('Command palette'),
   quickConnect('Quick connect'),
-  newConnection('New connection'),
+  newConnection('New SSH connection'),
   duplicateTab('New tab on the same connection'),
   closePane('Close pane'),
   splitRight('Split right'),

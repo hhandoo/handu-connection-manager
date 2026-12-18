@@ -34,6 +34,7 @@ enum SettingsSection {
   appearance('Appearance', LucideIcons.palette),
   terminal('Terminal', LucideIcons.squareTerminal),
   ssh('SSH', LucideIcons.network),
+  sftp('SFTP & transfers', LucideIcons.hardDrive),
   security('Security', LucideIcons.shield),
   data('Backup & data', LucideIcons.database),
   diagnostics('Diagnostics', LucideIcons.activity),
@@ -138,6 +139,7 @@ class SettingsPage extends ConsumerWidget {
                       SettingsSection.appearance => const _Appearance(),
                       SettingsSection.terminal => const _TerminalSettings(),
                       SettingsSection.ssh => const _SshSettings(),
+                      SettingsSection.sftp => const _SftpSettings(),
                       SettingsSection.security => const _Security(),
                       SettingsSection.data => const _Data(),
                       SettingsSection.diagnostics => const DiagnosticsSection(),
@@ -717,6 +719,79 @@ class _TerminalPreviewState extends State<_TerminalPreview> {
         readOnly: true,
         padding: const EdgeInsets.all(8),
       ),
+    );
+  }
+}
+
+class _SftpSettings extends ConsumerWidget {
+  const _SftpSettings();
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final s = ref.watch(settingsProvider);
+    final update = _updater(ref);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title(
+          'SFTP & transfers',
+          'Defaults for new SFTP connections and for browsing files over an SSH connection. '
+              'Each SFTP connection can change them.',
+        ),
+        SectionCard(
+          title: 'Files',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'When a file already exists',
+                description: 'Asked, replaced, skipped, or kept beside the new copy under a numbered name.',
+                control: SizedBox(
+                  width: 220,
+                  child: AppSelect<TransferConflictPolicy>(
+                    value: s.sftpConflictPolicy,
+                    options: TransferConflictPolicy.values,
+                    label: (v) => v.label,
+                    onChanged: (v) => update((x) => x.copyWith(sftpConflictPolicy: v)),
+                  ),
+                ),
+              ),
+              SettingRow(
+                title: 'Keep modification times',
+                description: 'Copied files get the modification time of their source.',
+                control: Switch(
+                  value: s.sftpPreserveTimestamps,
+                  onChanged: (v) => update((x) => x.copyWith(sftpPreserveTimestamps: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Show hidden files',
+                description: 'Files and folders whose names start with a dot.',
+                control: Switch(
+                  value: s.sftpShowHiddenFiles,
+                  onChanged: (v) => update((x) => x.copyWith(sftpShowHiddenFiles: v)),
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: Space.md),
+        SectionCard(
+          title: 'Transfers',
+          child: Column(
+            children: [
+              SettingRow(
+                title: 'Transfers at once',
+                description: 'The rest wait in the queue. Folder sizes are only measured when you ask.',
+                control: _IntField(
+                  value: s.transferConcurrency,
+                  min: 1,
+                  max: 8,
+                  onChanged: (v) => update((x) => x.copyWith(transferConcurrency: v)),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
     );
   }
 }

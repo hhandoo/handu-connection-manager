@@ -198,7 +198,8 @@ class _SftpPageState extends ConsumerState<SftpPage> {
   /// Applies the server's "file already exists" choice. Returns each entry
   /// with the name to write it under, or null when the user cancels.
   Future<List<(FileEntry, String)>?> _resolveConflicts(List<FileEntry> entries, FileSource dest, String dir) async {
-    final policy = ref.read(sftpSessionProvider).server?.conflictPolicy ?? TransferConflictPolicy.ask;
+    final policy =
+        ref.read(sftpSessionProvider).server?.conflictPolicy ?? ref.read(settingsProvider).sftpConflictPolicy;
     final clashes = <FileEntry>{};
     for (final e in entries) {
       if (await dest.exists(dest.pathContext.join(dir, e.name))) clashes.add(e);
@@ -261,7 +262,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
         remotePath: posix.join(dir, name),
         isDirectory: e.isDirectory,
         connection: conn,
-        preserveTimestamps: s.server?.preserveTimestamps ?? true,
+        preserveTimestamps: s.server?.preserveTimestamps ?? ref.read(settingsProvider).sftpPreserveTimestamps,
       );
     }
   }
@@ -288,7 +289,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
         remotePath: e.path,
         isDirectory: e.isDirectory,
         connection: conn,
-        preserveTimestamps: s.server?.preserveTimestamps ?? true,
+        preserveTimestamps: s.server?.preserveTimestamps ?? ref.read(settingsProvider).sftpPreserveTimestamps,
       );
     }
   }
@@ -326,7 +327,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       refreshToken: _refresh,
       onTransfer: _download,
       onOsDrop: PlatformInfo.isAndroid ? null : _osDrop,
-      initialShowHidden: session.server?.showHiddenFiles ?? false,
+      initialShowHidden: session.server?.showHiddenFiles ?? ref.watch(settingsProvider).sftpShowHiddenFiles,
     );
     // Saved SFTP servers; an SSH connection appears only while it is being
     // browsed, as it was opened from the SSH side.
@@ -526,8 +527,29 @@ class TransferPanel extends ConsumerStatefulWidget {
   ConsumerState<TransferPanel> createState() => _TransferPanelState();
 }
 
+/// Which transfers the panel lists.
+enum TransferView {
+  all('All'),
+  running('Running'),
+  queued('Queued'),
+  completed('Completed'),
+  failed('Failed');
+
+  const TransferView(this.label);
+  final String label;
+
+  bool shows(TransferTask t) => switch (this) {
+    all => true,
+    running => t.status == TransferStatus.running,
+    queued => t.status == TransferStatus.queued,
+    completed => t.status == TransferStatus.completed,
+    failed => t.status == TransferStatus.failed || t.status == TransferStatus.cancelled,
+  };
+}
+
 class _TransferPanelState extends ConsumerState<TransferPanel> {
   bool _expanded = true;
+  TransferView _view = TransferView.all;
 
   @override
   Widget build(BuildContext context) {
@@ -535,6 +557,8 @@ class _TransferPanelState extends ConsumerState<TransferPanel> {
     final queue = ref.watch(transferQueueProvider);
     final tasks = queue.tasks;
     if (tasks.isEmpty) return const SizedBox.shrink();
+    final shown = tasks.where(_view.shows).toList();
+    final phone = Layout.isPhone(context);
     return Container(
       decoration: BoxDecoration(
         color: theme.colorScheme.card,
@@ -561,6 +585,30 @@ class _TransferPanelState extends ConsumerState<TransferPanel> {
                         : '${queue.activeCount} active · ${formatRate(queue.totalRate)}',
                   ).xSmall().muted(),
                   const Spacer(),
+                  if (_expanded && !phone)
+                    for (final v in TransferView.values)
+                      if (v == TransferView.all || tasks.any(v.shows))
+                        Padding(
+                          padding: const EdgeInsets.only(right: 2),
+                          child: Toggle(
+                            value: _view == v,
+                            style: const ButtonStyle.ghost(size: ButtonSize.small, density: ButtonDensity.dense),
+                            onChanged: (_) => setState(() => _view = v),
+                            child: Text(v == TransferView.all ? v.label : '${v.label} ${tasks.where(v.shows).length}')
+                                .xSmall(),
+                          ),
+                        ),
+                  if (tasks.any((t) => t.canRetry && t.status == TransferStatus.failed))
+                    GhostButton(
+                      size: ButtonSize.small,
+                      density: ButtonDensity.dense,
+                      onPressed: () {
+                        for (final t in tasks.where((t) => t.canRetry && t.status == TransferStatus.failed)) {
+                          queue.retry(t);
+                        }
+                      },
+                      child: const Text('Retry failed'),
+                    ),
                   if (tasks.any((t) => !t.isActive))
                     GhostButton(
                       size: ButtonSize.small,
@@ -577,8 +625,12 @@ class _TransferPanelState extends ConsumerState<TransferPanel> {
               constraints: const BoxConstraints(maxHeight: 180),
               child: ListView.builder(
                 shrinkWrap: true,
-                itemCount: tasks.length,
-                itemBuilder: (context, i) => _TransferRow(task: tasks[i], onCancel: () => queue.cancel(tasks[i])),
+                itemCount: shown.length,
+                itemBuilder: (context, i) => _TransferRow(
+                  task: shown[i],
+                  onCancel: () => queue.cancel(shown[i]),
+                  onRetry: () => queue.retry(shown[i]),
+                ),
               ),
             ),
         ],
@@ -588,9 +640,10 @@ class _TransferPanelState extends ConsumerState<TransferPanel> {
 }
 
 class _TransferRow extends StatelessWidget {
-  const _TransferRow({required this.task, required this.onCancel});
+  const _TransferRow({required this.task, required this.onCancel, required this.onRetry});
   final TransferTask task;
   final VoidCallback onCancel;
+  final VoidCallback onRetry;
 
   @override
   Widget build(BuildContext context) {
@@ -605,7 +658,9 @@ class _TransferRow extends StatelessWidget {
     final detail = switch (t.status) {
       TransferStatus.queued => 'Queued',
       TransferStatus.running =>
-        '${formatBytes(t.transferredBytes)} of ${formatBytes(t.totalBytes)} · ${formatRate(t.bytesPerSecond)}'
+        '${(t.progress * 100).floor()}% · ${formatBytes(t.transferredBytes)} of ${formatBytes(t.totalBytes)}'
+            ' · ${formatRate(t.bytesPerSecond)}'
+            '${t.remaining == null ? '' : ' · ${formatDuration(t.remaining!)} left'}'
             '${t.filesTotal > 1 ? ' · ${t.filesDone}/${t.filesTotal} files' : ''}',
       TransferStatus.completed => '${formatBytes(t.totalBytes)}${t.filesTotal > 1 ? ' · ${t.filesTotal} files' : ''}',
       TransferStatus.failed => t.error ?? 'Failed',
@@ -652,6 +707,7 @@ class _TransferRow extends StatelessWidget {
           ),
           const SizedBox(width: Space.sm),
           if (t.isActive) IconAction(icon: LucideIcons.x, tooltip: 'Cancel', size: 13, onPressed: onCancel),
+          if (t.canRetry) IconAction(icon: LucideIcons.rotateCw, tooltip: 'Retry', size: 13, onPressed: onRetry),
         ],
       ),
     );

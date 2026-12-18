@@ -293,7 +293,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
 
     final host = _field('Host', _host, errorKey: 'host', placeholder: 'server.example.com or 10.0.0.5');
     return AppDialog(
-      title: widget.existing == null ? 'New connection' : 'Edit connection',
+      title: widget.existing == null ? 'New SSH connection' : 'Edit SSH connection',
       subtitle: widget.existing?.displayAddress,
       icon: LucideIcons.server,
       width: 680,

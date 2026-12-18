@@ -69,7 +69,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
   }
 
   String get _title => switch (widget.filter) {
-    ConnectionFilter.all => 'All connections',
+    ConnectionFilter.all => 'SSH connections',
     ConnectionFilter.favorites => 'Favorites',
     ConnectionFilter.recent => 'Recent',
     ConnectionFilter.groups => 'Groups',
@@ -255,7 +255,10 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
                   ? 'Star connections to see them here.'
                   : 'Try a different search or filter.'),
         action: all.isEmpty
-            ? PrimaryButton(onPressed: () => showConnectionEditor(context, ref), child: const Text('New connection'))
+            ? PrimaryButton(
+                onPressed: () => showConnectionEditor(context, ref),
+                child: const Text('New SSH connection'),
+              )
             : null,
       );
     } else {

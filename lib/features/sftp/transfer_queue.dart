@@ -88,9 +88,19 @@ class TransferTask {
 /// success, so a cancelled or failed download never leaves a truncated file
 /// under the real name.
 class TransferQueue extends ChangeNotifier {
-  TransferQueue({this.maxConcurrent = 2, this.activity});
+  TransferQueue({int maxConcurrent = 2, this.activity}) : _maxConcurrent = maxConcurrent.clamp(1, 8);
 
-  final int maxConcurrent;
+  int _maxConcurrent;
+
+  /// How many transfers run at once. Raising it starts waiting transfers;
+  /// lowering it lets running ones finish.
+  int get maxConcurrent => _maxConcurrent;
+  set maxConcurrent(int value) {
+    final v = value.clamp(1, 8);
+    if (v == _maxConcurrent) return;
+    _maxConcurrent = v;
+    _pump();
+  }
 
   /// Records finished transfers in the local activity history.
   final ActivityRecorder? activity;

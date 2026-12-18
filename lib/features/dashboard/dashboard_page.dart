@@ -16,6 +16,10 @@ import '../connections/ui/connection_actions.dart';
 import '../connections/ui/connection_editor.dart';
 import '../connections/ui/import_dialogs.dart';
 import '../connections/ui/quick_connect.dart';
+import '../activity/activity_page.dart';
+import '../sftp/ui/sftp_editor.dart';
+import '../sftp/ui/sftp_page.dart';
+import '../sftp/ui/sftp_servers_page.dart';
 
 class DashboardPage extends ConsumerWidget {
   const DashboardPage({super.key});
@@ -25,9 +29,11 @@ class DashboardPage extends ConsumerWidget {
     final connections = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final history = ref.watch(recentHistoryProvider).value ?? const <SessionHistoryEntry>[];
+    final sftpServers = ref.watch(sftpProfilesProvider).value ?? const <SftpProfile>[];
+    final openSftp = ref.watch(sftpOpenServerProvider);
+    final transfers = ref.watch(transferQueueProvider);
+    final activity = ref.watch(activityEventsProvider(_recentActivity)).value ?? const <ActivityEvent>[];
     final active = ref.watch(activeConnectionsProvider).value ?? const [];
-    final keys = ref.watch(sshKeysProvider).value ?? const [];
-    final hosts = ref.watch(knownHostsProvider).value ?? const [];
     final keymap = ref.watch(keymapProvider);
     final tree = GroupTree(groups);
 
@@ -43,7 +49,18 @@ class DashboardPage extends ConsumerWidget {
     // Two tiles per row on a phone.
     final tileWidth = phone ? (MediaQuery.sizeOf(context).width - Space.lg * 2 - Space.md) / 2 - 0.5 : 168.0;
 
-    if (connections.isEmpty) return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
+    final recentSftp = sftpServers.where((s) => s.lastConnectedAt != null || s.favorite).toList()
+      ..sort((a, b) {
+        if (a.favorite != b.favorite) return a.favorite ? -1 : 1;
+        final at = a.lastConnectedAt, bt = b.lastConnectedAt;
+        if (at == null || bt == null) return at == null ? (bt == null ? 0 : 1) : -1;
+        return bt.compareTo(at);
+      });
+    final sftpList = recentSftp.isEmpty ? (sftpServers.toList()..sort((a, b) => a.name.compareTo(b.name))) : recentSftp;
+
+    if (connections.isEmpty && sftpServers.isEmpty) {
+      return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
+    }
 
     return ListView(
       padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
@@ -57,14 +74,21 @@ class DashboardPage extends ConsumerWidget {
               child: Text(PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config'),
             ),
             const SizedBox(width: Space.sm),
+            OutlineButton(
+              size: ButtonSize.small,
+              leading: const Icon(LucideIcons.hardDrive, size: 14),
+              onPressed: () => showSftpEditor(context, ref),
+              child: const Text('New SFTP connection'),
+            ),
+            const SizedBox(width: Space.sm),
             PrimaryButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.plus, size: 14),
               onPressed: () => showConnectionEditor(context, ref),
-              child: const Text('New connection'),
+              child: const Text('New SSH connection'),
             ),
           ],
-          child: const Text('Dashboard').large().semiBold(),
+          child: const Text('Overview').large().semiBold(),
         ),
         const SizedBox(height: Space.lg),
         Wrap(
@@ -74,9 +98,16 @@ class DashboardPage extends ConsumerWidget {
             StatTile(
               width: tileWidth,
               icon: LucideIcons.server,
-              label: 'Connections',
+              label: 'SSH connections',
               value: '${connections.length}',
               onTap: () => context.go('/connections'),
+            ),
+            StatTile(
+              width: tileWidth,
+              icon: LucideIcons.hardDrive,
+              label: 'SFTP connections',
+              value: '${sftpServers.length}',
+              onTap: () => context.go('/sftp/servers'),
             ),
             StatTile(
               width: tileWidth,
@@ -88,24 +119,18 @@ class DashboardPage extends ConsumerWidget {
             ),
             StatTile(
               width: tileWidth,
+              icon: LucideIcons.arrowUpDown,
+              label: 'Transfers running',
+              value: '${transfers.activeCount}',
+              accent: transfers.activeCount == 0 ? null : StatusColors.online,
+              onTap: () => context.go('/sftp'),
+            ),
+            StatTile(
+              width: tileWidth,
               icon: LucideIcons.star,
               label: 'Favorites',
               value: '${favorites.length}',
               onTap: () => context.go('/connections/favorites'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.key,
-              label: 'SSH keys',
-              value: '${keys.length}',
-              onTap: () => context.go('/keys'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.fingerprint,
-              label: 'Known hosts',
-              value: '${hosts.length}',
-              onTap: () => context.go('/known-hosts'),
             ),
             StatTile(
               width: tileWidth,
@@ -145,6 +170,33 @@ class DashboardPage extends ConsumerWidget {
                           children: [
                             for (final p in recent.take(6)) ConnectionRow(profile: p, showGroup: tree.path(p.groupId)),
                           ],
+                        ),
+                ),
+                const SizedBox(height: Space.lg),
+                SectionCard(
+                  title: 'SFTP connections',
+                  trailing: GhostButton(
+                    size: ButtonSize.small,
+                    onPressed: () => context.go('/sftp/servers'),
+                    child: const Text('View all'),
+                  ),
+                  padding: const EdgeInsets.all(Space.xs),
+                  child: sftpServers.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.all(Space.lg),
+                          child: Row(
+                            children: [
+                              const Expanded(child: Text('Save a file server to browse and transfer files.')),
+                              OutlineButton(
+                                size: ButtonSize.small,
+                                onPressed: () => showSftpEditor(context, ref),
+                                child: const Text('New SFTP connection'),
+                              ),
+                            ],
+                          ),
+                        )
+                      : Column(
+                          children: [for (final s in sftpList.take(5)) _SftpLine(server: s, open: openSftp == s.id)],
                         ),
                 ),
                 const SizedBox(height: Space.lg),
@@ -193,10 +245,17 @@ class DashboardPage extends ConsumerWidget {
                 ),
                 const SizedBox(height: Space.lg),
                 SectionCard(
-                  title: 'Activity',
-                  child: history.isEmpty
-                      ? const Text('No sessions yet.').small().muted()
-                      : Column(children: [for (final h in history.take(8)) _HistoryLine(entry: h)]),
+                  title: 'Recent activity',
+                  trailing: GhostButton(
+                    size: ButtonSize.small,
+                    onPressed: () => context.go('/activity'),
+                    child: const Text('View all'),
+                  ),
+                  child: activity.isEmpty
+                      ? (history.isEmpty
+                            ? const Text('Nothing has happened yet.').small().muted()
+                            : Column(children: [for (final h in history.take(8)) _HistoryLine(entry: h)]))
+                      : Column(children: [for (final e in activity.take(8)) _ActivityLine(event: e)]),
                 ),
               ],
             );
@@ -220,6 +279,78 @@ class DashboardPage extends ConsumerWidget {
           },
         ),
       ],
+    );
+  }
+}
+
+const _recentActivity = ActivityFilter(limit: 8);
+
+class _SftpLine extends ConsumerWidget {
+  const _SftpLine({required this.server, required this.open});
+  final SftpProfile server;
+  final bool open;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => GestureDetector(
+    onTap: () => context.go('/sftp?server=${server.id}'),
+    onSecondaryTapUp: (d) => showDropdown<void>(
+      context: context,
+      position: d.globalPosition,
+      builder: (_) => DropdownMenu(children: sftpServerMenu(context, ref, server)),
+    ),
+    child: MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+        child: Row(
+          children: [
+            StatusDot(color: open ? StatusColors.online : StatusColors.offline, size: 7),
+            const SizedBox(width: Space.sm),
+            if (server.favorite) ...[
+              const Icon(LucideIcons.star, size: 12, color: StatusColors.warning),
+              const SizedBox(width: Space.xs),
+            ],
+            Expanded(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium()),
+            const SizedBox(width: Space.sm),
+            Flexible(child: Text(server.address, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted()),
+            if (server.lastConnectedAt != null) ...[
+              const SizedBox(width: Space.md),
+              Text(formatRelative(server.lastConnectedAt!)).xSmall().muted(),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _ActivityLine extends StatelessWidget {
+  const _ActivityLine({required this.event});
+  final ActivityEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = switch (event.outcome) {
+      ActivityOutcome.success => StatusColors.online,
+      ActivityOutcome.failure => StatusColors.error,
+      ActivityOutcome.cancelled => StatusColors.warning,
+      ActivityOutcome.info => StatusColors.offline,
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: Icon(activityIcon(event.category), size: 12, color: color),
+          ),
+          const SizedBox(width: Space.sm),
+          Expanded(child: Text(event.summary, maxLines: 2, overflow: TextOverflow.ellipsis).xSmall()),
+          const SizedBox(width: Space.sm),
+          Text(formatRelative(event.at)).xSmall().muted(),
+        ],
+      ),
     );
   }
 }
@@ -313,10 +444,21 @@ class _Onboarding extends ConsumerWidget {
                 children: [
                   _ActionCard(
                     icon: LucideIcons.plus,
-                    title: 'New connection',
+                    title: 'New SSH connection',
                     body: 'Save a server with its authentication, jump host and terminal settings.',
                     onTap: () => showConnectionEditor(context, ref),
                   ),
+                  _ActionCard(
+                    icon: LucideIcons.hardDrive,
+                    title: 'New SFTP connection',
+                    body: 'Save a file server of its own, with start folders and transfer preferences.',
+                    onTap: () => showSftpEditor(context, ref),
+                  ),
+                ],
+              ),
+              if (!Layout.isPhone(context)) const SizedBox(height: Space.md),
+              FieldRow(
+                children: [
                   _ActionCard(
                     icon: LucideIcons.fileCode,
                     title: PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config',
@@ -364,7 +506,7 @@ class _ActionCard extends StatelessWidget {
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: Container(
-          height: Layout.isPhone(context) ? null : 160,
+          height: Layout.isPhone(context) ? null : 150,
           margin: Layout.isPhone(context) ? const EdgeInsets.only(bottom: Space.md) : null,
           padding: const EdgeInsets.all(Space.lg),
           decoration: BoxDecoration(

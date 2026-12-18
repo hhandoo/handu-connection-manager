@@ -239,9 +239,15 @@ final targetResolverProvider = Provider<SshTargetResolver>(
   (ref) => SshTargetResolver(ref.watch(connectionRepositoryProvider)),
 );
 
-final transferQueueProvider = ChangeNotifierProvider<TransferQueue>(
-  (ref) => TransferQueue(activity: ref.watch(activityRecorderProvider)),
-);
+final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) {
+  final queue = TransferQueue(
+    activity: ref.watch(activityRecorderProvider),
+    maxConcurrent: ref.read(settingsProvider).transferConcurrency,
+  );
+  // Follows the setting without dropping the queue.
+  ref.listen(settingsProvider.select((s) => s.transferConcurrency), (_, n) => queue.maxConcurrent = n);
+  return queue;
+});
 
 final forwardingServiceProvider = ChangeNotifierProvider<ForwardingService>(
   (ref) => ForwardingService(activity: ref.watch(activityRecorderProvider)),

@@ -132,8 +132,7 @@ void main() {
   });
 
   test('a file from before SFTP servers imports as before', () async {
-    const old =
-        '{"format":"handu-connection-manager-export","version":1,"data":{"connections":[],"groups":[]}}';
+    const old = '{"format":"handu-connection-manager-export","version":1,"data":{"connections":[],"groups":[]}}';
     final summary = await backup().import(old);
     expect(summary.sftpServers, 0);
   });

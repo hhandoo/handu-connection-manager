@@ -126,7 +126,7 @@ void main() {
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(exits, 0, reason: '${d.path}: back goes to the home page');
-      expect(find.text('Dashboard'), findsOneWidget, reason: d.path);
+      expect(find.text('Overview'), findsOneWidget, reason: d.path);
     }
     await tester.binding.handlePopRoute();
     await settle(tester);
@@ -240,7 +240,7 @@ void main() {
     }
 
     await check(AuthMethod.password.label, AuthMethod.publicKey.label, 'select');
-    await tester.tap(find.text('New connection'));
+    await tester.tap(find.text('New SSH connection'));
     await settle(tester);
     await check('Not set', 'Production', 'select-dialog');
     expect(find.text('Save'), findsOneWidget, reason: 'the dialog is still open');

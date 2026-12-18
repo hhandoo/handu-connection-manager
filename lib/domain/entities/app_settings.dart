@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 
+import 'sftp_profile.dart';
 import 'terminal_profile.dart';
 
 T _enum<T extends Enum>(List<T> values, Object? v, T fallback) =>
@@ -66,6 +67,10 @@ class AppSettings {
     this.confirmMultilinePaste = true,
     this.ctrlVPastes = true,
     this.trimPasteTrailingNewline = true,
+    this.sftpConflictPolicy = TransferConflictPolicy.ask,
+    this.sftpPreserveTimestamps = true,
+    this.sftpShowHiddenFiles = false,
+    this.transferConcurrency = 2,
     this.defaultPort = 22,
     this.defaultUsername = '',
     this.connectTimeoutSeconds = 15,
@@ -123,6 +128,19 @@ class AppSettings {
   /// A paste that ends in a line break would run the line at once; drop the
   /// break so the command waits for Enter.
   final bool trimPasteTrailingNewline;
+
+  /// What to do when a transfer would replace a file, for new SFTP
+  /// connections and for browsing over an SSH connection.
+  final TransferConflictPolicy sftpConflictPolicy;
+
+  /// Give copied files the modification time of their source, by default.
+  final bool sftpPreserveTimestamps;
+
+  /// Show dot files in the file browser by default.
+  final bool sftpShowHiddenFiles;
+
+  /// How many transfers run at once; the rest wait in the queue.
+  final int transferConcurrency;
   final int defaultPort;
   final String defaultUsername;
   final int connectTimeoutSeconds;
@@ -181,6 +199,10 @@ class AppSettings {
     bool? confirmMultilinePaste,
     bool? ctrlVPastes,
     bool? trimPasteTrailingNewline,
+    TransferConflictPolicy? sftpConflictPolicy,
+    bool? sftpPreserveTimestamps,
+    bool? sftpShowHiddenFiles,
+    int? transferConcurrency,
     int? defaultPort,
     String? defaultUsername,
     int? connectTimeoutSeconds,
@@ -216,6 +238,10 @@ class AppSettings {
     confirmMultilinePaste: confirmMultilinePaste ?? this.confirmMultilinePaste,
     ctrlVPastes: ctrlVPastes ?? this.ctrlVPastes,
     trimPasteTrailingNewline: trimPasteTrailingNewline ?? this.trimPasteTrailingNewline,
+    sftpConflictPolicy: sftpConflictPolicy ?? this.sftpConflictPolicy,
+    sftpPreserveTimestamps: sftpPreserveTimestamps ?? this.sftpPreserveTimestamps,
+    sftpShowHiddenFiles: sftpShowHiddenFiles ?? this.sftpShowHiddenFiles,
+    transferConcurrency: transferConcurrency ?? this.transferConcurrency,
     defaultPort: defaultPort ?? this.defaultPort,
     defaultUsername: defaultUsername ?? this.defaultUsername,
     connectTimeoutSeconds: connectTimeoutSeconds ?? this.connectTimeoutSeconds,
@@ -255,6 +281,10 @@ class AppSettings {
     'confirmMultilinePaste': confirmMultilinePaste,
     'ctrlVPastes': ctrlVPastes,
     'trimPasteTrailingNewline': trimPasteTrailingNewline,
+    'sftpConflictPolicy': sftpConflictPolicy.name,
+    'sftpPreserveTimestamps': sftpPreserveTimestamps,
+    'sftpShowHiddenFiles': sftpShowHiddenFiles,
+    'transferConcurrency': transferConcurrency,
     'defaultPort': defaultPort,
     'defaultUsername': defaultUsername,
     'connectTimeoutSeconds': connectTimeoutSeconds,
@@ -302,6 +332,10 @@ class AppSettings {
       confirmMultilinePaste: b('confirmMultilinePaste', d.confirmMultilinePaste),
       ctrlVPastes: b('ctrlVPastes', d.ctrlVPastes),
       trimPasteTrailingNewline: b('trimPasteTrailingNewline', d.trimPasteTrailingNewline),
+      sftpConflictPolicy: _enum(TransferConflictPolicy.values, j['sftpConflictPolicy'], d.sftpConflictPolicy),
+      sftpPreserveTimestamps: b('sftpPreserveTimestamps', d.sftpPreserveTimestamps),
+      sftpShowHiddenFiles: b('sftpShowHiddenFiles', d.sftpShowHiddenFiles),
+      transferConcurrency: i('transferConcurrency', d.transferConcurrency).clamp(1, 8),
       defaultPort: i('defaultPort', d.defaultPort).clamp(1, 65535),
       defaultUsername: (j['defaultUsername'] as String?) ?? d.defaultUsername,
       connectTimeoutSeconds: i('connectTimeoutSeconds', d.connectTimeoutSeconds).clamp(1, 600),

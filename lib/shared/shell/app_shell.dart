@@ -796,11 +796,59 @@ class TopBar extends ConsumerWidget {
           ),
           IconAction(
             icon: LucideIcons.plus,
-            tooltip: 'New connection (${keymap.labelFor(AppCommand.newConnection)})',
+            tooltip: 'New SSH connection (${keymap.labelFor(AppCommand.newConnection)})',
             onPressed: () => dispatcher.run(AppCommand.newConnection),
+          ),
+          const ThemeMenuButton(),
+          IconAction(
+            icon: LucideIcons.settings,
+            tooltip: 'Settings',
+            onPressed: () => onNavigate(AppDestination.settings.path),
           ),
           const SizedBox(width: Space.sm),
         ],
+      ),
+    );
+  }
+}
+
+/// Switches between the system, dark and light themes from the top bar.
+class ThemeMenuButton extends ConsumerWidget {
+  const ThemeMenuButton({super.key});
+
+  static String label(ThemePreference p) => switch (p) {
+    ThemePreference.system => 'Follow system',
+    ThemePreference.dark => 'Dark',
+    ThemePreference.light => 'Light',
+  };
+
+  static IconData icon(ThemePreference p) => switch (p) {
+    ThemePreference.system => LucideIcons.monitor,
+    ThemePreference.dark => LucideIcons.moon,
+    ThemePreference.light => LucideIcons.sun,
+  };
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final current = ref.watch(settingsProvider.select((s) => s.themePreference));
+    return Builder(
+      builder: (context) => IconAction(
+        icon: icon(current),
+        tooltip: 'Theme: ${label(current)}',
+        onPressed: () => showDropdown<void>(
+          context: context,
+          builder: (_) => DropdownMenu(
+            children: [
+              for (final p in ThemePreference.values)
+                MenuButton(
+                  leading: Icon(icon(p), size: 14),
+                  trailing: p == current ? const Icon(LucideIcons.check, size: 14) : null,
+                  onPressed: (_) => ref.read(settingsProvider.notifier).update((s) => s.copyWith(themePreference: p)),
+                  child: Text(label(p)),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

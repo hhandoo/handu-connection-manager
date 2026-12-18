@@ -50,7 +50,15 @@ void main() {
       before: (env) async {
         for (final (id, name, fav) in [('a', 'Media', true), ('b', 'Archive', false)]) {
           await env.sftpProfiles.upsert(
-            SftpProfile(id: id, name: name, host: '$id.example.com', username: 'u', favorite: fav, createdAt: at, updatedAt: at),
+            SftpProfile(
+              id: id,
+              name: name,
+              host: '$id.example.com',
+              username: 'u',
+              favorite: fav,
+              createdAt: at,
+              updatedAt: at,
+            ),
           );
         }
       },
