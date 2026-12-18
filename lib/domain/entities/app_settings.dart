@@ -62,8 +62,10 @@ class AppSettings {
     this.terminal = const TerminalProfile(id: TerminalProfile.defaultId, name: 'Default'),
     this.bellMode = BellMode.visual,
     this.copyOnSelect = false,
-    this.rightClickPaste = true,
+    this.rightClickPaste = false,
     this.confirmMultilinePaste = true,
+    this.ctrlVPastes = true,
+    this.trimPasteTrailingNewline = true,
     this.defaultPort = 22,
     this.defaultUsername = '',
     this.connectTimeoutSeconds = 15,
@@ -108,8 +110,19 @@ class AppSettings {
   final TerminalProfile terminal;
   final BellMode bellMode;
   final bool copyOnSelect;
+
+  /// Right-click pastes (or copies a selection) at once, as in PuTTY,
+  /// instead of opening the terminal's context menu.
   final bool rightClickPaste;
   final bool confirmMultilinePaste;
+
+  /// Plain Ctrl+V pastes on Windows and Linux, as in a text editor. When off
+  /// it reaches the shell (quoted insert) and Ctrl+Shift+V pastes.
+  final bool ctrlVPastes;
+
+  /// A paste that ends in a line break would run the line at once; drop the
+  /// break so the command waits for Enter.
+  final bool trimPasteTrailingNewline;
   final int defaultPort;
   final String defaultUsername;
   final int connectTimeoutSeconds;
@@ -166,6 +179,8 @@ class AppSettings {
     bool? copyOnSelect,
     bool? rightClickPaste,
     bool? confirmMultilinePaste,
+    bool? ctrlVPastes,
+    bool? trimPasteTrailingNewline,
     int? defaultPort,
     String? defaultUsername,
     int? connectTimeoutSeconds,
@@ -199,6 +214,8 @@ class AppSettings {
     copyOnSelect: copyOnSelect ?? this.copyOnSelect,
     rightClickPaste: rightClickPaste ?? this.rightClickPaste,
     confirmMultilinePaste: confirmMultilinePaste ?? this.confirmMultilinePaste,
+    ctrlVPastes: ctrlVPastes ?? this.ctrlVPastes,
+    trimPasteTrailingNewline: trimPasteTrailingNewline ?? this.trimPasteTrailingNewline,
     defaultPort: defaultPort ?? this.defaultPort,
     defaultUsername: defaultUsername ?? this.defaultUsername,
     connectTimeoutSeconds: connectTimeoutSeconds ?? this.connectTimeoutSeconds,
@@ -232,8 +249,12 @@ class AppSettings {
     'terminal': terminal.toJson(),
     'bellMode': bellMode.name,
     'copyOnSelect': copyOnSelect,
-    'rightClickPaste': rightClickPaste,
+    // A new key: up to 0.2 right-click pasted by default and the old key
+    // was always written, so it cannot tell a choice from the default.
+    'rightClickPasteDirect': rightClickPaste,
     'confirmMultilinePaste': confirmMultilinePaste,
+    'ctrlVPastes': ctrlVPastes,
+    'trimPasteTrailingNewline': trimPasteTrailingNewline,
     'defaultPort': defaultPort,
     'defaultUsername': defaultUsername,
     'connectTimeoutSeconds': connectTimeoutSeconds,
@@ -277,8 +298,10 @@ class AppSettings {
           : d.terminal,
       bellMode: _enum(BellMode.values, j['bellMode'], d.bellMode),
       copyOnSelect: b('copyOnSelect', d.copyOnSelect),
-      rightClickPaste: b('rightClickPaste', d.rightClickPaste),
+      rightClickPaste: b('rightClickPasteDirect', d.rightClickPaste),
       confirmMultilinePaste: b('confirmMultilinePaste', d.confirmMultilinePaste),
+      ctrlVPastes: b('ctrlVPastes', d.ctrlVPastes),
+      trimPasteTrailingNewline: b('trimPasteTrailingNewline', d.trimPasteTrailingNewline),
       defaultPort: i('defaultPort', d.defaultPort).clamp(1, 65535),
       defaultUsername: (j['defaultUsername'] as String?) ?? d.defaultUsername,
       connectTimeoutSeconds: i('connectTimeoutSeconds', d.connectTimeoutSeconds).clamp(1, 600),

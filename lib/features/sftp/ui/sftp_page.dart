@@ -105,7 +105,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       ref.read(sftpSessionProvider.notifier).state = SftpSessionState(
         profileId: profileId,
         connection: conn,
-        source: RemoteFileSource(RemoteFs(sftp)),
+        source: RemoteFileSource(RemoteFs(sftp), cacheId: 'sftp:$profileId'),
       );
       _closedWatch = conn.closed.asStream().listen((err) {
         if (!mounted) return;

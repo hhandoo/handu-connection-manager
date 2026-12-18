@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
 import '../../core/platform/platform_info.dart';
+import 'directory_size.dart';
 import 'remote_fs.dart';
 
 /// One row in a file pane, local or remote.
@@ -50,10 +51,23 @@ abstract interface class FileSource {
   Future<void> delete(FileEntry entry);
   Future<void> chmod(String path, int mode);
   Future<bool> exists(String path);
+
+  /// Lists folders for an on-demand size calculation.
+  SizeWalkSource get sizeWalker;
+
+  /// Names this source in the size cache: the same folder on two servers
+  /// must not share a cached size.
+  String get cacheId;
 }
 
 class LocalFileSource implements FileSource {
   const LocalFileSource();
+
+  @override
+  SizeWalkSource get sizeWalker => const LocalSizeWalkSource();
+
+  @override
+  String get cacheId => 'local';
 
   /// On Android the app only shows its own folder: the levels above hold the
   /// database and settings, and other folders are closed to apps.
@@ -155,8 +169,14 @@ class LocalFileSource implements FileSource {
 }
 
 class RemoteFileSource implements FileSource {
-  RemoteFileSource(this.fs);
+  RemoteFileSource(this.fs, {this.cacheId = 'remote'});
   final RemoteFs fs;
+
+  @override
+  final String cacheId;
+
+  @override
+  SizeWalkSource get sizeWalker => SftpSizeWalkSource(fs.client);
 
   @override
   String? get root => null;

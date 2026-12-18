@@ -320,6 +320,20 @@ class TerminalSession extends ChangeNotifier {
     return '[${two(t.hour)}:${two(t.minute)}:${two(t.second)}]';
   }
 
+  /// Closes the shell and the connection but keeps the pane and its
+  /// scrollback, so the user can read the output and reconnect later.
+  Future<void> disconnect() async {
+    if (_disposed) return;
+    final wasLive = status == TerminalStatus.connected || status == TerminalStatus.connecting || isReconnecting;
+    _userClosed = true;
+    _cancelReconnect();
+    _cancellation?.cancel();
+    await _closeShell();
+    if (_disposed || !wasLive) return;
+    terminal.write('\r\n\x1b[2m${_stamp()} Disconnected.\x1b[0m\r\n');
+    _setStatus(TerminalStatus.exited, 'Disconnected');
+  }
+
   /// Ends the session and releases the connection.
   Future<void> close() async {
     _userClosed = true;

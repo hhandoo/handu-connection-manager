@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../core/platform/android_bridge.dart';
@@ -12,7 +15,9 @@ import '../../../shared/files/user_files.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
+import '../directory_size.dart';
 import '../file_source.dart';
+import 'directory_size_panel.dart';
 
 /// Payload for drags between the two panes.
 class FileDragData {
@@ -23,7 +28,7 @@ class FileDragData {
 
 /// A browsable file list with path bar, selection, context menu and
 /// drag-and-drop. Transfers are delegated to [onTransfer].
-class FilePane extends StatefulWidget {
+class FilePane extends ConsumerStatefulWidget {
   const FilePane({
     super.key,
     required this.title,
@@ -49,10 +54,10 @@ class FilePane extends StatefulWidget {
   final int refreshToken;
 
   @override
-  State<FilePane> createState() => FilePaneState();
+  ConsumerState<FilePane> createState() => FilePaneState();
 }
 
-class FilePaneState extends State<FilePane> {
+class FilePaneState extends ConsumerState<FilePane> {
   String? _dir;
   List<FileEntry> _entries = const [];
   final _selected = <String>{};
@@ -63,6 +68,11 @@ class FilePaneState extends State<FilePane> {
   bool _dropHover = false;
   final _pathField = TextEditingController();
   final _focus = FocusNode(debugLabel: 'file-pane');
+
+  /// The size calculation shown at the bottom of the pane: running, or a
+  /// result kept until the user dismisses it.
+  DirectorySizeResult? _size;
+  SizeCancellation? _sizeCancel;
 
   String? get currentDir => _dir;
 
@@ -77,6 +87,7 @@ class FilePaneState extends State<FilePane> {
     super.didUpdateWidget(oldWidget);
     final old = oldWidget;
     if (old.source != widget.source) {
+      _cancelSize(dismiss: true);
       _dir = null;
       _entries = const [];
       _selected.clear();
@@ -88,6 +99,7 @@ class FilePaneState extends State<FilePane> {
 
   @override
   void dispose() {
+    _sizeCancel?.cancel();
     _pathField.dispose();
     _focus.dispose();
     super.dispose();
@@ -302,11 +314,85 @@ class FilePaneState extends State<FilePane> {
     refresh();
   }
 
+  /// Shows the cached size of [e] when there is one, labelled as cached;
+  /// otherwise measures it. Never runs unless the user asks.
+  void _showSize(FileEntry e) {
+    final src = widget.source;
+    if (src == null || !e.isDirectory) return;
+    final cached = ref.read(directorySizeCacheProvider.notifier).lookup(src.cacheId, e.path);
+    if (cached != null) {
+      _sizeCancel?.cancel();
+      setState(() => _size = cached);
+      return;
+    }
+    unawaited(_calculateSize(e.path, e.name));
+  }
+
+  Future<void> _calculateSize(String path, String name) async {
+    final src = widget.source;
+    if (src == null) return;
+    _sizeCancel?.cancel();
+    final cancel = _sizeCancel = SizeCancellation();
+    setState(() {
+      _size = DirectorySizeResult(
+        path: path,
+        name: name,
+        status: DirectorySizeStatus.running,
+        bytes: 0,
+        files: 0,
+        directories: 0,
+        symlinks: 0,
+        unreadable: const [],
+        elapsed: Duration.zero,
+        startedAt: DateTime.now(),
+        currentPath: path,
+      );
+    });
+    final result = await DirectorySizeCalculator(source: src.sizeWalker).run(
+      path,
+      name: name,
+      cancellation: cancel,
+      onProgress: (progress) {
+        if (mounted && identical(_sizeCancel, cancel)) setState(() => _size = progress);
+      },
+    );
+    if (!identical(_sizeCancel, cancel)) return;
+    _sizeCancel = null;
+    if (src == widget.source) ref.read(directorySizeCacheProvider.notifier).store(src.cacheId, result);
+    if (mounted) setState(() => _size = result);
+  }
+
+  void _cancelSize({bool dismiss = false}) {
+    _sizeCancel?.cancel();
+    if (dismiss) {
+      _sizeCancel = null;
+      _size = null;
+    }
+  }
+
+  /// The folder a toolbar size request means: the one selected folder, or
+  /// the folder on show.
+  FileEntry? get _sizeTarget {
+    final sel = selection;
+    if (sel.length == 1 && sel.first.isDirectory) return sel.first;
+    final dir = _dir;
+    final src = widget.source;
+    if (dir == null || src == null) return null;
+    final name = src.pathContext.basename(dir);
+    return FileEntry(name: name.isEmpty ? dir : name, path: dir, isDirectory: true);
+  }
+
   List<MenuItem> _menu(FileEntry? e) {
     final sel = selection;
     final targets = e != null && !_selected.contains(e.path) ? [e] : sel;
     return [
       if (e != null && e.isDirectory) MenuButton(onPressed: (_) => _open(e), child: const Text('Open')),
+      if (e != null && e.isDirectory)
+        MenuButton(
+          leading: const Icon(LucideIcons.sigma, size: 14),
+          onPressed: (_) => _showSize(e),
+          child: const Text('Calculate directory size'),
+        ),
       if (targets.isNotEmpty)
         MenuButton(
           leading: Icon(widget.source?.isRemote == true ? LucideIcons.download : LucideIcons.upload, size: 14),
@@ -478,6 +564,30 @@ class FilePaneState extends State<FilePane> {
     return KeyEventResult.ignored;
   }
 
+  /// A file's size; a folder's only once measured, and then marked as cached.
+  Widget _sizeCell(FileEntry e, Map<String, DirectorySizeResult> cache) {
+    if (!e.isDirectory) {
+      return Text(e.size == null ? '' : formatBytes(e.size!), textAlign: TextAlign.right).xSmall().muted();
+    }
+    final src = widget.source;
+    final known = src == null ? null : cache[DirectorySizeCache.key(src.cacheId, e.path)];
+    if (known == null) return const SizedBox.shrink();
+    final incomplete = known.status == DirectorySizeStatus.incomplete;
+    return Tooltip(
+      tooltip: (_) => TooltipContainer(
+        child: Text(
+          'Cached: measured ${formatRelative(known.startedAt)}${incomplete ? ', incomplete' : ''}. '
+          'Calculate again for a current figure.',
+        ),
+      ),
+      child: Text(
+        '${incomplete ? '≥ ' : ''}${formatBytes(known.bytes)}',
+        textAlign: TextAlign.right,
+        style: const TextStyle(fontStyle: FontStyle.italic),
+      ).xSmall().muted(),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -488,6 +598,8 @@ class FilePaneState extends State<FilePane> {
 
     final touch = Layout.isTouch(context);
     final phone = Layout.isPhone(context);
+    // Watched so a measured folder shows its cached size in the list.
+    final cache = ref.watch(directorySizeCacheProvider);
     final toolbar = Container(
       height: touch ? 48 : 38,
       padding: const EdgeInsets.symmetric(horizontal: Space.xs),
@@ -524,6 +636,15 @@ class FilePaneState extends State<FilePane> {
             MenuIconButton(
               items: () => [
                 if (src != null) ..._menu(null),
+                if (src != null && _dir != null)
+                  MenuButton(
+                    leading: const Icon(LucideIcons.sigma, size: 14),
+                    onPressed: (_) {
+                      final t = _sizeTarget;
+                      if (t != null) _showSize(t);
+                    },
+                    child: const Text('Calculate folder size'),
+                  ),
                 MenuButton(
                   leading: Icon(_showHidden ? LucideIcons.eyeOff : LucideIcons.eye, size: 14),
                   onPressed: (_) => setState(() => _showHidden = !_showHidden),
@@ -534,6 +655,16 @@ class FilePaneState extends State<FilePane> {
           else ...[
             IconAction(icon: LucideIcons.refreshCw, tooltip: 'Refresh', onPressed: src == null ? null : refresh),
             IconAction(icon: LucideIcons.folderPlus, tooltip: 'New folder', onPressed: src == null ? null : _mkdir),
+            IconAction(
+              icon: LucideIcons.sigma,
+              tooltip: 'Calculate size of the selected or current folder',
+              onPressed: src == null || _dir == null
+                  ? null
+                  : () {
+                      final t = _sizeTarget;
+                      if (t != null) _showSize(t);
+                    },
+            ),
             IconAction(
               icon: _showHidden ? LucideIcons.eye : LucideIcons.eyeOff,
               tooltip: _showHidden ? 'Hide hidden files' : 'Show hidden files',
@@ -625,13 +756,7 @@ class FilePaneState extends State<FilePane> {
                       style: TextStyle(fontSize: 12.5, color: e.isHidden ? cs.mutedForeground : null),
                     ),
                   ),
-                  SizedBox(
-                    width: 80,
-                    child: Text(
-                      e.size == null ? '' : formatBytes(e.size!),
-                      textAlign: TextAlign.right,
-                    ).xSmall().muted(),
-                  ),
+                  SizedBox(width: 80, child: _sizeCell(e, cache)),
                   const SizedBox(width: Space.md),
                   SizedBox(
                     width: 120,
@@ -727,6 +852,13 @@ class FilePaneState extends State<FilePane> {
           if (_loading && _entries.isNotEmpty) const LinearProgressIndicator(minHeight: 1),
           Expanded(child: pane),
           if (touch && _selected.isNotEmpty) _selectionBar(context),
+          if (_size != null)
+            DirectorySizePanel(
+              result: _size!,
+              onCancel: () => setState(_cancelSize),
+              onRecalculate: () => unawaited(_calculateSize(_size!.path, _size!.name)),
+              onDismiss: () => setState(() => _cancelSize(dismiss: true)),
+            ),
           Container(
             height: 22,
             padding: const EdgeInsets.symmetric(horizontal: Space.md),

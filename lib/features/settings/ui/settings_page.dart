@@ -595,14 +595,26 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
               ),
               SettingRow(
                 title: 'Copy on select',
+                description: 'Selected text goes to the clipboard as soon as the selection stops changing.',
                 control: Switch(
                   value: s.copyOnSelect,
                   onChanged: (v) => update((x) => x.copyWith(copyOnSelect: v)),
                 ),
               ),
+              if (!PlatformInfo.isMacOS)
+                SettingRow(
+                  title: 'Ctrl+V pastes',
+                  description:
+                      'Ctrl+C copies when text is selected and interrupts otherwise. '
+                      'Turn this off to send Ctrl+V to the shell; Ctrl+Shift+V still pastes.',
+                  control: Switch(
+                    value: s.ctrlVPastes,
+                    onChanged: (v) => update((x) => x.copyWith(ctrlVPastes: v)),
+                  ),
+                ),
               SettingRow(
                 title: 'Right-click pastes',
-                description: 'Otherwise right-click opens the context menu.',
+                description: 'Right-click copies a selection or pastes, as in PuTTY. Off: it opens the context menu.',
                 control: Switch(
                   value: s.rightClickPaste,
                   onChanged: (v) => update((x) => x.copyWith(rightClickPaste: v)),
@@ -614,6 +626,14 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
                 control: Switch(
                   value: s.confirmMultilinePaste,
                   onChanged: (v) => update((x) => x.copyWith(confirmMultilinePaste: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Hold a pasted line for Enter',
+                description: 'Drop the line break at the end of a paste, so a copied command does not run at once.',
+                control: Switch(
+                  value: s.trimPasteTrailingNewline,
+                  onChanged: (v) => update((x) => x.copyWith(trimPasteTrailingNewline: v)),
                 ),
               ),
             ],
