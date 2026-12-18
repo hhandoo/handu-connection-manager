@@ -23,6 +23,8 @@ part 'app_database.g.dart';
     JobLogs,
     MetricSamples,
     Endpoints,
+    // v3
+    SftpConnections,
   ],
 )
 class AppDatabase extends _$AppDatabase {

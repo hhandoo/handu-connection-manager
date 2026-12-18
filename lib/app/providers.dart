@@ -104,6 +104,10 @@ final activityRepositoryProvider = Provider<ActivityRepository>(
   (ref) => DriftActivityRepository(ref.watch(databaseProvider)),
 );
 final jobRepositoryProvider = Provider<JobRepository>((ref) => DriftJobRepository(ref.watch(databaseProvider)));
+final sftpProfileRepositoryProvider = Provider<SftpProfileRepository>(
+  (ref) => DriftSftpProfileRepository(ref.watch(databaseProvider)),
+);
+
 final endpointRepositoryProvider = Provider<EndpointRepository>(
   (ref) => DriftEndpointRepository(ref.watch(databaseProvider)),
 );
@@ -129,6 +133,9 @@ final forwardRulesProvider = StreamProvider<List<PortForwardRule>>(
   (ref) => ref.watch(forwardRepositoryProvider).watchAll(),
 );
 final endpointsProvider = StreamProvider<List<Endpoint>>((ref) => ref.watch(endpointRepositoryProvider).watchAll());
+final sftpProfilesProvider = StreamProvider<List<SftpProfile>>(
+  (ref) => ref.watch(sftpProfileRepositoryProvider).watchAll(),
+);
 final snippetsProvider = StreamProvider<List<CommandSnippet>>((ref) => ref.watch(snippetRepositoryProvider).watchAll());
 final terminalProfilesProvider = StreamProvider<List<TerminalProfile>>(
   (ref) => ref.watch(terminalProfileRepositoryProvider).watchAll(),
@@ -253,6 +260,7 @@ final backupServiceProvider = Provider<BackupService>(
     secrets: ref.watch(secretStoreProvider),
     transaction: ref.watch(databaseProvider).transaction,
     endpoints: ref.watch(endpointRepositoryProvider),
+    sftpProfiles: ref.watch(sftpProfileRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
   ),
 );

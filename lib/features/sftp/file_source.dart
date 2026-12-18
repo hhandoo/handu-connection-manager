@@ -61,7 +61,11 @@ abstract interface class FileSource {
 }
 
 class LocalFileSource implements FileSource {
-  const LocalFileSource();
+  const LocalFileSource({this.startPath = ''});
+
+  /// Where the pane opens; empty for the home folder. Ignored on Android,
+  /// where only the app's own folder is shown.
+  final String startPath;
 
   @override
   SizeWalkSource get sizeWalker => const LocalSizeWalkSource();
@@ -84,7 +88,8 @@ class LocalFileSource implements FileSource {
   p.Context get pathContext => p.context;
 
   @override
-  Future<String> home() async => PlatformInfo.homeDirectory;
+  Future<String> home() async =>
+      startPath.isEmpty || PlatformInfo.isAndroid ? PlatformInfo.homeDirectory : p.normalize(startPath);
 
   @override
   Future<List<FileEntry>> list(String dir) async {
@@ -169,8 +174,12 @@ class LocalFileSource implements FileSource {
 }
 
 class RemoteFileSource implements FileSource {
-  RemoteFileSource(this.fs, {this.cacheId = 'remote'});
+  RemoteFileSource(this.fs, {this.cacheId = 'remote', this.startPath = ''});
   final RemoteFs fs;
+
+  /// Where the pane opens; empty for the login folder. `~/x` is taken from
+  /// the login folder.
+  final String startPath;
 
   @override
   final String cacheId;
@@ -191,7 +200,15 @@ class RemoteFileSource implements FileSource {
   p.Context get pathContext => posix;
 
   @override
-  Future<String> home() => fs.home();
+  Future<String> home() async {
+    final start = startPath.trim();
+    if (start.isEmpty) return fs.home();
+    if (start == '~' || start.startsWith('~/')) {
+      final home = await fs.home();
+      return start == '~' ? home : posix.join(home, start.substring(2));
+    }
+    return fs.canonical(start);
+  }
 
   @override
   Future<List<FileEntry>> list(String dir) async {

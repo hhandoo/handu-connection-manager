@@ -1,6 +1,7 @@
 import '../../core/errors/app_exception.dart';
 import '../../domain/entities/app_settings.dart';
 import '../../domain/entities/connection_profile.dart';
+import '../../domain/entities/sftp_profile.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/ssh_config_parser.dart';
 
@@ -9,6 +10,7 @@ import '../../domain/services/ssh_config_parser.dart';
 class SshTarget {
   const SshTarget({
     this.profileId,
+    this.sftpProfileId,
     required this.label,
     required this.host,
     this.port = 22,
@@ -24,7 +26,12 @@ class SshTarget {
     this.tryAgentAndPassword = false,
   });
 
+  /// The saved SSH connection this target came from.
   final String? profileId;
+
+  /// The saved SFTP server this target came from. Never set together with
+  /// [profileId]: SSH history and statistics stay with SSH connections.
+  final String? sftpProfileId;
   final String label;
   final String host;
   final int port;
@@ -47,7 +54,10 @@ class SshTarget {
   final bool tryAgentAndPassword;
 
   /// Key used to cache session-only secrets for this target.
-  String get cacheKey => profileId ?? '$username@$host:$port';
+  String get cacheKey => profileId ?? (sftpProfileId != null ? 'sftp:$sftpProfileId' : '$username@$host:$port');
+
+  /// Saved in the app, so a password typed for it may be remembered.
+  bool get isSaved => profileId != null || sftpProfileId != null;
 
   String get address => port == 22 ? '$username@$host' : '$username@$host:$port';
 
@@ -77,6 +87,35 @@ class SshTargetResolver {
   static const _maxHops = 8;
 
   Future<SshTarget> resolve(ConnectionProfile profile, AppSettings settings) => _resolve(profile, settings, <String>{});
+
+  /// A saved SFTP server. Its jump host, if any, is an SSH connection whose
+  /// own jump hosts come first.
+  Future<SshTarget> resolveSftp(SftpProfile profile, AppSettings settings) async {
+    final chain = <SshTarget>[];
+    if (profile.jumpHostId != null) {
+      final jump = await _connections.getById(profile.jumpHostId!);
+      if (jump == null) {
+        throw AppException(FailureKind.notFound, 'The jump host for "${profile.name}" no longer exists.');
+      }
+      final jumpTarget = await resolve(jump, settings);
+      chain
+        ..addAll(jumpTarget.jumpChain)
+        ..add(_stripChain(jumpTarget));
+    }
+    return SshTarget(
+      sftpProfileId: profile.id,
+      label: profile.name,
+      host: profile.host,
+      port: profile.port,
+      username: profile.username.isEmpty ? settings.defaultUsername : profile.username,
+      authMethod: profile.authMethod,
+      credentialId: profile.credentialId,
+      keyId: profile.keyId,
+      connectTimeout: Duration(seconds: profile.connectTimeoutSeconds),
+      keepAlive: profile.keepAliveSeconds <= 0 ? null : Duration(seconds: profile.keepAliveSeconds),
+      jumpChain: chain,
+    );
+  }
 
   Future<SshTarget> _resolve(ConnectionProfile profile, AppSettings settings, Set<String> visiting) async {
     if (!visiting.add(profile.id)) {

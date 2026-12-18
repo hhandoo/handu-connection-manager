@@ -543,6 +543,102 @@ class DriftEndpointRepository implements EndpointRepository {
       (_db.update(_db.endpoints)..where((t) => t.id.equals(id))).write(EndpointsCompanion(lastUsedAt: Value(at)));
 }
 
+// ----------------------------------------------------------------------- sftp
+
+class DriftSftpProfileRepository implements SftpProfileRepository {
+  DriftSftpProfileRepository(this._db);
+  final AppDatabase _db;
+
+  static SftpProfile _map(SftpConnectionRow r) {
+    Map<String, Object?> options;
+    try {
+      options = Map<String, Object?>.of(jsonDecode(r.options) as Map<String, Object?>);
+    } on Object {
+      options = const {};
+    }
+    return SftpProfile.fromJson({
+      ...options,
+      'id': r.id,
+      'name': r.name,
+      'host': r.host,
+      'port': r.port,
+      'username': r.username,
+      'description': r.description,
+      'groupId': r.groupId,
+      'tags': _decodeList(r.tags),
+      'authMethod': r.authMethod,
+      'credentialId': r.credentialId,
+      'keyId': r.keyId,
+      'connectTimeoutSeconds': r.connectTimeoutSeconds,
+      'keepAliveSeconds': r.keepAliveSeconds,
+      'jumpHostId': r.jumpHostId,
+      'favorite': r.favorite,
+      'createdAt': r.createdAt.toUtc().toIso8601String(),
+      'updatedAt': r.updatedAt.toUtc().toIso8601String(),
+      'lastConnectedAt': r.lastConnectedAt?.toUtc().toIso8601String(),
+      'connectCount': r.connectCount,
+    });
+  }
+
+  SimpleSelectStatement<$SftpConnectionsTable, SftpConnectionRow> get _ordered =>
+      _db.select(_db.sftpConnections)..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]);
+
+  @override
+  Stream<List<SftpProfile>> watchAll() => _ordered.watch().map((r) => r.map(_map).toList());
+
+  @override
+  Future<List<SftpProfile>> getAll() async => (await _ordered.get()).map(_map).toList();
+
+  @override
+  Future<SftpProfile?> getById(String id) async {
+    final row = await (_db.select(_db.sftpConnections)..where((t) => t.id.equals(id))).getSingleOrNull();
+    return row == null ? null : _map(row);
+  }
+
+  @override
+  Future<void> upsert(SftpProfile p) => _db
+      .into(_db.sftpConnections)
+      .insertOnConflictUpdate(
+        SftpConnectionsCompanion(
+          id: Value(p.id),
+          name: Value(p.name),
+          host: Value(p.host),
+          port: Value(p.port),
+          username: Value(p.username),
+          description: Value(p.description),
+          groupId: Value(p.groupId),
+          tags: Value(jsonEncode(p.tags)),
+          authMethod: Value(p.authMethod.name),
+          credentialId: Value(p.credentialId),
+          keyId: Value(p.keyId),
+          connectTimeoutSeconds: Value(p.connectTimeoutSeconds),
+          keepAliveSeconds: Value(p.keepAliveSeconds),
+          jumpHostId: Value(p.jumpHostId),
+          options: Value(jsonEncode(p.options)),
+          favorite: Value(p.favorite),
+          createdAt: Value(p.createdAt),
+          updatedAt: Value(p.updatedAt),
+          lastConnectedAt: Value(p.lastConnectedAt),
+          connectCount: Value(p.connectCount),
+        ),
+      );
+
+  @override
+  Future<void> delete(String id) => (_db.delete(_db.sftpConnections)..where((t) => t.id.equals(id))).go();
+
+  @override
+  Future<void> setFavorite(String id, bool favorite) => (_db.update(
+    _db.sftpConnections,
+  )..where((t) => t.id.equals(id))).write(SftpConnectionsCompanion(favorite: Value(favorite)));
+
+  @override
+  Future<void> recordConnected(String id, DateTime at) => _db.customUpdate(
+    'UPDATE sftp_connections SET last_connected_at = ?, connect_count = connect_count + 1 WHERE id = ?',
+    variables: [Variable<DateTime>(at), Variable<String>(id)],
+    updates: {_db.sftpConnections},
+  );
+}
+
 // ------------------------------------------------------------------- snippets
 
 class DriftSnippetRepository implements SnippetRepository {

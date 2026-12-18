@@ -88,6 +88,17 @@ abstract interface class EndpointRepository {
   Future<void> markUsed(String id, DateTime at);
 }
 
+/// Saved SFTP servers, kept apart from SSH connections.
+abstract interface class SftpProfileRepository {
+  Stream<List<SftpProfile>> watchAll();
+  Future<List<SftpProfile>> getAll();
+  Future<SftpProfile?> getById(String id);
+  Future<void> upsert(SftpProfile profile);
+  Future<void> delete(String id);
+  Future<void> setFavorite(String id, bool favorite);
+  Future<void> recordConnected(String id, DateTime at);
+}
+
 abstract interface class SettingsRepository {
   Future<String?> read(String key);
   Future<void> write(String key, String value);

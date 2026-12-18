@@ -14,6 +14,7 @@ export 'metric_sample.dart';
 export 'port_forward_rule.dart';
 export 'server_metrics.dart';
 export 'session_history.dart';
+export 'sftp_profile.dart';
 export 'snippet.dart';
 export 'ssh_key.dart';
 export 'terminal_profile.dart';

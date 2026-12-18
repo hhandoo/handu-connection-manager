@@ -29,6 +29,7 @@ class TransferTask {
     required this.remotePath,
     required this.isDirectory,
     required this.connection,
+    this.preserveTimestamps = true,
   });
 
   final String id;
@@ -37,6 +38,9 @@ class TransferTask {
   final String remotePath;
   final bool isDirectory;
   final SshConnection connection;
+
+  /// Give each copied file the modification time of its source.
+  final bool preserveTimestamps;
 
   TransferStatus status = TransferStatus.queued;
   int totalBytes = 0;
@@ -62,6 +66,20 @@ class TransferTask {
     final secs = end.difference(start).inMilliseconds / 1000;
     return secs <= 0 ? 0 : transferredBytes / secs;
   }
+
+  /// Time left at the average speed so far; null until it can be told.
+  Duration? get remaining {
+    if (status != TransferStatus.running || totalBytes == 0) return null;
+    final rate = bytesPerSecond;
+    if (rate <= 0) return null;
+    final left = (totalBytes - transferredBytes).clamp(0, totalBytes);
+    return Duration(milliseconds: (left / rate * 1000).round());
+  }
+
+  /// A failed or cancelled transfer can be tried again while its server is
+  /// still connected.
+  bool get canRetry =>
+      (status == TransferStatus.failed || status == TransferStatus.cancelled) && connection.isConnected;
 }
 
 /// Queue of SFTP uploads/downloads with progress, cancellation and
@@ -95,6 +113,7 @@ class TransferQueue extends ChangeNotifier {
     required String remotePath,
     required bool isDirectory,
     required SshConnection connection,
+    bool preserveTimestamps = true,
   }) {
     final task = TransferTask(
       id: _uuid.v4(),
@@ -103,6 +122,7 @@ class TransferQueue extends ChangeNotifier {
       remotePath: remotePath,
       isDirectory: isDirectory,
       connection: connection,
+      preserveTimestamps: preserveTimestamps,
     );
     _tasks.insert(0, task);
     connection.retain();
@@ -119,6 +139,20 @@ class TransferQueue extends ChangeNotifier {
       return;
     }
     await task._abortCurrent?.call();
+  }
+
+  /// Queues [task] again as a new transfer; the old row is replaced.
+  TransferTask? retry(TransferTask task) {
+    if (!task.canRetry) return null;
+    _tasks.remove(task);
+    return enqueue(
+      direction: task.direction,
+      localPath: task.localPath,
+      remotePath: task.remotePath,
+      isDirectory: task.isDirectory,
+      connection: task.connection,
+      preserveTimestamps: task.preserveTimestamps,
+    );
   }
 
   void clearFinished() {
@@ -279,6 +313,17 @@ class TransferQueue extends ChangeNotifier {
       } on Object {
         // Best effort: partial upload left behind if removal fails.
       }
+      return;
+    }
+    if (task.preserveTimestamps) {
+      try {
+        final st = await local.stat();
+        final seconds = st.modified.millisecondsSinceEpoch ~/ 1000;
+        await sftp.setStat(remote, SftpFileAttrs(accessTime: seconds, modifyTime: seconds));
+      } on Object catch (e) {
+        // The file is there; only its time could not be set.
+        _log.event('Could not keep a modification time', {'name': posix.basename(remote), 'error': '$e'});
+      }
     }
   }
 
@@ -322,6 +367,14 @@ class TransferQueue extends ChangeNotifier {
 
   Future<void> _downloadFile(TransferTask task, SftpClient sftp, String remote, String local, int base) async {
     task.currentFile = posix.basename(remote);
+    int? modified;
+    if (task.preserveTimestamps) {
+      try {
+        modified = (await sftp.stat(remote)).modifyTime;
+      } on Object {
+        modified = null;
+      }
+    }
     final partial = File('$local.part');
     final sink = partial.openWrite();
     final handle = await sftp.open(remote, mode: SftpFileOpenMode.read);
@@ -358,6 +411,13 @@ class TransferQueue extends ChangeNotifier {
       if (ok) {
         if (await File(local).exists()) await File(local).delete();
         await partial.rename(local);
+        if (modified != null) {
+          try {
+            await File(local).setLastModified(DateTime.fromMillisecondsSinceEpoch(modified * 1000));
+          } on FileSystemException catch (e) {
+            _log.event('Could not keep a modification time', {'name': p.basename(local), 'error': e.message});
+          }
+        }
       } else if (await partial.exists()) {
         await partial.delete();
       }

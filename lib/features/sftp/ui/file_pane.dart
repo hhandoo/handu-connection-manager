@@ -37,7 +37,11 @@ class FilePane extends ConsumerStatefulWidget {
     this.onOsDrop,
     this.transferLabel,
     this.refreshToken = 0,
+    this.initialShowHidden = false,
   });
+
+  /// Whether hidden files show when a new source is opened.
+  final bool initialShowHidden;
 
   final String title;
   final FileSource? source;
@@ -64,7 +68,7 @@ class FilePaneState extends ConsumerState<FilePane> {
   int? _anchor;
   bool _loading = false;
   AppException? _error;
-  bool _showHidden = false;
+  late bool _showHidden = widget.initialShowHidden;
   bool _dropHover = false;
   final _pathField = TextEditingController();
   final _focus = FocusNode(debugLabel: 'file-pane');
@@ -88,6 +92,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     final old = oldWidget;
     if (old.source != widget.source) {
       _cancelSize(dismiss: true);
+      _showHidden = widget.initialShowHidden;
       _dir = null;
       _entries = const [];
       _selected.clear();

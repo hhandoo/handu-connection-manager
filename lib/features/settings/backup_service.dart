@@ -37,13 +37,15 @@ class ImportSummary {
   int keys = 0;
   int terminalProfiles = 0;
   int endpoints = 0;
+  int sftpServers = 0;
   final warnings = <String>[];
 
   @override
   String toString() =>
       '$connections connections, $groups groups, $credentials credentials, $keys keys, '
       '$snippets snippets, $forwards forwards, $knownHosts known hosts'
-      '${endpoints > 0 ? ', $endpoints endpoints' : ''}';
+      '${endpoints > 0 ? ', $endpoints endpoints' : ''}'
+      '${sftpServers > 0 ? ', $sftpServers SFTP servers' : ''}';
 }
 
 /// Portable export/import of the user's configuration.
@@ -66,8 +68,12 @@ class BackupService {
     required this.secrets,
     required this.transaction,
     this.endpoints,
+    this.sftpProfiles,
     this.activity,
   });
+
+  /// Saved SFTP servers. Exports from before 0.3 simply have none.
+  final SftpProfileRepository? sftpProfiles;
 
   /// Saved endpoints. Exports from versions without them simply have none.
   final EndpointRepository? endpoints;
@@ -110,6 +116,7 @@ class BackupService {
       'knownHosts': (await knownHosts.getAll()).map((e) => e.toJson()).toList(),
       'terminalProfiles': (await terminalProfiles.getAll()).map((e) => e.toJson()).toList(),
       'endpoints': (await endpoints?.getAll() ?? const <Endpoint>[]).map((e) => e.toJson()).toList(),
+      'sftpServers': (await sftpProfiles?.getAll() ?? const <SftpProfile>[]).map((e) => e.toJson()).toList(),
       'credentials': creds.map((e) => e.toJson()).toList(),
       'keys': keyList.map((e) => e.toJson()).toList(),
     };
@@ -461,6 +468,37 @@ class BackupService {
         }
         await endpointRepository.upsert(fixed);
         summary.endpoints++;
+      }
+    }
+    final sftpRepository = sftpProfiles;
+    if (sftpRepository != null) {
+      for (final raw in list('sftpServers')) {
+        final SftpProfile e;
+        try {
+          e = SftpProfile.fromJson(raw);
+        } on Object {
+          summary.warnings.add('An SFTP server in the file could not be read; skipped.');
+          continue;
+        }
+        if (e.host.trim().isEmpty) {
+          summary.warnings.add('"${e.name}": skipped, it has no host.');
+          continue;
+        }
+        var fixed = e;
+        if (e.credentialId != null && !existingCreds.contains(e.credentialId)) {
+          fixed = fixed.copyWith(credentialId: () => null);
+          summary.warnings.add('SFTP "${e.name}": its saved password was not included; you will be asked for it.');
+        }
+        if (e.keyId != null && !existingKeys.contains(e.keyId)) {
+          fixed = fixed.copyWith(keyId: () => null);
+          summary.warnings.add('SFTP "${e.name}": its SSH key was not included; select a key before connecting.');
+        }
+        if (e.groupId != null && !existingGroups.contains(e.groupId)) fixed = fixed.copyWith(groupId: () => null);
+        if (e.jumpHostId != null && await connections.getById(e.jumpHostId!) == null) {
+          fixed = fixed.copyWith(jumpHostId: () => null);
+        }
+        await sftpRepository.upsert(fixed);
+        summary.sftpServers++;
       }
     }
     _log.event('Import completed', {'summary': summary.toString()});

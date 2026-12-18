@@ -242,6 +242,38 @@ class NoticePanel extends StatelessWidget {
 }
 
 /// A form row: label above the control, optional help text below.
+/// A heading that starts a group of fields in a form.
+class FormSection extends StatelessWidget {
+  const FormSection(this.title, {super.key});
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: Space.md, bottom: Space.sm),
+      child: Semantics(
+        header: true,
+        child: Row(
+          children: [
+            Text(
+              title.toUpperCase(),
+              style: TextStyle(
+                fontSize: 10.5,
+                letterSpacing: 0.6,
+                fontWeight: FontWeight.w600,
+                color: cs.mutedForeground,
+              ),
+            ),
+            const SizedBox(width: Space.sm),
+            Expanded(child: Container(height: 1, color: cs.border)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class LabeledField extends StatelessWidget {
   const LabeledField({super.key, required this.label, required this.child, this.help, this.trailing});
   final String label;
