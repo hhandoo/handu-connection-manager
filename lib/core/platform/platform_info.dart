@@ -10,8 +10,12 @@ class PlatformInfo {
   /// Lets tests on a desktop run the Android code paths.
   static bool? debugIsAndroid;
 
+  /// Lets a test pin the keyboard conventions (⌘ or Ctrl) whatever the
+  /// machine it runs on.
+  static bool? debugIsMacOS;
+
   static bool get isAndroid => debugIsAndroid ?? Platform.isAndroid;
-  static bool get isMacOS => Platform.isMacOS && !isAndroid;
+  static bool get isMacOS => (debugIsMacOS ?? Platform.isMacOS) && !isAndroid;
   static bool get isWindows => Platform.isWindows && !isAndroid;
   static bool get isLinux => Platform.isLinux && !isAndroid;
 

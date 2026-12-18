@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' show LucideIcons;
 import 'package:handu_connection_manager/app/providers.dart';
+import 'package:handu_connection_manager/core/platform/platform_info.dart';
 import 'package:handu_connection_manager/domain/entities/app_settings.dart';
 import 'package:handu_connection_manager/features/ssh/ssh_connection.dart';
 import 'package:handu_connection_manager/features/ssh/ssh_connector.dart';
@@ -38,6 +39,10 @@ class _PendingConnector extends Fake implements SshConnector {
 /// before xterm and the shell see the key.
 void main() {
   setUpAll(loadAppFonts);
+  // These tests use the Ctrl conventions of Windows and Linux, also when
+  // they run on a Mac (the macOS CI job).
+  setUp(() => PlatformInfo.debugIsMacOS = false);
+  tearDown(() => PlatformInfo.debugIsMacOS = null);
 
   late String? clipboard;
   late List<String> sent;
