@@ -342,6 +342,29 @@ class TerminalSession extends ChangeNotifier {
     await _closeShell();
   }
 
+  int _views = 0;
+  bool _disposeWhenUnused = false;
+
+  /// A terminal view on screen uses this session; it is not disposed while
+  /// one is mounted, even off screen.
+  void attachView() => _views++;
+
+  void detachView() {
+    _views--;
+    // After the view's own subtree has let go of the controller.
+    if (_views <= 0 && _disposeWhenUnused) scheduleMicrotask(dispose);
+  }
+
+  /// Disposes now if no view shows this session, otherwise once the last one
+  /// is gone. A hidden page may keep a closed pane mounted for a while.
+  void disposeWhenUnused() {
+    if (_views <= 0) {
+      dispose();
+    } else {
+      _disposeWhenUnused = true;
+    }
+  }
+
   @override
   void dispose() {
     if (_disposed) return;

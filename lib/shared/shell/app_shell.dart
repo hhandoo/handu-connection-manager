@@ -167,7 +167,7 @@ class _AppShellState extends ConsumerState<AppShell> {
       children: [
         Offstage(
           offstage: !_onTerminal,
-          child: TickerMode(enabled: _onTerminal, child: const TerminalWorkspace()),
+          child: TerminalWorkspace(active: _onTerminal),
         ),
         // Stays in place behind the terminals: the router asks this navigator
         // first when Back is pressed, and without it Android closes the app.

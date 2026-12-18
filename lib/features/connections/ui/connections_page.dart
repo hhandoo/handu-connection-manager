@@ -793,7 +793,7 @@ class _ConnectionDetails extends ConsumerWidget {
               ),
             ),
             const SizedBox(width: Space.sm),
-            OutlineButton(onPressed: () => context.go('/sftp?profile=${p.id}'), child: const Text('SFTP')),
+            OutlineButton(onPressed: () => context.go('/sftp?profile=${p.id}'), child: const Text('Browse files')),
             const SizedBox(width: Space.xs),
             OutlineButton(
               onPressed: () => showConnectionEditor(context, ref, existing: p),

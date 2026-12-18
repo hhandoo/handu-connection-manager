@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart' show State, StatefulWidget, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' show LucideIcons;
@@ -14,6 +15,10 @@ import 'package:handu_connection_manager/features/terminal/terminal_session.dart
 import 'package:handu_connection_manager/features/terminal/ui/terminal_toolbar.dart';
 import 'package:handu_connection_manager/features/terminal/ui/terminal_workspace.dart';
 import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
+import 'package:xterm2/xterm.dart' show TerminalView;
+import 'package:go_router/go_router.dart';
+import 'package:handu_connection_manager/app/router.dart';
+import 'package:handu_connection_manager/features/terminal/workspace_model.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
@@ -153,6 +158,58 @@ void main() {
     expect(s.statusMessage, 'Disconnected');
 
     s.terminal.onOutput = null;
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('a terminal survives the window turning into the phone layout and back', (tester) async {
+    final (env, session) = await open(tester);
+    final handle = tester.ensureSemantics();
+    State<StatefulWidget> view() => tester.state(find.byType(TerminalView).first);
+    final before = view();
+    expect(find.byType(TerminalToolbar), findsOneWidget);
+
+    tester.view.physicalSize = const Size(420, 860);
+    await settle(tester);
+    expect(find.byType(TerminalToolbar), findsNothing, reason: 'a phone has the key bar instead');
+    expect(view(), same(before), reason: 'the terminal is not rebuilt');
+
+    tester.view.physicalSize = const Size(1360, 860);
+    await settle(tester);
+    expect(find.byType(TerminalToolbar), findsOneWidget);
+    expect(view(), same(before));
+    expect(tester.takeException(), isNull);
+    expect(session.terminal.buffer.lines[0].getText(), contains('make test'));
+    handle.dispose();
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('closing a split pane while another page is open, then going to phone size', (tester) async {
+    final (env, session) = await open(tester);
+    final handle = tester.ensureSemantics();
+    final container = ProviderScope.containerOf(tester.element(find.byType(TerminalWorkspace)));
+    final workspace = container.read(workspaceProvider.notifier);
+    workspace.splitFocused(SplitAxis.horizontal);
+    await settle(tester);
+    expect(find.byType(TerminalView), findsNWidgets(2));
+    final second = workspace.focusedSession!;
+    expect(second.id, isNot(session.id));
+
+    rootNavigatorKey.currentContext!.go('/connections');
+    await settle(tester);
+    workspace.closeSession(second.id);
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: 'closing the pane');
+    expect(find.byType(TerminalView, skipOffstage: false), findsOneWidget, reason: 'the closed pane is gone');
+    tester.view.physicalSize = const Size(412, 892);
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: 'phone size');
+    rootNavigatorKey.currentContext!.go('/terminal');
+    await settle(tester);
+    expect(tester.takeException(), isNull, reason: 'back to the terminal');
+    expect(find.byType(TerminalView), findsOneWidget);
+    await tester.pump();
+    expect(() => second.controller.addListener(() {}), throwsA(anything), reason: 'disposed once its view is gone');
+    handle.dispose();
     await finish(tester, env);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

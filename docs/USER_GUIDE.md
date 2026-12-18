@@ -25,7 +25,7 @@ the rest when you need it.
 
 ## Your first connection
 
-1. Click **New** on the **All connections** page, or press
+1. Click **New SSH connection** on the **SSH connections** page, or press
    <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>N</kbd> (<kbd>⌘</kbd>+<kbd>N</kbd> on a Mac).
 2. Fill in:
    - **Name**: anything that helps you recognise the server, such as `web-01`.
@@ -151,11 +151,24 @@ for when every server you use is already known.
   server share one connection, so splitting is instant and doesn't log in again.
 - **Find**: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> searches the output,
   with match case, whole word and regular expressions.
-- **Copy and paste**: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> and
-  <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>V</kbd> (<kbd>⌘</kbd>+<kbd>C</kbd> and
-  <kbd>⌘</kbd>+<kbd>V</kbd> on a Mac). Right-click pastes, and Settings →
-  Terminal can copy text as soon as you select it. Pasting several lines asks
-  first, so a stray paste can't run commands you didn't mean to.
+- **Copy and paste** work like a desktop terminal:
+  - With text selected, <kbd>Ctrl</kbd>+<kbd>C</kbd> copies it and clears the
+    selection. With nothing selected, <kbd>Ctrl</kbd>+<kbd>C</kbd> interrupts the
+    running program as usual.
+  - <kbd>Ctrl</kbd>+<kbd>V</kbd> pastes (turn this off in Settings → Terminal if a
+    program needs the key). <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd>/<kbd>V</kbd>,
+    <kbd>Ctrl</kbd>+<kbd>Insert</kbd> and <kbd>Shift</kbd>+<kbd>Insert</kbd> work too.
+    On a Mac use <kbd>⌘</kbd>+<kbd>C</kbd>, <kbd>⌘</kbd>+<kbd>V</kbd> and
+    <kbd>⌘</kbd>+<kbd>A</kbd>.
+  - Right-click opens a menu with only what applies: Copy (with a selection),
+    Paste, Copy current command, Open link, Select all, Find, Clear, splits,
+    Reconnect and Disconnect.
+  - Pasting several lines asks first, so a stray paste can't run commands you
+    didn't mean to. A single pasted line waits for <kbd>Enter</kbd>.
+  - Settings → Terminal can copy text as soon as you select it.
+- **Toolbar**: above the terminal, buttons for copy, paste, select all, find,
+  clear, scroll to the bottom, new tab, reconnect, disconnect, full screen and
+  terminal settings. Hover a button to see its shortcut.
 - **Zoom**: <kbd>Ctrl</kbd>+<kbd>=</kbd> and <kbd>Ctrl</kbd>+<kbd>-</kbd>;
   <kbd>Ctrl</kbd>+<kbd>0</kbd> resets.
 - **Reconnect**: if a connection drops, the app reconnects on its own (Settings
@@ -171,19 +184,67 @@ plain <kbd>Ctrl</kbd> keys (<kbd>Ctrl</kbd>+<kbd>C</kbd>, <kbd>Ctrl</kbd>+<kbd>R
 
 <img src="screenshots/sftp.png" alt="The SFTP browser" width="800">
 
-Open **SFTP** in the sidebar and pick a server. The left pane is your computer,
-the right pane the server.
+SFTP connections are saved separately from SSH connections. Saving one never
+creates the other, and deleting one never touches the other.
+
+### SFTP connections
+
+<img src="screenshots/sftp-connections.png" alt="Saved SFTP connections" width="800">
+
+**SFTP connections** in the sidebar lists your file servers, with search,
+favorites, recent and groups. **New SFTP connection** opens a form with:
+
+- **General**: name, group, tags and notes.
+- **Server**: host, port and user name.
+- **Authentication**: a password (kept in your operating system's credential
+  store, never in the database), a saved password, a key, or the SSH agent.
+- **Transfer preferences**: the folder to open on the server and on your
+  computer, what to do when a file already exists (ask, replace, skip, or keep
+  both with a numbered name), whether copies keep their modification times,
+  and whether to show hidden files.
+- **Advanced**: connect timeout, keep-alive, and an SSH connection to reach the
+  server through (a jump host).
+
+**Test connection** tries the settings without saving them.
+**Copy from SSH connection…** fills a new SFTP connection from an SSH one; the
+two stay independent afterwards.
+
+### Browsing and copying
+
+Open a server from its row, or pick it at the top of **File browser**. The left
+pane is your computer, the right pane the server. You can also browse over an
+SSH connection without saving anything: choose **Browse files** on an SSH
+connection.
 
 - **Copy** files and folders by dragging them between the panes, or from your
   file manager onto the server pane.
-- The **transfer queue** at the bottom shows progress; you can cancel any
-  transfer.
 - Right-click a file to **rename**, **move**, **delete**, **change its
   permissions** or **copy its path**.
 - Type a path into the address bar to jump to it. The eye button shows hidden
   files.
 
-SFTP uses the connection you already have open to that server, if any.
+### Transfers
+
+The **transfer panel** at the bottom shows each transfer's percentage, speed
+and time left. Filter it by running, queued, completed or failed; cancel a
+transfer, retry one that failed, or clear finished ones. Settings → SFTP &
+transfers sets how many run at once.
+
+### Folder sizes
+
+Folder sizes are **never** measured on their own: walking a large tree can take
+a long time and load the server. To measure one, right-click a folder and choose
+**Calculate directory size**, or use the Σ button in the pane's toolbar.
+
+- The size is counted in the background, with the folder being read and a
+  **Cancel** button.
+- Symbolic links are counted but not followed, so a link loop can't run forever.
+- Folders that can't be read are listed, and the total is then marked with
+  "≥" as **incomplete**: it is never shown as a complete total.
+- The result stays until you dismiss it, and shows the number of files and
+  folders and how long it took. A size measured earlier is shown as
+  **cached**, with when it was measured and a **Recalculate** button. Nothing
+  is refreshed in the background.
 
 ## Port forwarding
 
@@ -284,7 +345,7 @@ is kept, or turns it off.
 
 Settings → **Backup & data**:
 
-- **Export** saves your connections, groups, snippets, tunnels, known hosts,
+- **Export** saves your SSH and SFTP connections, groups, snippets, tunnels, known hosts,
   terminal profiles and endpoints to one JSON file. To include your passwords and keys, the
   export must be encrypted with a passphrase you choose (AES-256-GCM, with
   the key derived by Argon2id). Keep that passphrase: without it, the file
@@ -301,9 +362,10 @@ of the old one first.
 | Section | What's there |
 | --- | --- |
 | General | What opens at start-up, the command palette key, automatic reconnect |
-| Appearance | Light, dark or system theme, accent colour, sidebar density |
-| Terminal | Terminal profiles, bell, copy on select, paste confirmation |
+| Appearance | Light, dark or system theme (also in the top bar), accent colour, sidebar density |
+| Terminal | Terminal profiles, bell, copy on select, <kbd>Ctrl</kbd>+<kbd>V</kbd>, paste confirmation |
 | SSH | Default port and user, timeouts, keep-alive, compression, host key policy |
+| SFTP & transfers | Default conflict policy, modification times, hidden files, transfers at once |
 | Security | Where secrets are stored, app lock with a passphrase, and auto-lock time |
 | Backup & data | Where the database is, export, import, database backups, how long history is kept |
 | Diagnostics | The app's log (with secrets removed), and a report you can copy into a bug report |

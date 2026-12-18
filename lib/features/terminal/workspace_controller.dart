@@ -152,7 +152,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // A frame callback runs at the start of the next frame, so its post-frame
     // callback runs after that frame's build even when closing happens in
     // the middle of one.
-    scheduler.scheduleFrameCallback((_) => scheduler.addPostFrameCallback((_) => s.dispose()));
+    scheduler.scheduleFrameCallback((_) => scheduler.addPostFrameCallback((_) => s.disposeWhenUnused()));
   }
 
   void closeFocused() {

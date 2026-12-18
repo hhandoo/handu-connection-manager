@@ -51,6 +51,10 @@ OpenSSH server.
 | Tabs, split panes, find, shared connections | Tested |
 | SFTP: files and folders, rename, permissions, cancel | Tested |
 | SFTP drag and drop | Implemented, not tested |
+| SFTP connections saved separately from SSH connections (database version 3): list, search, favorites, editor, test connection, backups | Tested (unit, widget, OpenSSH) |
+| Folder size on request: progress, cancel, unreadable folders, symlink loops, cached results | Tested (unit, widget, OpenSSH) |
+| Terminal clipboard: <kbd>Ctrl</kbd>+<kbd>C</kbd> copies a selection or interrupts, <kbd>Ctrl</kbd>+<kbd>V</kbd>, context menu, toolbar | Tested (unit, widget). macOS shortcuts tested only as key logic |
+| Transfer panel views, retry, time left; transfers at once from Settings | Retry and limits tested as units; the panel checked in widget tests of every page |
 | Forwarding: local, remote, SOCKS5 | Tested |
 | Connections, groups, tags, history, import and export | Tested |
 | Saving secrets | Tested with GNOME Keyring and by hand on Android. KWallet, macOS Keychain and Windows **not tested** |

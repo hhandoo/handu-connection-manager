@@ -358,7 +358,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     );
     final add = IconAction(
       icon: LucideIcons.plus,
-      tooltip: 'New SFTP server',
+      tooltip: 'New SFTP connection',
       onPressed: () async {
         final created = await showSftpEditor(context, ref);
         if (created != null && mounted) unawaited(_connect('sftp:${created.id}'));

@@ -5,7 +5,7 @@ Everything the app keeps, apart from secrets, is in one local SQLite database
 it is sent anywhere; see [NETWORK_OPERATIONS.md](NETWORK_OPERATIONS.md).
 
 The source of truth is `lib/data/database/tables.dart`; the tables below are
-taken from the schema dump `drift_schemas/drift_schema_v2.json`.
+taken from the schema dump `drift_schemas/drift_schema_v3.json`.
 
 ## Conventions
 
@@ -37,12 +37,14 @@ replaced. Summaries can still contain host names, user names and paths.
 | --- | --- | --- |
 | 1 | `connection_groups`, `credentials`, `ssh_keys`, `terminal_profiles`, `connections`, `known_hosts`, `session_history`, `port_forwards`, `snippets`, `app_settings` | 0.1.0 |
 | 2 | `activity_events`, `jobs`, `job_logs`, `metric_samples`, `endpoints` and their indexes; the column `connections.execution_policy` | 0.2.0 |
+| 3 | `sftp_connections` and its index | 0.3.0 |
 
 Rules (`lib/data/migrations/migrations.dart`):
 
 - A step only adds tables, columns and indexes. Version 2 adds one column
   with a default to `connections` (`execution_policy`, so every saved server
-  starts at "Ask before changes") and rewrites no v1 row.
+  starts at "Ask before changes") and rewrites no v1 row. Version 3 adds one
+  table and changes no existing row: SSH connections are not copied into it.
 - A version that has been merged is never edited; a change gets a new
   version.
 - Each step runs inside the transaction Drift opens for the upgrade, so a
@@ -353,3 +355,41 @@ certificate, lowercase hex; a fingerprint is public, not a secret). Addresses
 with a user name, password or token are refused when typed and when imported.
 `credential_id`, `via_connection_id`, `username` and `tags` are not used by
 any protocol yet.
+
+### `sftp_connections` (v3)
+
+Saved SFTP servers. They are separate from `connections`: saving, changing or
+deleting one never changes the other. Opening one records its own
+`last_connected_at` and `connect_count`; it writes no `session_history` row,
+whose `connection_id` refers to `connections`.
+
+| Column | Type | Null | Notes |
+| --- | --- | --- | --- |
+| `id` | TEXT | no | primary key |
+| `name` | TEXT | no | length 1–200 |
+| `host` | TEXT | no | length 1–255 |
+| `port` | INTEGER | no | default `22` |
+| `username` | TEXT | no | default `''` (the default user name from Settings) |
+| `description` | TEXT | no | default `''` |
+| `group_id` | TEXT | yes | → `connection_groups.id` on delete set null |
+| `tags` | TEXT | no | default `'[]'` |
+| `auth_method` | TEXT | no | `password`, `publicKey`, `keyboardInteractive` or `agent` |
+| `credential_id` | TEXT | yes | → `credentials.id` on delete set null |
+| `key_id` | TEXT | yes | → `ssh_keys.id` on delete set null |
+| `connect_timeout_seconds` | INTEGER | no | default `15` |
+| `keep_alive_seconds` | INTEGER | no | default `30`; `0` turns keep-alive off |
+| `jump_host_id` | TEXT | yes | → `connections.id` on delete set null. An SSH connection to reach the server through |
+| `options` | TEXT | no | default `'{}'` |
+| `favorite` | INTEGER (bool) | no | default `0` |
+| `created_at` | INTEGER (date, s) | no |  |
+| `updated_at` | INTEGER (date, s) | no |  |
+| `last_connected_at` | INTEGER (date, s) | yes |  |
+| `connect_count` | INTEGER | no | default `0` |
+
+Indexes: `idx_sftp_connections_group` (group_id)
+
+`options` is JSON without secrets: `remotePath` and `localPath` (start
+folders; empty means home), `conflictPolicy` (`ask`, `overwrite`, `skip` or
+`rename`), `preserveTimestamps` and `showHiddenFiles`. A password typed in the
+SFTP form is stored in the credential store and referenced by `credential_id`,
+like any saved password.

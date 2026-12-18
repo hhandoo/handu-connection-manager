@@ -101,7 +101,7 @@ hardware, or a platform CI does not run).
 | ID | Feature | Pri | Depends on | Status | Platforms | Tests |
 | --- | --- | --- | --- | --- | --- | --- |
 | A-20 | SSH adapter (wraps the existing stack) | P0 | CORE-01 | Implemented (SSH is a registry entry backed by the existing, unchanged stack; reachability check added) | All | U, I (sshd) |
-| A-21 | SFTP adapter (wraps the existing stack) | P0 | CORE-01 | Implemented (SFTP is the files feature of the SSH entry, over the existing stack) | All | U, I (sshd) |
+| A-21 | SFTP adapter (wraps the existing stack) | P0 | CORE-01 | Implemented (SFTP connections are saved on their own in `sftp_connections`, over the existing stack; files can also be browsed over an SSH connection) | All | U, I (sshd) |
 | A-22 | HTTP/HTTPS endpoint adapter: status, latency, certificate, pinned self-signed certificates | P0 | CORE-01 | Implemented (one direct GET; status, response time, server, redirect target; certificate details; a refused certificate can be trusted by its SHA-256 after confirmation, compared with the server's own certificate before the request is sent) | All | U, W, I (local HTTP and TLS servers, openssl certificates) |
 | A-23 | Saved non-SSH endpoints (`endpoints` table) | P0 | CORE-05 | Implemented for HTTP and HTTPS (Endpoints page: add, edit, delete, check, check all, open in the browser; in backups; addresses with passwords or tokens are refused). Tags, groups and reaching an endpoint through an SSH connection are not in the editor yet | All | U, W |
 | A-24 | Telnet adapter and terminal, with an unencrypted-connection warning | P2 | CORE-01, terminal backend seam | Planned | All | U, I (fake server) |

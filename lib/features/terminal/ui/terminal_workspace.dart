@@ -56,7 +56,13 @@ final terminalViewStateProvider = NotifierProvider<TerminalViewController, Termi
 );
 
 class TerminalWorkspace extends ConsumerWidget {
-  const TerminalWorkspace({super.key});
+  const TerminalWorkspace({super.key, this.active = true});
+
+  /// False while another page covers the terminals. The panes then stop
+  /// animating and pause their listeners, but the pane tree itself keeps
+  /// following the workspace, so a pane closed meanwhile is unmounted at
+  /// once instead of outliving its session.
+  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -81,14 +87,18 @@ class TerminalWorkspace extends ConsumerWidget {
           ),
       ],
     );
-    // A phone has the key bar and the top bar's menu instead.
-    if (Layout.isTouch(context)) return stack;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        const TerminalToolbar(),
-        Expanded(child: stack),
-      ],
+    // A phone has the key bar and the top bar's menu instead. The stack keeps
+    // its place in the tree either way, so turning a window into a touch
+    // layout (or back) does not rebuild every terminal.
+    return TickerMode(
+      enabled: active,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!Layout.isTouch(context)) const TerminalToolbar(),
+          Expanded(key: const ValueKey('terminal-stack'), child: stack),
+        ],
+      ),
     );
   }
 }
@@ -282,6 +292,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   void initState() {
     super.initState();
     _terminalViews[s.id] = _viewKey;
+    s.attachView();
     s.onBell = _onBell;
     _focusNode.addListener(() {
       if (_focusNode.hasFocus) ref.read(workspaceProvider.notifier).focus(s.id);
@@ -311,6 +322,8 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       // Controller already disposed with its session.
     }
     _focusNode.dispose();
+    // The pane is keyed by its session, so it never shows another one.
+    s.detachView();
     super.dispose();
   }
 
@@ -525,12 +538,14 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     // On a phone a long press selects text; the key bar has copy and paste
     // and the top bar has the rest of this menu. The items follow the
     // selection and the connection, so only actions that apply are shown.
-    final menu = settings.rightClickPaste || Layout.isTouch(context)
-        ? body
-        : ListenableBuilder(
-            listenable: Listenable.merge([s.controller, s]),
-            builder: (context, _) => ContextMenu(items: _menuItems(), child: body),
-          );
+    // The wrapper stays when the menu is off: the view below has a global
+    // key, and moving it to another parent while it is off screen (a window
+    // turning into the phone layout) upsets the semantics tree.
+    final menuOn = !settings.rightClickPaste && !Layout.isTouch(context);
+    final menu = ListenableBuilder(
+      listenable: Listenable.merge([s.controller, s]),
+      builder: (context, _) => ContextMenu(enabled: menuOn, items: menuOn ? _menuItems() : const [], child: body),
+    );
 
     return Container(
       decoration: BoxDecoration(

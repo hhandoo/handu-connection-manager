@@ -226,7 +226,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
     final host = _field('Host', _host, errorKey: 'host', placeholder: 'files.example.com or 10.0.0.5');
 
     return AppDialog(
-      title: widget.existing == null ? 'New SFTP server' : 'Edit SFTP server',
+      title: widget.existing == null ? 'New SFTP connection' : 'Edit SFTP connection',
       subtitle: widget.existing?.address,
       icon: LucideIcons.hardDrive,
       width: 680,

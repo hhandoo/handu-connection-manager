@@ -16,9 +16,9 @@ void main() {
 
   testApp('an SFTP server is added on its own page, with no SSH connection made for it', (tester) async {
     final env = await pumpApp(tester, location: '/sftp/servers');
-    expect(find.text('No SFTP servers yet'), findsOneWidget);
+    expect(find.text('No SFTP connections yet'), findsOneWidget);
 
-    await tester.tap(find.text('New SFTP server').first);
+    await tester.tap(find.text('New SFTP connection').first);
     await settle(tester);
     expect(find.text('TRANSFER PREFERENCES'), findsOneWidget);
     await tester.tap(inDialog(find.text('Save')));

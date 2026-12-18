@@ -176,7 +176,7 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
       _ when async.isLoading && all.isEmpty => const SkeletonList(),
       _ when all.isEmpty => EmptyState(
         icon: LucideIcons.hardDrive,
-        title: 'No SFTP servers yet',
+        title: 'No SFTP connections yet',
         message:
             'Save a server to browse and transfer files. SFTP servers are kept apart from SSH connections; '
             'you can copy the settings of an SSH connection to start one.',
@@ -187,7 +187,7 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
             PrimaryButton(
               leading: const Icon(LucideIcons.plus, size: 14),
               onPressed: () => showSftpEditor(context, ref, groupId: _groupId),
-              child: const Text('New SFTP server'),
+              child: const Text('New SFTP connection'),
             ),
           ],
         ),
@@ -208,15 +208,15 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
-          title: 'SFTP servers',
-          subtitle: 'Saved file servers. Separate from SSH connections.',
+          title: 'SFTP connections',
+          subtitle: 'Saved file servers, kept separate from SSH connections.',
           actions: [
             if (all.isNotEmpty) ...[
               OutlineButton(onPressed: _copyFromSsh, child: const Text('Copy from SSH…')),
               PrimaryButton(
                 leading: const Icon(LucideIcons.plus, size: 14),
                 onPressed: () => showSftpEditor(context, ref, groupId: _groupId),
-                child: const Text('New SFTP server'),
+                child: const Text('New SFTP connection'),
               ),
             ],
           ],
