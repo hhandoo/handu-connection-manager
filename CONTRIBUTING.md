@@ -26,7 +26,9 @@ first, in case it's already planned.
 ## Changing the code
 
 1. Set up Flutter and your platform's tools: [DEVELOPMENT.md](DEVELOPMENT.md).
-2. Fork the repository and create a branch from `main`.
+2. Fork the repository and create a branch from `dev`, where development
+   happens. Open your pull request into `dev`; `dev` goes into `main` (and a
+   release) through its own pull request.
 3. Make your change, with tests. Most behaviour is tested against a real
    OpenSSH server that the tests start for you (`tool/setup_test_sshd.sh` gets
    one on Debian or Ubuntu without installing anything).
