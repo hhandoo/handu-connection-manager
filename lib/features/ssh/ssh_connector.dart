@@ -514,7 +514,7 @@ class SshConnector {
   }
 
   Future<void> _rememberPassword(SshTarget target, String password) async {
-    if (target.profileId == null) return;
+    if (!target.isSaved) return;
     try {
       if (target.credentialId != null) {
         await vault.savePassword(

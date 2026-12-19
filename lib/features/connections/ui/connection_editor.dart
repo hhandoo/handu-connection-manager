@@ -13,6 +13,8 @@ import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../credentials/ui/key_dialogs.dart';
+import '../../ssh/ssh_target.dart';
+import '../../ssh/ui/connection_test.dart';
 
 /// Create or edit a connection. Returns the saved profile.
 Future<ConnectionProfile?> showConnectionEditor(
@@ -139,6 +141,30 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     return _errors.isEmpty;
   }
 
+  /// What a test connects to: the form as it is, saved or not. Jump hosts
+  /// are resolved from the saved connections.
+  Future<SshTarget?> _testTarget() async {
+    if (!_validate()) return null;
+    final now = DateTime.now();
+    final draft = ConnectionProfile(
+      id: widget.existing?.id ?? 'draft',
+      name: _name.text.trim().isEmpty ? _host.text.trim() : _name.text.trim(),
+      host: _host.text.trim(),
+      port: int.parse(_port.text.trim()),
+      username: _user.text.trim(),
+      authMethod: _auth,
+      credentialId: _auth == AuthMethod.password || _auth == AuthMethod.keyboardInteractive ? _credentialId : null,
+      keyId: _auth == AuthMethod.publicKey ? _keyId : null,
+      connectTimeoutSeconds: int.parse(_timeout.text.trim()),
+      keepAliveSeconds: int.parse(_keepAlive.text.trim()),
+      jumpHostId: _jumpHostId,
+      proxyJump: _proxyJump.text.trim(),
+      createdAt: now,
+      updatedAt: now,
+    );
+    return ref.read(targetResolverProvider).resolve(draft, ref.read(settingsProvider));
+  }
+
   Future<void> _save() async {
     if (_saving || !_validate()) return;
     setState(() => _saving = true);
@@ -226,24 +252,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     }
   }
 
-  Widget _section(String title) => Padding(
-    padding: const EdgeInsets.only(top: Space.md, bottom: Space.sm),
-    child: Row(
-      children: [
-        Text(
-          title.toUpperCase(),
-          style: TextStyle(
-            fontSize: 10.5,
-            letterSpacing: 0.6,
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.mutedForeground,
-          ),
-        ),
-        const SizedBox(width: Space.sm),
-        Expanded(child: Container(height: 1, color: Theme.of(context).colorScheme.border)),
-      ],
-    ),
-  );
+  Widget _section(String title) => FormSection(title);
 
   Widget _field(
     String label,
@@ -284,11 +293,13 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
 
     final host = _field('Host', _host, errorKey: 'host', placeholder: 'server.example.com or 10.0.0.5');
     return AppDialog(
-      title: widget.existing == null ? 'New connection' : 'Edit connection',
+      title: widget.existing == null ? 'New SSH connection' : 'Edit SSH connection',
       subtitle: widget.existing?.displayAddress,
       icon: LucideIcons.server,
       width: 680,
       actions: [
+        TestConnectionButton(target: _testTarget, password: () => _auth == AuthMethod.password ? _password.text : null),
+        if (!Layout.isPhone(context)) const Spacer(),
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         PrimaryButton(
           onPressed: _saving ? null : _save,
@@ -299,17 +310,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          _section('Server'),
-          if (Layout.isPhone(context)) host,
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (!Layout.isPhone(context)) ...[Expanded(flex: 5, child: host), const SizedBox(width: Space.md)],
-              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port', number: true)),
-              const SizedBox(width: Space.md),
-              Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user')),
-            ],
-          ),
+          _section('General'),
           FieldRow(
             children: [
               _field('Name', _name, placeholder: 'Defaults to the host'),
@@ -344,6 +345,17 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             state: _favorite ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _favorite = s == CheckboxState.checked),
             trailing: const Text('Favorite').small(),
+          ),
+          _section('Host'),
+          if (Layout.isPhone(context)) host,
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (!Layout.isPhone(context)) ...[Expanded(flex: 5, child: host), const SizedBox(width: Space.md)],
+              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port', number: true)),
+              const SizedBox(width: Space.md),
+              Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user')),
+            ],
           ),
           _section('Authentication'),
           LabeledField(
@@ -437,7 +449,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                   ? 'Uses keys from the Windows OpenSSH agent (\\\\.\\pipe\\openssh-ssh-agent).'
                   : 'Uses keys from the agent at SSH_AUTH_SOCK. Start ssh-agent and add keys with ssh-add.',
             ).xSmall().muted(),
-          _section('Connection'),
+          _section('Advanced'),
           FieldRow(
             children: [
               LabeledField(

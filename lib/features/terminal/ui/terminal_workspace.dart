@@ -15,6 +15,11 @@ import '../../../shared/layout.dart';
 import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
+
+import 'package:url_launcher/url_launcher.dart';
+
+import '../terminal_clipboard.dart';
+import 'terminal_toolbar.dart';
 import '../terminal_session.dart';
 import '../workspace_controller.dart';
 import '../workspace_model.dart';
@@ -51,7 +56,13 @@ final terminalViewStateProvider = NotifierProvider<TerminalViewController, Termi
 );
 
 class TerminalWorkspace extends ConsumerWidget {
-  const TerminalWorkspace({super.key});
+  const TerminalWorkspace({super.key, this.active = true});
+
+  /// False while another page covers the terminals. The panes then stop
+  /// animating and pause their listeners, but the pane tree itself keeps
+  /// following the workspace, so a pane closed meanwhile is unmounted at
+  /// once instead of outliving its session.
+  final bool active;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -65,7 +76,7 @@ class TerminalWorkspace extends ConsumerWidget {
     }
     final index = state.tabs.indexWhere((t) => t.id == state.activeTabId).clamp(0, state.tabs.length - 1);
     // Every tab stays mounted so terminal views keep their state.
-    return IndexedStack(
+    final stack = IndexedStack(
       index: index,
       sizing: StackFit.expand,
       children: [
@@ -75,6 +86,19 @@ class TerminalWorkspace extends ConsumerWidget {
             child: _PaneNodeView(tab: tab, node: tab.root, multiplePanes: tab.leaves.length > 1),
           ),
       ],
+    );
+    // A phone has the key bar and the top bar's menu instead. The stack keeps
+    // its place in the tree either way, so turning a window into a touch
+    // layout (or back) does not rebuild every terminal.
+    return TickerMode(
+      enabled: active,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (!Layout.isTouch(context)) const TerminalToolbar(),
+          Expanded(key: const ValueKey('terminal-stack'), child: stack),
+        ],
+      ),
     );
   }
 }
@@ -178,23 +202,69 @@ class _SplitViewState extends State<_SplitView> {
 }
 
 /// Pastes the clipboard, asking first when it holds several lines.
+///
+/// Line endings become carriage returns, as typed Enter keys; a trailing
+/// line break is dropped when the setting says so, so a pasted command
+/// waits for Enter. Bracketed paste is used when the remote program asked
+/// for it, so editors and shells that support it never run pasted lines.
 Future<void> pasteIntoTerminal(BuildContext context, WidgetRef ref, TerminalSession session) async {
   final data = await Clipboard.getData(Clipboard.kTextPlain);
-  final text = data?.text;
-  if (text == null || text.isEmpty || !context.mounted) return;
-  final lines = '\n'.allMatches(text.trimRight()).length + 1;
-  if (ref.read(settingsProvider).confirmMultilinePaste && lines > 1) {
+  final raw = data?.text;
+  if (raw == null || raw.isEmpty || !context.mounted) return;
+  final settings = ref.read(settingsProvider);
+  final text = TerminalClipboardText.forPaste(raw, trimTrailingNewline: settings.trimPasteTrailingNewline);
+  if (text.isEmpty) return;
+  final lines = TerminalClipboardText.lineCount(raw);
+  if (settings.confirmMultilinePaste && lines > 1) {
+    final preview = raw.length > 600 ? '${raw.substring(0, 600)}…' : raw;
     final ok = await confirmDialog(
       context,
       title: 'Paste $lines lines?',
       message:
           'The clipboard contains $lines lines. Each line may run as a command in the remote shell.\n\n'
-          '${text.length > 600 ? '${text.substring(0, 600)}…' : text}',
+          '$preview',
       confirmLabel: 'Paste',
     );
     if (!ok) return;
   }
   session.terminal.paste(text);
+}
+
+/// Copies the selection. Returns false when nothing is selected.
+Future<bool> copyTerminalSelection(TerminalSession session, {bool clear = false}) async {
+  final text = TerminalClipboardText.selection(session.terminal, session.controller);
+  if (text == null) return false;
+  await Clipboard.setData(ClipboardData(text: text));
+  if (clear) session.controller.clearSelection();
+  return true;
+}
+
+void selectAllInTerminal(TerminalSession session) {
+  final buffer = session.terminal.buffer;
+  if (buffer.lines.length == 0) return;
+  session.controller.setSelection(
+    buffer.createAnchor(0, 0),
+    buffer.createAnchor(session.terminal.viewWidth, buffer.lines.length - 1),
+  );
+}
+
+/// The xterm views on screen, by session id, for actions that need the view
+/// rather than the session (scrolling).
+final _terminalViews = <String, GlobalKey<TerminalViewState>>{};
+
+void scrollTerminalToBottom(TerminalSession session) {
+  final position = _terminalViews[session.id]?.currentState?.scrollableState?.position;
+  if (position == null) return;
+  position.jumpTo(position.maxScrollExtent);
+}
+
+final _urlPattern = RegExp(r'^(https?://|ftp://)[^\s]+$');
+
+/// The selected text when it is exactly one web address.
+String? selectedLink(TerminalSession session) {
+  final text = TerminalClipboardText.selection(session.terminal, session.controller)?.trim();
+  if (text == null || !_urlPattern.hasMatch(text)) return null;
+  return text;
 }
 
 /// One terminal: optional header, find bar, the xterm view and state
@@ -214,12 +284,15 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   final _viewKey = GlobalKey<TerminalViewState>();
   bool _bellFlash = false;
   Timer? _bellTimer;
+  Timer? _copyOnSelectTimer;
 
   TerminalSession get s => widget.session;
 
   @override
   void initState() {
     super.initState();
+    _terminalViews[s.id] = _viewKey;
+    s.attachView();
     s.onBell = _onBell;
     _focusNode.addListener(() {
       if (_focusNode.hasFocus) ref.read(workspaceProvider.notifier).focus(s.id);
@@ -240,6 +313,8 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   @override
   void dispose() {
     _bellTimer?.cancel();
+    _copyOnSelectTimer?.cancel();
+    if (_terminalViews[s.id] == _viewKey) _terminalViews.remove(s.id);
     if (s.onBell == _onBell) s.onBell = null;
     try {
       s.controller.removeListener(_copyOnSelect);
@@ -247,6 +322,8 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       // Controller already disposed with its session.
     }
     _focusNode.dispose();
+    // The pane is keyed by its session, so it never shows another one.
+    s.detachView();
     super.dispose();
   }
 
@@ -261,24 +338,149 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     });
   }
 
-  Future<void> _copy() async {
-    final sel = s.controller.selection;
-    if (sel == null) return;
-    final text = s.terminal.buffer.getText(sel);
-    await Clipboard.setData(ClipboardData(text: text));
-  }
+  Future<void> _copy({bool clear = false}) => copyTerminalSelection(s, clear: clear);
 
   Future<void> _paste() async {
     await pasteIntoTerminal(context, ref, s);
     if (mounted) _focusNode.requestFocus();
   }
 
-  void _selectAll() {
-    final buffer = s.terminal.buffer;
-    s.controller.setSelection(
-      buffer.createAnchor(0, 0),
-      buffer.createAnchor(s.terminal.viewWidth, buffer.lines.length - 1),
+  void _selectAll() => selectAllInTerminal(s);
+
+  /// Clipboard keys first, then the app's shortcuts, then the shell.
+  KeyEventResult _onKey(KeyEvent event) {
+    final settings = ref.read(settingsProvider);
+    final action = TerminalClipboardKeys.match(
+      event,
+      hasSelection: s.controller.selection != null,
+      apple: PlatformInfo.isMacOS,
+      ctrlVPastes: settings.ctrlVPastes,
     );
+    switch (action) {
+      case TerminalClipboardAction.copy:
+        // Ctrl+C clears what it copied, so the next one interrupts.
+        unawaited(_copy(clear: !PlatformInfo.isMacOS));
+        return KeyEventResult.handled;
+      case TerminalClipboardAction.paste:
+        unawaited(_paste());
+        return KeyEventResult.handled;
+      case TerminalClipboardAction.selectAll:
+        _selectAll();
+        return KeyEventResult.handled;
+      case null:
+        return handleGlobalKey(ref, event, terminalFocused: true);
+    }
+  }
+
+  Future<void> _copyCommand() async {
+    final command = TerminalClipboardText.currentCommand(s.terminal);
+    if (command == null) {
+      if (mounted) showInfo(context, 'No command on the cursor line');
+      return;
+    }
+    await Clipboard.setData(ClipboardData(text: command));
+    if (mounted) showSuccess(context, 'Command copied');
+  }
+
+  Future<void> _openLink(String url) async {
+    final uri = Uri.tryParse(url);
+    if (uri == null || !await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+      if (mounted) showError(context, 'Could not open $url');
+    }
+  }
+
+  List<MenuItem> _menuItems() {
+    final ws = ref.read(workspaceProvider.notifier);
+    final settings = ref.read(settingsProvider);
+    final apple = PlatformInfo.isMacOS;
+    final keymap = ref.read(keymapProvider);
+    final hasSelection = s.controller.selection != null;
+    final link = hasSelection ? selectedLink(s) : null;
+    final live = s.status == TerminalStatus.connected;
+    Widget shortcut(String label) => Text(label).xSmall().muted();
+    String clip(TerminalClipboardAction a) =>
+        TerminalClipboardKeys.label(a, apple: apple, ctrlVPastes: settings.ctrlVPastes);
+    return [
+      if (hasSelection)
+        MenuButton(
+          leading: const Icon(LucideIcons.copy, size: 14),
+          trailing: shortcut(clip(TerminalClipboardAction.copy)),
+          onPressed: (_) => _copy(),
+          child: const Text('Copy'),
+        ),
+      if (link != null)
+        MenuButton(
+          leading: const Icon(LucideIcons.externalLink, size: 14),
+          onPressed: (_) => _openLink(link),
+          child: const Text('Open link'),
+        ),
+      if (live)
+        MenuButton(
+          leading: const Icon(LucideIcons.clipboardPaste, size: 14),
+          trailing: shortcut(clip(TerminalClipboardAction.paste)),
+          onPressed: (_) => _paste(),
+          child: const Text('Paste'),
+        ),
+      if (live)
+        MenuButton(
+          leading: const Icon(LucideIcons.terminal, size: 14),
+          onPressed: (_) => _copyCommand(),
+          child: const Text('Copy current command'),
+        ),
+      MenuButton(
+        leading: const Icon(LucideIcons.textSelect, size: 14),
+        trailing: shortcut(clip(TerminalClipboardAction.selectAll)),
+        onPressed: (_) => _selectAll(),
+        child: const Text('Select all'),
+      ),
+      const MenuDivider(),
+      MenuButton(
+        leading: const Icon(LucideIcons.search, size: 14),
+        trailing: shortcut(keymap.labelFor(AppCommand.find)),
+        onPressed: (_) => ref.read(terminalViewStateProvider.notifier).toggleFind(s.id),
+        child: const Text('Find…'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.eraser, size: 14),
+        trailing: shortcut(keymap.labelFor(AppCommand.clearTerminal)),
+        onPressed: (_) => s.clear(),
+        child: const Text('Clear'),
+      ),
+      const MenuDivider(),
+      MenuButton(
+        leading: const Icon(LucideIcons.columns2, size: 14),
+        onPressed: (_) {
+          ws.focus(s.id);
+          ws.splitFocused(SplitAxis.horizontal);
+        },
+        child: const Text('Split right'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.rows2, size: 14),
+        onPressed: (_) {
+          ws.focus(s.id);
+          ws.splitFocused(SplitAxis.vertical);
+        },
+        child: const Text('Split down'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.refreshCw, size: 14),
+        onPressed: (_) => s.reconnect(),
+        child: const Text('Reconnect'),
+      ),
+      if (live)
+        MenuButton(
+          leading: const Icon(LucideIcons.unplug, size: 14),
+          onPressed: (_) => s.disconnect(),
+          child: const Text('Disconnect'),
+        ),
+      const MenuDivider(),
+      MenuButton(
+        leading: const Icon(LucideIcons.x, size: 14),
+        onPressed: (_) => ws.closeSession(s.id),
+        child: const Text('Close'),
+      ),
+    ];
   }
 
   @override
@@ -289,7 +491,6 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     final findOpen = ref.watch(terminalViewStateProvider.select((v) => v.findOpen.contains(s.id)));
     final spec = TerminalThemes.byId(profile.themeId);
     final theme = Theme.of(context);
-    final ws = ref.read(workspaceProvider.notifier);
 
     if (settings.copyOnSelect) {
       // Registered lazily; TerminalController notifies on selection change.
@@ -315,11 +516,12 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       // switches off suggestions, which would hold back typed letters.
       deleteDetection: PlatformInfo.isAndroid,
       keyboardType: PlatformInfo.isAndroid ? TextInputType.visiblePassword : TextInputType.emailAddress,
-      onKeyEvent: (_, event) => handleGlobalKey(ref, event, terminalFocused: true),
+      // Runs before xterm's own shortcuts, so clipboard keys are decided here.
+      onKeyEvent: (_, event) => _onKey(event),
       onPaste: _paste,
       onSecondaryTapDown: (details, _) {
         if (settings.rightClickPaste) {
-          unawaited(s.controller.selection != null ? _copy().then((_) => s.controller.clearSelection()) : _paste());
+          unawaited(s.controller.selection != null ? _copy(clear: true) : _paste());
         }
       },
     );
@@ -334,64 +536,16 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     );
 
     // On a phone a long press selects text; the key bar has copy and paste
-    // and the top bar has the rest of this menu.
-    final menu = settings.rightClickPaste || Layout.isTouch(context)
-        ? body
-        : ContextMenu(
-            items: [
-              MenuButton(
-                leading: const Icon(LucideIcons.copy, size: 14),
-                onPressed: (_) => _copy(),
-                child: const Text('Copy'),
-              ),
-              MenuButton(
-                leading: const Icon(LucideIcons.clipboardPaste, size: 14),
-                onPressed: (_) => _paste(),
-                child: const Text('Paste'),
-              ),
-              MenuButton(onPressed: (_) => _selectAll(), child: const Text('Select all')),
-              const MenuDivider(),
-              MenuButton(
-                leading: const Icon(LucideIcons.search, size: 14),
-                onPressed: (_) => ref.read(terminalViewStateProvider.notifier).toggleFind(s.id),
-                child: const Text('Find…'),
-              ),
-              MenuButton(
-                leading: const Icon(LucideIcons.eraser, size: 14),
-                onPressed: (_) => s.clear(),
-                child: const Text('Clear'),
-              ),
-              const MenuDivider(),
-              MenuButton(
-                leading: const Icon(LucideIcons.columns2, size: 14),
-                onPressed: (_) {
-                  ws.focus(s.id);
-                  ws.splitFocused(SplitAxis.horizontal);
-                },
-                child: const Text('Split right'),
-              ),
-              MenuButton(
-                leading: const Icon(LucideIcons.rows2, size: 14),
-                onPressed: (_) {
-                  ws.focus(s.id);
-                  ws.splitFocused(SplitAxis.vertical);
-                },
-                child: const Text('Split down'),
-              ),
-              MenuButton(
-                leading: const Icon(LucideIcons.refreshCw, size: 14),
-                onPressed: (_) => s.reconnect(),
-                child: const Text('Reconnect'),
-              ),
-              const MenuDivider(),
-              MenuButton(
-                leading: const Icon(LucideIcons.x, size: 14),
-                onPressed: (_) => ws.closeSession(s.id),
-                child: const Text('Close'),
-              ),
-            ],
-            child: body,
-          );
+    // and the top bar has the rest of this menu. The items follow the
+    // selection and the connection, so only actions that apply are shown.
+    // The wrapper stays when the menu is off: the view below has a global
+    // key, and moving it to another parent while it is off screen (a window
+    // turning into the phone layout) upsets the semantics tree.
+    final menuOn = !settings.rightClickPaste && !Layout.isTouch(context);
+    final menu = ListenableBuilder(
+      listenable: Listenable.merge([s.controller, s]),
+      builder: (context, _) => ContextMenu(enabled: menuOn, items: menuOn ? _menuItems() : const [], child: body),
+    );
 
     return Container(
       decoration: BoxDecoration(
@@ -420,8 +574,14 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     );
   }
 
+  /// Copies once the selection stops changing: a drag over a large
+  /// scrollback would otherwise read the buffer on every pointer move.
   void _copyOnSelect() {
-    if (s.controller.selection != null) unawaited(_copy());
+    _copyOnSelectTimer?.cancel();
+    if (s.controller.selection == null) return;
+    _copyOnSelectTimer = Timer(const Duration(milliseconds: 200), () {
+      if (mounted) unawaited(_copy());
+    });
   }
 
   Widget _header(BuildContext context) {

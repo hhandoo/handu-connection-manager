@@ -38,6 +38,7 @@ class TestEnv {
   late final jobs = DriftJobRepository(db);
   late final metrics = DriftMetricRepository(db);
   late final endpoints = DriftEndpointRepository(db);
+  late final sftpProfiles = DriftSftpProfileRepository(db);
 
   /// Records into [activity], as the app does.
   late final recorder = ActivityRecorder(activity);

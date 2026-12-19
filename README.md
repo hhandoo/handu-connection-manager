@@ -37,6 +37,13 @@ No account, no cloud, no telemetry: everything stays on your device.
 
 ## Features
 
+### An overview of everything
+
+SSH and SFTP connections, open sessions, running transfers, favourites and
+recent activity on one page, with light, dark and system themes.
+
+<img src="docs/screenshots/overview.png" alt="The overview page with SSH and SFTP counts, recent connections and recent activity" width="900">
+
 ### Connections, organised
 
 Groups, tags, favourites, environments (production, staging…) and instant
@@ -54,11 +61,16 @@ automatic reconnect. Full-screen programs such as `htop`, `vim`, `nano` and
 
 ### Files, side by side
 
-A two-pane SFTP browser: your computer on the left, the server on the right.
-Drag files between them or from your file manager, with a transfer queue,
-rename, delete, new folders and permissions.
+SFTP connections of their own, kept apart from SSH connections, each with its
+start folders and transfer preferences. A two-pane browser: your computer on
+the left, the server on the right. Drag files between them or from your file
+manager, with a transfer queue you can filter, cancel and retry, rename,
+delete, new folders and permissions. Folder sizes are measured only when you
+ask, with progress and a cancel button.
 
 <img src="docs/screenshots/sftp.png" alt="The SFTP browser with a local folder and a server folder side by side" width="900">
+
+<img src="docs/screenshots/sftp-connections.png" alt="Saved SFTP connections with favorites, groups and when each was last opened" width="900">
 
 ### Server monitor
 

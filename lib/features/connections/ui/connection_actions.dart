@@ -69,7 +69,7 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
   MenuButton(
     leading: const Icon(LucideIcons.hardDrive, size: 14),
     onPressed: (_) => context.go('/sftp?profile=${p.id}'),
-    child: const Text('Open SFTP'),
+    child: const Text('Browse files'),
   ),
   MenuButton(
     leading: const Icon(LucideIcons.radar, size: 14),
@@ -227,7 +227,7 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                 else if (_hover) ...[
                   IconAction(
                     icon: LucideIcons.hardDrive,
-                    tooltip: 'SFTP',
+                    tooltip: 'Browse files',
                     onPressed: () => context.go('/sftp?profile=${p.id}'),
                   ),
                   IconAction(

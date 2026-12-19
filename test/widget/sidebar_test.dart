@@ -70,7 +70,7 @@ void main() {
     expect(inSidebar(find.text('SSH keys')), findsNothing);
     expect(inSidebar(find.text('Credentials')), findsNothing);
     expect(inSidebar(find.text('Known hosts')), findsNothing);
-    expect(inSidebar(find.text('All connections')), findsOneWidget);
+    expect(inSidebar(find.text('SSH connections')), findsOneWidget);
     expect(tester.getSemantics(heading), isSemantics(hasExpandedState: true, isExpanded: false));
     expect((await stored(tester, env)).collapsedNavSections, {'security'});
 

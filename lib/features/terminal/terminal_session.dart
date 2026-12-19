@@ -320,12 +320,49 @@ class TerminalSession extends ChangeNotifier {
     return '[${two(t.hour)}:${two(t.minute)}:${two(t.second)}]';
   }
 
+  /// Closes the shell and the connection but keeps the pane and its
+  /// scrollback, so the user can read the output and reconnect later.
+  Future<void> disconnect() async {
+    if (_disposed) return;
+    final wasLive = status == TerminalStatus.connected || status == TerminalStatus.connecting || isReconnecting;
+    _userClosed = true;
+    _cancelReconnect();
+    _cancellation?.cancel();
+    await _closeShell();
+    if (_disposed || !wasLive) return;
+    terminal.write('\r\n\x1b[2m${_stamp()} Disconnected.\x1b[0m\r\n');
+    _setStatus(TerminalStatus.exited, 'Disconnected');
+  }
+
   /// Ends the session and releases the connection.
   Future<void> close() async {
     _userClosed = true;
     _cancelReconnect();
     _cancellation?.cancel();
     await _closeShell();
+  }
+
+  int _views = 0;
+  bool _disposeWhenUnused = false;
+
+  /// A terminal view on screen uses this session; it is not disposed while
+  /// one is mounted, even off screen.
+  void attachView() => _views++;
+
+  void detachView() {
+    _views--;
+    // After the view's own subtree has let go of the controller.
+    if (_views <= 0 && _disposeWhenUnused) scheduleMicrotask(dispose);
+  }
+
+  /// Disposes now if no view shows this session, otherwise once the last one
+  /// is gone. A hidden page may keep a closed pane mounted for a while.
+  void disposeWhenUnused() {
+    if (_views <= 0) {
+      dispose();
+    } else {
+      _disposeWhenUnused = true;
+    }
   }
 
   @override

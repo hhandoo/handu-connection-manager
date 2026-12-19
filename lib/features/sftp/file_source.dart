@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
 import '../../core/platform/platform_info.dart';
+import 'directory_size.dart';
 import 'remote_fs.dart';
 
 /// One row in a file pane, local or remote.
@@ -50,10 +51,27 @@ abstract interface class FileSource {
   Future<void> delete(FileEntry entry);
   Future<void> chmod(String path, int mode);
   Future<bool> exists(String path);
+
+  /// Lists folders for an on-demand size calculation.
+  SizeWalkSource get sizeWalker;
+
+  /// Names this source in the size cache: the same folder on two servers
+  /// must not share a cached size.
+  String get cacheId;
 }
 
 class LocalFileSource implements FileSource {
-  const LocalFileSource();
+  const LocalFileSource({this.startPath = ''});
+
+  /// Where the pane opens; empty for the home folder. Ignored on Android,
+  /// where only the app's own folder is shown.
+  final String startPath;
+
+  @override
+  SizeWalkSource get sizeWalker => const LocalSizeWalkSource();
+
+  @override
+  String get cacheId => 'local';
 
   /// On Android the app only shows its own folder: the levels above hold the
   /// database and settings, and other folders are closed to apps.
@@ -70,7 +88,8 @@ class LocalFileSource implements FileSource {
   p.Context get pathContext => p.context;
 
   @override
-  Future<String> home() async => PlatformInfo.homeDirectory;
+  Future<String> home() async =>
+      startPath.isEmpty || PlatformInfo.isAndroid ? PlatformInfo.homeDirectory : p.normalize(startPath);
 
   @override
   Future<List<FileEntry>> list(String dir) async {
@@ -155,8 +174,18 @@ class LocalFileSource implements FileSource {
 }
 
 class RemoteFileSource implements FileSource {
-  RemoteFileSource(this.fs);
+  RemoteFileSource(this.fs, {this.cacheId = 'remote', this.startPath = ''});
   final RemoteFs fs;
+
+  /// Where the pane opens; empty for the login folder. `~/x` is taken from
+  /// the login folder.
+  final String startPath;
+
+  @override
+  final String cacheId;
+
+  @override
+  SizeWalkSource get sizeWalker => SftpSizeWalkSource(fs.client);
 
   @override
   String? get root => null;
@@ -171,7 +200,15 @@ class RemoteFileSource implements FileSource {
   p.Context get pathContext => posix;
 
   @override
-  Future<String> home() => fs.home();
+  Future<String> home() async {
+    final start = startPath.trim();
+    if (start.isEmpty) return fs.home();
+    if (start == '~' || start.startsWith('~/')) {
+      final home = await fs.home();
+      return start == '~' ? home : posix.join(home, start.substring(2));
+    }
+    return fs.canonical(start);
+  }
 
   @override
   Future<List<FileEntry>> list(String dir) async {

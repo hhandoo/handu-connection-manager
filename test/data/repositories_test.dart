@@ -68,6 +68,7 @@ void main() {
     secrets: e.secrets,
     transaction: e.db.transaction,
     endpoints: e.endpoints,
+    sftpProfiles: e.sftpProfiles,
   );
 
   Endpoint endpoint(String id, {String name = 'Grafana', String? group, String? pin, String protocol = 'https'}) =>

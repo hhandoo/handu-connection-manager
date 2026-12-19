@@ -12,6 +12,17 @@ private place.** Android installs an update only if it has the same key, so if
 the key is lost, people must uninstall the app, and lose their data, to get a
 new version.
 
+## Branches
+
+| Branch | Purpose | Runs |
+| --- | --- | --- |
+| `main` | Default branch. Every merge publishes a release | Release workflow: tests, builds for all four systems, publishes |
+| `dev` | Day-to-day development: push changes here | Nothing |
+
+The cycle: push to `dev`, open a pull request from `dev` into `main`, and merge
+it. The pull request runs the CI checks on all four systems, so a broken build
+shows before it reaches `main`; merging publishes the release.
+
 ## Every release
 
 Only the `main` branch makes releases. Every push to `main` publishes one:
@@ -25,7 +36,8 @@ the release. Installed copies then offer it through the in-app updater.
   `main`: a version higher than the latest release is used as it is.
 - Pushes that change only documentation (`*.md`, `docs/`) publish nothing,
   nor does a commit whose message contains `[skip release]`.
-- Other branches and pull requests are tested and built on all four systems
+- Pushes to `dev` (or any branch but `main`) run no workflow. Pull requests
+  into `main` are tested and built on all four systems
   (`.github/workflows/ci.yml`), but their installers are not kept and nothing
   is published. Pushing a `v…` tag does nothing either: the workflow creates
   the tags itself.

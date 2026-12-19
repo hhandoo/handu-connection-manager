@@ -33,6 +33,15 @@ Future<T?> withPickedFile<T>({
   }
 }
 
+/// Opens the system folder dialog. Returns the chosen folder, or null when
+/// the user cancels or the platform has no folder dialog.
+Future<String?> pickFolder({required String title, String? initialDirectory}) async {
+  if (PlatformInfo.isAndroid) return null;
+  final uri = await FilePicker.pickDirectory(dialogTitle: title, initialDirectory: initialDirectory);
+  if (uri == null) return null;
+  return uri.isScheme('file') ? uri.toFilePath() : null;
+}
+
 /// Asks where to save [content]. Returns the place to show the user, or null
 /// when they cancel.
 Future<String?> saveTextAs({required String fileName, required String content, String? title}) async {

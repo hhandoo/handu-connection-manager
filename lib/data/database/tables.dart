@@ -319,3 +319,39 @@ class Endpoints extends Table {
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
+
+/// Saved SFTP servers (schema v3). A table of their own: an SFTP server is
+/// never an SSH connection record and the two are created, changed and
+/// deleted independently. Options are JSON without secrets; passwords and
+/// keys live in the OS credential store behind [credentialId] and [keyId].
+@DataClassName('SftpConnectionRow')
+@TableIndex(name: 'idx_sftp_connections_group', columns: {#groupId})
+class SftpConnections extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 200)();
+  TextColumn get host => text().withLength(min: 1, max: 255)();
+  IntColumn get port => integer().withDefault(const Constant(22))();
+  TextColumn get username => text().withDefault(const Constant(''))();
+  TextColumn get description => text().withDefault(const Constant(''))();
+  TextColumn get groupId => text().nullable().references(ConnectionGroups, #id, onDelete: KeyAction.setNull)();
+  TextColumn get tags => text().withDefault(const Constant('[]'))();
+  TextColumn get authMethod => text()();
+  TextColumn get credentialId => text().nullable().references(Credentials, #id, onDelete: KeyAction.setNull)();
+  TextColumn get keyId => text().nullable().references(SshKeys, #id, onDelete: KeyAction.setNull)();
+  IntColumn get connectTimeoutSeconds => integer().withDefault(const Constant(15))();
+  IntColumn get keepAliveSeconds => integer().withDefault(const Constant(30))();
+
+  /// An SSH connection to reach this server through.
+  TextColumn get jumpHostId => text().nullable().references(Connections, #id, onDelete: KeyAction.setNull)();
+
+  /// JSON: start folders and transfer preferences.
+  TextColumn get options => text().withDefault(const Constant('{}'))();
+  BoolColumn get favorite => boolean().withDefault(const Constant(false))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+  DateTimeColumn get lastConnectedAt => dateTime().nullable()();
+  IntColumn get connectCount => integer().withDefault(const Constant(0))();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}

@@ -13,14 +13,15 @@ import '../features/port_forwarding/ui/forwarding_page.dart';
 import '../features/server_monitoring/ui/monitor_page.dart';
 import '../features/settings/ui/settings_page.dart';
 import '../features/sftp/ui/sftp_page.dart';
+import '../features/sftp/ui/sftp_servers_page.dart';
 import '../features/snippets/snippets_page.dart';
 import '../shared/shell/app_shell.dart';
 
 /// Top-level destinations, in sidebar order.
 enum AppDestination {
-  dashboard('/dashboard', 'Dashboard', LucideIcons.layoutDashboard),
+  dashboard('/dashboard', 'Overview', LucideIcons.layoutDashboard),
   terminal('/terminal', 'Terminals', LucideIcons.squareTerminal),
-  connections('/connections', 'All connections', LucideIcons.server),
+  connections('/connections', 'SSH connections', LucideIcons.server),
   favorites('/connections/favorites', 'Favorites', LucideIcons.star),
   recent('/connections/recent', 'Recent', LucideIcons.history),
   groups('/connections/groups', 'Groups', LucideIcons.folder),
@@ -28,7 +29,8 @@ enum AppDestination {
   credentials('/credentials', 'Credentials', LucideIcons.keyRound),
   keys('/keys', 'SSH keys', LucideIcons.key),
   knownHosts('/known-hosts', 'Known hosts', LucideIcons.fingerprint),
-  sftp('/sftp', 'SFTP', LucideIcons.hardDrive),
+  sftp('/sftp', 'File browser', LucideIcons.hardDrive),
+  sftpServers('/sftp/servers', 'SFTP connections', LucideIcons.hardDriveUpload),
   forwarding('/forwarding', 'Port forwarding', LucideIcons.arrowLeftRight),
   snippets('/snippets', 'Snippets', LucideIcons.code),
   monitor('/monitor', 'Server monitor', LucideIcons.activity),
@@ -56,15 +58,16 @@ enum AppDestination {
 /// section (a test checks this), so a new page only needs adding here.
 enum NavSection {
   start(null, [AppDestination.dashboard, AppDestination.terminal]),
-  connections('Connections', [
+  connections('SSH', [
     AppDestination.connections,
     AppDestination.favorites,
     AppDestination.recent,
     AppDestination.groups,
-    AppDestination.endpoints,
   ]),
+  sftp('SFTP', [AppDestination.sftpServers, AppDestination.sftp]),
+  network('Network', [AppDestination.forwarding, AppDestination.endpoints]),
   security('Security', [AppDestination.credentials, AppDestination.keys, AppDestination.knownHosts]),
-  tools('Tools', [AppDestination.sftp, AppDestination.forwarding, AppDestination.snippets]),
+  tools('Tools', [AppDestination.snippets]),
   infrastructure('Infrastructure', [AppDestination.monitor]),
   operations('Operations', [AppDestination.jobs, AppDestination.activity]),
   app(null, [AppDestination.settings]);
@@ -109,7 +112,14 @@ GoRouter buildRouter({required String initialLocation}) => GoRouter(
         _page('/credentials', (_) => const CredentialsPage()),
         _page('/keys', (_) => const KeysPage()),
         _page('/known-hosts', (_) => const KnownHostsPage()),
-        _page('/sftp', (s) => SftpPage(initialProfileId: s.uri.queryParameters['profile'])),
+        _page(
+          '/sftp',
+          (s) => SftpPage(
+            initialServerId: s.uri.queryParameters['server'],
+            initialSshProfileId: s.uri.queryParameters['profile'],
+          ),
+        ),
+        _page('/sftp/servers', (s) => const SftpServersPage()),
         _page('/forwarding', (_) => const ForwardingPage()),
         _page('/snippets', (_) => const SnippetsPage()),
         _page(

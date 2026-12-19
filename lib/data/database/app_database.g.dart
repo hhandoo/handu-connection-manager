@@ -8167,6 +8167,940 @@ class EndpointsCompanion extends UpdateCompanion<EndpointRow> {
   }
 }
 
+class $SftpConnectionsTable extends SftpConnections with TableInfo<$SftpConnectionsTable, SftpConnectionRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $SftpConnectionsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 200),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  @override
+  late final GeneratedColumn<String> host = GeneratedColumn<String>(
+    'host',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 255),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _portMeta = const VerificationMeta('port');
+  @override
+  late final GeneratedColumn<int> port = GeneratedColumn<int>(
+    'port',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(22),
+  );
+  static const VerificationMeta _usernameMeta = const VerificationMeta('username');
+  @override
+  late final GeneratedColumn<String> username = GeneratedColumn<String>(
+    'username',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _descriptionMeta = const VerificationMeta('description');
+  @override
+  late final GeneratedColumn<String> description = GeneratedColumn<String>(
+    'description',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _groupIdMeta = const VerificationMeta('groupId');
+  @override
+  late final GeneratedColumn<String> groupId = GeneratedColumn<String>(
+    'group_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES connection_groups (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _tagsMeta = const VerificationMeta('tags');
+  @override
+  late final GeneratedColumn<String> tags = GeneratedColumn<String>(
+    'tags',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _authMethodMeta = const VerificationMeta('authMethod');
+  @override
+  late final GeneratedColumn<String> authMethod = GeneratedColumn<String>(
+    'auth_method',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _credentialIdMeta = const VerificationMeta('credentialId');
+  @override
+  late final GeneratedColumn<String> credentialId = GeneratedColumn<String>(
+    'credential_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES credentials (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _keyIdMeta = const VerificationMeta('keyId');
+  @override
+  late final GeneratedColumn<String> keyId = GeneratedColumn<String>(
+    'key_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES ssh_keys (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _connectTimeoutSecondsMeta = const VerificationMeta('connectTimeoutSeconds');
+  @override
+  late final GeneratedColumn<int> connectTimeoutSeconds = GeneratedColumn<int>(
+    'connect_timeout_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(15),
+  );
+  static const VerificationMeta _keepAliveSecondsMeta = const VerificationMeta('keepAliveSeconds');
+  @override
+  late final GeneratedColumn<int> keepAliveSeconds = GeneratedColumn<int>(
+    'keep_alive_seconds',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(30),
+  );
+  static const VerificationMeta _jumpHostIdMeta = const VerificationMeta('jumpHostId');
+  @override
+  late final GeneratedColumn<String> jumpHostId = GeneratedColumn<String>(
+    'jump_host_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES connections (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _optionsMeta = const VerificationMeta('options');
+  @override
+  late final GeneratedColumn<String> options = GeneratedColumn<String>(
+    'options',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('{}'),
+  );
+  static const VerificationMeta _favoriteMeta = const VerificationMeta('favorite');
+  @override
+  late final GeneratedColumn<bool> favorite = GeneratedColumn<bool>(
+    'favorite',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("favorite" IN (0, 1))'),
+    defaultValue: const Constant(false),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastConnectedAtMeta = const VerificationMeta('lastConnectedAt');
+  @override
+  late final GeneratedColumn<DateTime> lastConnectedAt = GeneratedColumn<DateTime>(
+    'last_connected_at',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _connectCountMeta = const VerificationMeta('connectCount');
+  @override
+  late final GeneratedColumn<int> connectCount = GeneratedColumn<int>(
+    'connect_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(0),
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    host,
+    port,
+    username,
+    description,
+    groupId,
+    tags,
+    authMethod,
+    credentialId,
+    keyId,
+    connectTimeoutSeconds,
+    keepAliveSeconds,
+    jumpHostId,
+    options,
+    favorite,
+    createdAt,
+    updatedAt,
+    lastConnectedAt,
+    connectCount,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'sftp_connections';
+  @override
+  VerificationContext validateIntegrity(Insertable<SftpConnectionRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(_nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('host')) {
+      context.handle(_hostMeta, host.isAcceptableOrUnknown(data['host']!, _hostMeta));
+    } else if (isInserting) {
+      context.missing(_hostMeta);
+    }
+    if (data.containsKey('port')) {
+      context.handle(_portMeta, port.isAcceptableOrUnknown(data['port']!, _portMeta));
+    }
+    if (data.containsKey('username')) {
+      context.handle(_usernameMeta, username.isAcceptableOrUnknown(data['username']!, _usernameMeta));
+    }
+    if (data.containsKey('description')) {
+      context.handle(_descriptionMeta, description.isAcceptableOrUnknown(data['description']!, _descriptionMeta));
+    }
+    if (data.containsKey('group_id')) {
+      context.handle(_groupIdMeta, groupId.isAcceptableOrUnknown(data['group_id']!, _groupIdMeta));
+    }
+    if (data.containsKey('tags')) {
+      context.handle(_tagsMeta, tags.isAcceptableOrUnknown(data['tags']!, _tagsMeta));
+    }
+    if (data.containsKey('auth_method')) {
+      context.handle(_authMethodMeta, authMethod.isAcceptableOrUnknown(data['auth_method']!, _authMethodMeta));
+    } else if (isInserting) {
+      context.missing(_authMethodMeta);
+    }
+    if (data.containsKey('credential_id')) {
+      context.handle(_credentialIdMeta, credentialId.isAcceptableOrUnknown(data['credential_id']!, _credentialIdMeta));
+    }
+    if (data.containsKey('key_id')) {
+      context.handle(_keyIdMeta, keyId.isAcceptableOrUnknown(data['key_id']!, _keyIdMeta));
+    }
+    if (data.containsKey('connect_timeout_seconds')) {
+      context.handle(
+        _connectTimeoutSecondsMeta,
+        connectTimeoutSeconds.isAcceptableOrUnknown(data['connect_timeout_seconds']!, _connectTimeoutSecondsMeta),
+      );
+    }
+    if (data.containsKey('keep_alive_seconds')) {
+      context.handle(
+        _keepAliveSecondsMeta,
+        keepAliveSeconds.isAcceptableOrUnknown(data['keep_alive_seconds']!, _keepAliveSecondsMeta),
+      );
+    }
+    if (data.containsKey('jump_host_id')) {
+      context.handle(_jumpHostIdMeta, jumpHostId.isAcceptableOrUnknown(data['jump_host_id']!, _jumpHostIdMeta));
+    }
+    if (data.containsKey('options')) {
+      context.handle(_optionsMeta, options.isAcceptableOrUnknown(data['options']!, _optionsMeta));
+    }
+    if (data.containsKey('favorite')) {
+      context.handle(_favoriteMeta, favorite.isAcceptableOrUnknown(data['favorite']!, _favoriteMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta, createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta, updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    if (data.containsKey('last_connected_at')) {
+      context.handle(
+        _lastConnectedAtMeta,
+        lastConnectedAt.isAcceptableOrUnknown(data['last_connected_at']!, _lastConnectedAtMeta),
+      );
+    }
+    if (data.containsKey('connect_count')) {
+      context.handle(_connectCountMeta, connectCount.isAcceptableOrUnknown(data['connect_count']!, _connectCountMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  SftpConnectionRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return SftpConnectionRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      host: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}host'])!,
+      port: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}port'])!,
+      username: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}username'])!,
+      description: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}description'])!,
+      groupId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}group_id']),
+      tags: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}tags'])!,
+      authMethod: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}auth_method'])!,
+      credentialId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}credential_id']),
+      keyId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}key_id']),
+      connectTimeoutSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}connect_timeout_seconds'],
+      )!,
+      keepAliveSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}keep_alive_seconds'],
+      )!,
+      jumpHostId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}jump_host_id']),
+      options: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}options'])!,
+      favorite: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}favorite'])!,
+      createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+      lastConnectedAt: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_connected_at'],
+      ),
+      connectCount: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}connect_count'])!,
+    );
+  }
+
+  @override
+  $SftpConnectionsTable createAlias(String alias) {
+    return $SftpConnectionsTable(attachedDatabase, alias);
+  }
+}
+
+class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRow> {
+  final String id;
+  final String name;
+  final String host;
+  final int port;
+  final String username;
+  final String description;
+  final String? groupId;
+  final String tags;
+  final String authMethod;
+  final String? credentialId;
+  final String? keyId;
+  final int connectTimeoutSeconds;
+  final int keepAliveSeconds;
+
+  /// An SSH connection to reach this server through.
+  final String? jumpHostId;
+
+  /// JSON: start folders and transfer preferences.
+  final String options;
+  final bool favorite;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  final DateTime? lastConnectedAt;
+  final int connectCount;
+  const SftpConnectionRow({
+    required this.id,
+    required this.name,
+    required this.host,
+    required this.port,
+    required this.username,
+    required this.description,
+    this.groupId,
+    required this.tags,
+    required this.authMethod,
+    this.credentialId,
+    this.keyId,
+    required this.connectTimeoutSeconds,
+    required this.keepAliveSeconds,
+    this.jumpHostId,
+    required this.options,
+    required this.favorite,
+    required this.createdAt,
+    required this.updatedAt,
+    this.lastConnectedAt,
+    required this.connectCount,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['host'] = Variable<String>(host);
+    map['port'] = Variable<int>(port);
+    map['username'] = Variable<String>(username);
+    map['description'] = Variable<String>(description);
+    if (!nullToAbsent || groupId != null) {
+      map['group_id'] = Variable<String>(groupId);
+    }
+    map['tags'] = Variable<String>(tags);
+    map['auth_method'] = Variable<String>(authMethod);
+    if (!nullToAbsent || credentialId != null) {
+      map['credential_id'] = Variable<String>(credentialId);
+    }
+    if (!nullToAbsent || keyId != null) {
+      map['key_id'] = Variable<String>(keyId);
+    }
+    map['connect_timeout_seconds'] = Variable<int>(connectTimeoutSeconds);
+    map['keep_alive_seconds'] = Variable<int>(keepAliveSeconds);
+    if (!nullToAbsent || jumpHostId != null) {
+      map['jump_host_id'] = Variable<String>(jumpHostId);
+    }
+    map['options'] = Variable<String>(options);
+    map['favorite'] = Variable<bool>(favorite);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    if (!nullToAbsent || lastConnectedAt != null) {
+      map['last_connected_at'] = Variable<DateTime>(lastConnectedAt);
+    }
+    map['connect_count'] = Variable<int>(connectCount);
+    return map;
+  }
+
+  SftpConnectionsCompanion toCompanion(bool nullToAbsent) {
+    return SftpConnectionsCompanion(
+      id: Value(id),
+      name: Value(name),
+      host: Value(host),
+      port: Value(port),
+      username: Value(username),
+      description: Value(description),
+      groupId: groupId == null && nullToAbsent ? const Value.absent() : Value(groupId),
+      tags: Value(tags),
+      authMethod: Value(authMethod),
+      credentialId: credentialId == null && nullToAbsent ? const Value.absent() : Value(credentialId),
+      keyId: keyId == null && nullToAbsent ? const Value.absent() : Value(keyId),
+      connectTimeoutSeconds: Value(connectTimeoutSeconds),
+      keepAliveSeconds: Value(keepAliveSeconds),
+      jumpHostId: jumpHostId == null && nullToAbsent ? const Value.absent() : Value(jumpHostId),
+      options: Value(options),
+      favorite: Value(favorite),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+      lastConnectedAt: lastConnectedAt == null && nullToAbsent ? const Value.absent() : Value(lastConnectedAt),
+      connectCount: Value(connectCount),
+    );
+  }
+
+  factory SftpConnectionRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return SftpConnectionRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      host: serializer.fromJson<String>(json['host']),
+      port: serializer.fromJson<int>(json['port']),
+      username: serializer.fromJson<String>(json['username']),
+      description: serializer.fromJson<String>(json['description']),
+      groupId: serializer.fromJson<String?>(json['groupId']),
+      tags: serializer.fromJson<String>(json['tags']),
+      authMethod: serializer.fromJson<String>(json['authMethod']),
+      credentialId: serializer.fromJson<String?>(json['credentialId']),
+      keyId: serializer.fromJson<String?>(json['keyId']),
+      connectTimeoutSeconds: serializer.fromJson<int>(json['connectTimeoutSeconds']),
+      keepAliveSeconds: serializer.fromJson<int>(json['keepAliveSeconds']),
+      jumpHostId: serializer.fromJson<String?>(json['jumpHostId']),
+      options: serializer.fromJson<String>(json['options']),
+      favorite: serializer.fromJson<bool>(json['favorite']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+      lastConnectedAt: serializer.fromJson<DateTime?>(json['lastConnectedAt']),
+      connectCount: serializer.fromJson<int>(json['connectCount']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'host': serializer.toJson<String>(host),
+      'port': serializer.toJson<int>(port),
+      'username': serializer.toJson<String>(username),
+      'description': serializer.toJson<String>(description),
+      'groupId': serializer.toJson<String?>(groupId),
+      'tags': serializer.toJson<String>(tags),
+      'authMethod': serializer.toJson<String>(authMethod),
+      'credentialId': serializer.toJson<String?>(credentialId),
+      'keyId': serializer.toJson<String?>(keyId),
+      'connectTimeoutSeconds': serializer.toJson<int>(connectTimeoutSeconds),
+      'keepAliveSeconds': serializer.toJson<int>(keepAliveSeconds),
+      'jumpHostId': serializer.toJson<String?>(jumpHostId),
+      'options': serializer.toJson<String>(options),
+      'favorite': serializer.toJson<bool>(favorite),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+      'lastConnectedAt': serializer.toJson<DateTime?>(lastConnectedAt),
+      'connectCount': serializer.toJson<int>(connectCount),
+    };
+  }
+
+  SftpConnectionRow copyWith({
+    String? id,
+    String? name,
+    String? host,
+    int? port,
+    String? username,
+    String? description,
+    Value<String?> groupId = const Value.absent(),
+    String? tags,
+    String? authMethod,
+    Value<String?> credentialId = const Value.absent(),
+    Value<String?> keyId = const Value.absent(),
+    int? connectTimeoutSeconds,
+    int? keepAliveSeconds,
+    Value<String?> jumpHostId = const Value.absent(),
+    String? options,
+    bool? favorite,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+    Value<DateTime?> lastConnectedAt = const Value.absent(),
+    int? connectCount,
+  }) => SftpConnectionRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    host: host ?? this.host,
+    port: port ?? this.port,
+    username: username ?? this.username,
+    description: description ?? this.description,
+    groupId: groupId.present ? groupId.value : this.groupId,
+    tags: tags ?? this.tags,
+    authMethod: authMethod ?? this.authMethod,
+    credentialId: credentialId.present ? credentialId.value : this.credentialId,
+    keyId: keyId.present ? keyId.value : this.keyId,
+    connectTimeoutSeconds: connectTimeoutSeconds ?? this.connectTimeoutSeconds,
+    keepAliveSeconds: keepAliveSeconds ?? this.keepAliveSeconds,
+    jumpHostId: jumpHostId.present ? jumpHostId.value : this.jumpHostId,
+    options: options ?? this.options,
+    favorite: favorite ?? this.favorite,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+    lastConnectedAt: lastConnectedAt.present ? lastConnectedAt.value : this.lastConnectedAt,
+    connectCount: connectCount ?? this.connectCount,
+  );
+  SftpConnectionRow copyWithCompanion(SftpConnectionsCompanion data) {
+    return SftpConnectionRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      host: data.host.present ? data.host.value : this.host,
+      port: data.port.present ? data.port.value : this.port,
+      username: data.username.present ? data.username.value : this.username,
+      description: data.description.present ? data.description.value : this.description,
+      groupId: data.groupId.present ? data.groupId.value : this.groupId,
+      tags: data.tags.present ? data.tags.value : this.tags,
+      authMethod: data.authMethod.present ? data.authMethod.value : this.authMethod,
+      credentialId: data.credentialId.present ? data.credentialId.value : this.credentialId,
+      keyId: data.keyId.present ? data.keyId.value : this.keyId,
+      connectTimeoutSeconds: data.connectTimeoutSeconds.present
+          ? data.connectTimeoutSeconds.value
+          : this.connectTimeoutSeconds,
+      keepAliveSeconds: data.keepAliveSeconds.present ? data.keepAliveSeconds.value : this.keepAliveSeconds,
+      jumpHostId: data.jumpHostId.present ? data.jumpHostId.value : this.jumpHostId,
+      options: data.options.present ? data.options.value : this.options,
+      favorite: data.favorite.present ? data.favorite.value : this.favorite,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+      lastConnectedAt: data.lastConnectedAt.present ? data.lastConnectedAt.value : this.lastConnectedAt,
+      connectCount: data.connectCount.present ? data.connectCount.value : this.connectCount,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SftpConnectionRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('username: $username, ')
+          ..write('description: $description, ')
+          ..write('groupId: $groupId, ')
+          ..write('tags: $tags, ')
+          ..write('authMethod: $authMethod, ')
+          ..write('credentialId: $credentialId, ')
+          ..write('keyId: $keyId, ')
+          ..write('connectTimeoutSeconds: $connectTimeoutSeconds, ')
+          ..write('keepAliveSeconds: $keepAliveSeconds, ')
+          ..write('jumpHostId: $jumpHostId, ')
+          ..write('options: $options, ')
+          ..write('favorite: $favorite, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('lastConnectedAt: $lastConnectedAt, ')
+          ..write('connectCount: $connectCount')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    name,
+    host,
+    port,
+    username,
+    description,
+    groupId,
+    tags,
+    authMethod,
+    credentialId,
+    keyId,
+    connectTimeoutSeconds,
+    keepAliveSeconds,
+    jumpHostId,
+    options,
+    favorite,
+    createdAt,
+    updatedAt,
+    lastConnectedAt,
+    connectCount,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is SftpConnectionRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.host == this.host &&
+          other.port == this.port &&
+          other.username == this.username &&
+          other.description == this.description &&
+          other.groupId == this.groupId &&
+          other.tags == this.tags &&
+          other.authMethod == this.authMethod &&
+          other.credentialId == this.credentialId &&
+          other.keyId == this.keyId &&
+          other.connectTimeoutSeconds == this.connectTimeoutSeconds &&
+          other.keepAliveSeconds == this.keepAliveSeconds &&
+          other.jumpHostId == this.jumpHostId &&
+          other.options == this.options &&
+          other.favorite == this.favorite &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt &&
+          other.lastConnectedAt == this.lastConnectedAt &&
+          other.connectCount == this.connectCount);
+}
+
+class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> host;
+  final Value<int> port;
+  final Value<String> username;
+  final Value<String> description;
+  final Value<String?> groupId;
+  final Value<String> tags;
+  final Value<String> authMethod;
+  final Value<String?> credentialId;
+  final Value<String?> keyId;
+  final Value<int> connectTimeoutSeconds;
+  final Value<int> keepAliveSeconds;
+  final Value<String?> jumpHostId;
+  final Value<String> options;
+  final Value<bool> favorite;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<DateTime?> lastConnectedAt;
+  final Value<int> connectCount;
+  final Value<int> rowid;
+  const SftpConnectionsCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.host = const Value.absent(),
+    this.port = const Value.absent(),
+    this.username = const Value.absent(),
+    this.description = const Value.absent(),
+    this.groupId = const Value.absent(),
+    this.tags = const Value.absent(),
+    this.authMethod = const Value.absent(),
+    this.credentialId = const Value.absent(),
+    this.keyId = const Value.absent(),
+    this.connectTimeoutSeconds = const Value.absent(),
+    this.keepAliveSeconds = const Value.absent(),
+    this.jumpHostId = const Value.absent(),
+    this.options = const Value.absent(),
+    this.favorite = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.lastConnectedAt = const Value.absent(),
+    this.connectCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  SftpConnectionsCompanion.insert({
+    required String id,
+    required String name,
+    required String host,
+    this.port = const Value.absent(),
+    this.username = const Value.absent(),
+    this.description = const Value.absent(),
+    this.groupId = const Value.absent(),
+    this.tags = const Value.absent(),
+    required String authMethod,
+    this.credentialId = const Value.absent(),
+    this.keyId = const Value.absent(),
+    this.connectTimeoutSeconds = const Value.absent(),
+    this.keepAliveSeconds = const Value.absent(),
+    this.jumpHostId = const Value.absent(),
+    this.options = const Value.absent(),
+    this.favorite = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.lastConnectedAt = const Value.absent(),
+    this.connectCount = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       host = Value(host),
+       authMethod = Value(authMethod),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<SftpConnectionRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? host,
+    Expression<int>? port,
+    Expression<String>? username,
+    Expression<String>? description,
+    Expression<String>? groupId,
+    Expression<String>? tags,
+    Expression<String>? authMethod,
+    Expression<String>? credentialId,
+    Expression<String>? keyId,
+    Expression<int>? connectTimeoutSeconds,
+    Expression<int>? keepAliveSeconds,
+    Expression<String>? jumpHostId,
+    Expression<String>? options,
+    Expression<bool>? favorite,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<DateTime>? lastConnectedAt,
+    Expression<int>? connectCount,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (host != null) 'host': host,
+      if (port != null) 'port': port,
+      if (username != null) 'username': username,
+      if (description != null) 'description': description,
+      if (groupId != null) 'group_id': groupId,
+      if (tags != null) 'tags': tags,
+      if (authMethod != null) 'auth_method': authMethod,
+      if (credentialId != null) 'credential_id': credentialId,
+      if (keyId != null) 'key_id': keyId,
+      if (connectTimeoutSeconds != null) 'connect_timeout_seconds': connectTimeoutSeconds,
+      if (keepAliveSeconds != null) 'keep_alive_seconds': keepAliveSeconds,
+      if (jumpHostId != null) 'jump_host_id': jumpHostId,
+      if (options != null) 'options': options,
+      if (favorite != null) 'favorite': favorite,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (lastConnectedAt != null) 'last_connected_at': lastConnectedAt,
+      if (connectCount != null) 'connect_count': connectCount,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  SftpConnectionsCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? host,
+    Value<int>? port,
+    Value<String>? username,
+    Value<String>? description,
+    Value<String?>? groupId,
+    Value<String>? tags,
+    Value<String>? authMethod,
+    Value<String?>? credentialId,
+    Value<String?>? keyId,
+    Value<int>? connectTimeoutSeconds,
+    Value<int>? keepAliveSeconds,
+    Value<String?>? jumpHostId,
+    Value<String>? options,
+    Value<bool>? favorite,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<DateTime?>? lastConnectedAt,
+    Value<int>? connectCount,
+    Value<int>? rowid,
+  }) {
+    return SftpConnectionsCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      host: host ?? this.host,
+      port: port ?? this.port,
+      username: username ?? this.username,
+      description: description ?? this.description,
+      groupId: groupId ?? this.groupId,
+      tags: tags ?? this.tags,
+      authMethod: authMethod ?? this.authMethod,
+      credentialId: credentialId ?? this.credentialId,
+      keyId: keyId ?? this.keyId,
+      connectTimeoutSeconds: connectTimeoutSeconds ?? this.connectTimeoutSeconds,
+      keepAliveSeconds: keepAliveSeconds ?? this.keepAliveSeconds,
+      jumpHostId: jumpHostId ?? this.jumpHostId,
+      options: options ?? this.options,
+      favorite: favorite ?? this.favorite,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
+      connectCount: connectCount ?? this.connectCount,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (host.present) {
+      map['host'] = Variable<String>(host.value);
+    }
+    if (port.present) {
+      map['port'] = Variable<int>(port.value);
+    }
+    if (username.present) {
+      map['username'] = Variable<String>(username.value);
+    }
+    if (description.present) {
+      map['description'] = Variable<String>(description.value);
+    }
+    if (groupId.present) {
+      map['group_id'] = Variable<String>(groupId.value);
+    }
+    if (tags.present) {
+      map['tags'] = Variable<String>(tags.value);
+    }
+    if (authMethod.present) {
+      map['auth_method'] = Variable<String>(authMethod.value);
+    }
+    if (credentialId.present) {
+      map['credential_id'] = Variable<String>(credentialId.value);
+    }
+    if (keyId.present) {
+      map['key_id'] = Variable<String>(keyId.value);
+    }
+    if (connectTimeoutSeconds.present) {
+      map['connect_timeout_seconds'] = Variable<int>(connectTimeoutSeconds.value);
+    }
+    if (keepAliveSeconds.present) {
+      map['keep_alive_seconds'] = Variable<int>(keepAliveSeconds.value);
+    }
+    if (jumpHostId.present) {
+      map['jump_host_id'] = Variable<String>(jumpHostId.value);
+    }
+    if (options.present) {
+      map['options'] = Variable<String>(options.value);
+    }
+    if (favorite.present) {
+      map['favorite'] = Variable<bool>(favorite.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (lastConnectedAt.present) {
+      map['last_connected_at'] = Variable<DateTime>(lastConnectedAt.value);
+    }
+    if (connectCount.present) {
+      map['connect_count'] = Variable<int>(connectCount.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('SftpConnectionsCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('username: $username, ')
+          ..write('description: $description, ')
+          ..write('groupId: $groupId, ')
+          ..write('tags: $tags, ')
+          ..write('authMethod: $authMethod, ')
+          ..write('credentialId: $credentialId, ')
+          ..write('keyId: $keyId, ')
+          ..write('connectTimeoutSeconds: $connectTimeoutSeconds, ')
+          ..write('keepAliveSeconds: $keepAliveSeconds, ')
+          ..write('jumpHostId: $jumpHostId, ')
+          ..write('options: $options, ')
+          ..write('favorite: $favorite, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
+          ..write('lastConnectedAt: $lastConnectedAt, ')
+          ..write('connectCount: $connectCount, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$AppDatabase extends GeneratedDatabase {
   _$AppDatabase(QueryExecutor e) : super(e);
   $AppDatabaseManager get managers => $AppDatabaseManager(this);
@@ -8185,6 +9119,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $JobLogsTable jobLogs = $JobLogsTable(this);
   late final $MetricSamplesTable metricSamples = $MetricSamplesTable(this);
   late final $EndpointsTable endpoints = $EndpointsTable(this);
+  late final $SftpConnectionsTable sftpConnections = $SftpConnectionsTable(this);
   late final Index idxGroupsParent = Index(
     'idx_groups_parent',
     'CREATE INDEX idx_groups_parent ON connection_groups (parent_id)',
@@ -8243,6 +9178,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_endpoints_group',
     'CREATE INDEX idx_endpoints_group ON endpoints (group_id)',
   );
+  late final Index idxSftpConnectionsGroup = Index(
+    'idx_sftp_connections_group',
+    'CREATE INDEX idx_sftp_connections_group ON sftp_connections (group_id)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
@@ -8262,6 +9201,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     jobLogs,
     metricSamples,
     endpoints,
+    sftpConnections,
     idxGroupsParent,
     idxConnectionsGroup,
     idxConnectionsFavorite,
@@ -8281,6 +9221,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxMetricsConnection,
     idxMetricsAt,
     idxEndpointsGroup,
+    idxSftpConnectionsGroup,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -8344,6 +9285,22 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       on: TableUpdateQuery.onTableName('connection_groups', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('endpoints', kind: UpdateKind.update)],
     ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('connection_groups', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('credentials', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('ssh_keys', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
+    ),
   ]);
 }
 
@@ -8406,6 +9363,21 @@ final class $$ConnectionGroupsTableReferences
     ).filter((f) => f.groupId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_endpointsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$SftpConnectionsTable, List<SftpConnectionRow>> _sftpConnectionsRefsTable(
+    _$AppDatabase db,
+  ) =>
+      MultiTypedResultKey.fromTable(db.sftpConnections, aliasName: 'connection_groups__id__sftp_connections__group_id');
+
+  $$SftpConnectionsTableProcessedTableManager get sftpConnectionsRefs {
+    final manager = $$SftpConnectionsTableTableManager(
+      $_db,
+      $_db.sftpConnections,
+    ).filter((f) => f.groupId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
 }
@@ -8473,6 +9445,24 @@ class $$ConnectionGroupsTableFilterComposer extends Composer<_$AppDatabase, $Con
           $$EndpointsTableFilterComposer(
             $db: $db,
             $table: $db.endpoints,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sftpConnectionsRefs(Expression<bool> Function($$SftpConnectionsTableFilterComposer f) f) {
+    final $$SftpConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.groupId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -8589,6 +9579,26 @@ class $$ConnectionGroupsTableAnnotationComposer extends Composer<_$AppDatabase, 
     );
     return f(composer);
   }
+
+  Expression<T> sftpConnectionsRefs<T extends Object>(
+    Expression<T> Function($$SftpConnectionsTableAnnotationComposer a) f,
+  ) {
+    final $$SftpConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.groupId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ConnectionGroupsTableTableManager
@@ -8604,7 +9614,7 @@ class $$ConnectionGroupsTableTableManager
           $$ConnectionGroupsTableUpdateCompanionBuilder,
           (ConnectionGroupRow, $$ConnectionGroupsTableReferences),
           ConnectionGroupRow,
-          PrefetchHooks Function({bool parentId, bool connectionsRefs, bool endpointsRefs})
+          PrefetchHooks Function({bool parentId, bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
         > {
   $$ConnectionGroupsTableTableManager(_$AppDatabase db, $ConnectionGroupsTable table)
     : super(
@@ -8654,71 +9664,93 @@ class $$ConnectionGroupsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({parentId = false, connectionsRefs = false, endpointsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [if (connectionsRefs) db.connections, if (endpointsRefs) db.endpoints],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (parentId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.parentId,
-                        referencedTable: $$ConnectionGroupsTableReferences._parentIdTable(db),
-                        referencedColumn: $$ConnectionGroupsTableReferences._parentIdTable(db).id,
-                      ) as T;
-                    }
+          prefetchHooksCallback:
+              ({parentId = false, connectionsRefs = false, endpointsRefs = false, sftpConnectionsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (connectionsRefs) db.connections,
+                    if (endpointsRefs) db.endpoints,
+                    if (sftpConnectionsRefs) db.sftpConnections,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (parentId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.parentId,
+                            referencedTable: $$ConnectionGroupsTableReferences._parentIdTable(db),
+                            referencedColumn: $$ConnectionGroupsTableReferences._parentIdTable(db).id,
+                          ) as T;
+                        }
 
-                    return state;
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (connectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionGroupRow,
+                          $ConnectionGroupsTable,
+                          ConnectionRow,
+                          $ConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionGroupsTableReferences._connectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionGroupsTableReferences(db, table, p0).connectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'group_id',
+                          typedResults: items,
+                        ),
+                      if (endpointsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionGroupRow,
+                          $ConnectionGroupsTable,
+                          EndpointRow,
+                          $EndpointsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionGroupsTableReferences._endpointsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionGroupsTableReferences(db, table, p0).endpointsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'group_id',
+                          typedResults: items,
+                        ),
+                      if (sftpConnectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionGroupRow,
+                          $ConnectionGroupsTable,
+                          SftpConnectionRow,
+                          $SftpConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionGroupsTableReferences._sftpConnectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionGroupsTableReferences(db, table, p0).sftpConnectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'group_id',
+                          typedResults: items,
+                        ),
+                    ];
                   },
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (connectionsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      ConnectionGroupRow,
-                      $ConnectionGroupsTable,
-                      ConnectionRow,
-                      $ConnectionsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$ConnectionGroupsTableReferences._connectionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$ConnectionGroupsTableReferences(db, table, p0).connectionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'group_id',
-                      typedResults: items,
-                    ),
-                  if (endpointsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      ConnectionGroupRow,
-                      $ConnectionGroupsTable,
-                      EndpointRow,
-                      $EndpointsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$ConnectionGroupsTableReferences._endpointsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$ConnectionGroupsTableReferences(db, table, p0).endpointsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'group_id',
-                      typedResults: items,
-                    ),
-                ];
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -8735,7 +9767,7 @@ typedef $$ConnectionGroupsTableProcessedTableManager =
       $$ConnectionGroupsTableUpdateCompanionBuilder,
       (ConnectionGroupRow, $$ConnectionGroupsTableReferences),
       ConnectionGroupRow,
-      PrefetchHooks Function({bool parentId, bool connectionsRefs, bool endpointsRefs})
+      PrefetchHooks Function({bool parentId, bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
     >;
 typedef $$CredentialsTableCreateCompanionBuilder = CredentialsCompanion Function({
   required String id,
@@ -8784,6 +9816,20 @@ final class $$CredentialsTableReferences extends BaseReferences<_$AppDatabase, $
     ).filter((f) => f.credentialId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_endpointsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$SftpConnectionsTable, List<SftpConnectionRow>> _sftpConnectionsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(db.sftpConnections, aliasName: 'credentials__id__sftp_connections__credential_id');
+
+  $$SftpConnectionsTableProcessedTableManager get sftpConnectionsRefs {
+    final manager = $$SftpConnectionsTableTableManager(
+      $_db,
+      $_db.sftpConnections,
+    ).filter((f) => f.credentialId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
 }
@@ -8844,6 +9890,24 @@ class $$CredentialsTableFilterComposer extends Composer<_$AppDatabase, $Credenti
           $$EndpointsTableFilterComposer(
             $db: $db,
             $table: $db.endpoints,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sftpConnectionsRefs(Expression<bool> Function($$SftpConnectionsTableFilterComposer f) f) {
+    final $$SftpConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.credentialId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -8940,6 +10004,26 @@ class $$CredentialsTableAnnotationComposer extends Composer<_$AppDatabase, $Cred
     );
     return f(composer);
   }
+
+  Expression<T> sftpConnectionsRefs<T extends Object>(
+    Expression<T> Function($$SftpConnectionsTableAnnotationComposer a) f,
+  ) {
+    final $$SftpConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.credentialId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CredentialsTableTableManager
@@ -8955,7 +10039,7 @@ class $$CredentialsTableTableManager
           $$CredentialsTableUpdateCompanionBuilder,
           (CredentialRow, $$CredentialsTableReferences),
           CredentialRow,
-          PrefetchHooks Function({bool connectionsRefs, bool endpointsRefs})
+          PrefetchHooks Function({bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
         > {
   $$CredentialsTableTableManager(_$AppDatabase db, $CredentialsTable table)
     : super(
@@ -9011,10 +10095,14 @@ class $$CredentialsTableTableManager
                     (e.readTable<$CredentialsTable, CredentialRow>(table), $$CredentialsTableReferences(db, table, e)),
               )
               .toList(),
-          prefetchHooksCallback: ({connectionsRefs = false, endpointsRefs = false}) {
+          prefetchHooksCallback: ({connectionsRefs = false, endpointsRefs = false, sftpConnectionsRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [if (connectionsRefs) db.connections, if (endpointsRefs) db.endpoints],
+              explicitlyWatchedTables: [
+                if (connectionsRefs) db.connections,
+                if (endpointsRefs) db.endpoints,
+                if (sftpConnectionsRefs) db.sftpConnections,
+              ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
                 return [
@@ -9041,6 +10129,20 @@ class $$CredentialsTableTableManager
                       referencedColumn: 'credential_id',
                       typedResults: items,
                     ),
+                  if (sftpConnectionsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      CredentialRow,
+                      $CredentialsTable,
+                      SftpConnectionRow,
+                      $SftpConnectionsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$CredentialsTableReferences._sftpConnectionsRefsTable(db),
+                      managerFromTypedResult: (p0) => $$CredentialsTableReferences(db, table, p0).sftpConnectionsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'credential_id',
+                      typedResults: items,
+                    ),
                 ];
               },
             );
@@ -9061,7 +10163,7 @@ typedef $$CredentialsTableProcessedTableManager =
       $$CredentialsTableUpdateCompanionBuilder,
       (CredentialRow, $$CredentialsTableReferences),
       CredentialRow,
-      PrefetchHooks Function({bool connectionsRefs, bool endpointsRefs})
+      PrefetchHooks Function({bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
     >;
 typedef $$SshKeysTableCreateCompanionBuilder = SshKeysCompanion Function({
   required String id,
@@ -9109,6 +10211,20 @@ final class $$SshKeysTableReferences extends BaseReferences<_$AppDatabase, $SshK
     ).filter((f) => f.keyId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_connectionsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$SftpConnectionsTable, List<SftpConnectionRow>> _sftpConnectionsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(db.sftpConnections, aliasName: 'ssh_keys__id__sftp_connections__key_id');
+
+  $$SftpConnectionsTableProcessedTableManager get sftpConnectionsRefs {
+    final manager = $$SftpConnectionsTableTableManager(
+      $_db,
+      $_db.sftpConnections,
+    ).filter((f) => f.keyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
 }
@@ -9169,6 +10285,24 @@ class $$SshKeysTableFilterComposer extends Composer<_$AppDatabase, $SshKeysTable
           $$ConnectionsTableFilterComposer(
             $db: $db,
             $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sftpConnectionsRefs(Expression<bool> Function($$SftpConnectionsTableFilterComposer f) f) {
+    final $$SftpConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.keyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -9280,6 +10414,26 @@ class $$SshKeysTableAnnotationComposer extends Composer<_$AppDatabase, $SshKeysT
     );
     return f(composer);
   }
+
+  Expression<T> sftpConnectionsRefs<T extends Object>(
+    Expression<T> Function($$SftpConnectionsTableAnnotationComposer a) f,
+  ) {
+    final $$SftpConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.keyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SshKeysTableTableManager
@@ -9295,7 +10449,7 @@ class $$SshKeysTableTableManager
           $$SshKeysTableUpdateCompanionBuilder,
           (SshKeyRow, $$SshKeysTableReferences),
           SshKeyRow,
-          PrefetchHooks Function({bool connectionsRefs})
+          PrefetchHooks Function({bool connectionsRefs, bool sftpConnectionsRefs})
         > {
   $$SshKeysTableTableManager(_$AppDatabase db, $SshKeysTable table)
     : super(
@@ -9372,10 +10526,13 @@ class $$SshKeysTableTableManager
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable<$SshKeysTable, SshKeyRow>(table), $$SshKeysTableReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({connectionsRefs = false}) {
+          prefetchHooksCallback: ({connectionsRefs = false, sftpConnectionsRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [if (connectionsRefs) db.connections],
+              explicitlyWatchedTables: [
+                if (connectionsRefs) db.connections,
+                if (sftpConnectionsRefs) db.sftpConnections,
+              ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
                 return [
@@ -9384,6 +10541,20 @@ class $$SshKeysTableTableManager
                       currentTable: table,
                       referencedTable: $$SshKeysTableReferences._connectionsRefsTable(db),
                       managerFromTypedResult: (p0) => $$SshKeysTableReferences(db, table, p0).connectionsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'key_id',
+                      typedResults: items,
+                    ),
+                  if (sftpConnectionsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      SshKeyRow,
+                      $SshKeysTable,
+                      SftpConnectionRow,
+                      $SftpConnectionsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$SshKeysTableReferences._sftpConnectionsRefsTable(db),
+                      managerFromTypedResult: (p0) => $$SshKeysTableReferences(db, table, p0).sftpConnectionsRefs,
                       currentColumn: 'id',
                       referencedColumn: 'key_id',
                       typedResults: items,
@@ -9408,7 +10579,7 @@ typedef $$SshKeysTableProcessedTableManager =
       $$SshKeysTableUpdateCompanionBuilder,
       (SshKeyRow, $$SshKeysTableReferences),
       SshKeyRow,
-      PrefetchHooks Function({bool connectionsRefs})
+      PrefetchHooks Function({bool connectionsRefs, bool sftpConnectionsRefs})
     >;
 typedef $$TerminalProfilesTableCreateCompanionBuilder = TerminalProfilesCompanion Function({
   required String id,
@@ -9821,6 +10992,20 @@ final class $$ConnectionsTableReferences extends BaseReferences<_$AppDatabase, $
     final cache = $_typedResult.readTableOrNull(_endpointsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
+
+  static MultiTypedResultKey<$SftpConnectionsTable, List<SftpConnectionRow>> _sftpConnectionsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(db.sftpConnections, aliasName: 'connections__id__sftp_connections__jump_host_id');
+
+  $$SftpConnectionsTableProcessedTableManager get sftpConnectionsRefs {
+    final manager = $$SftpConnectionsTableTableManager(
+      $_db,
+      $_db.sftpConnections,
+    ).filter((f) => f.jumpHostId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
 }
 
 class $$ConnectionsTableFilterComposer extends Composer<_$AppDatabase, $ConnectionsTable> {
@@ -10082,6 +11267,24 @@ class $$ConnectionsTableFilterComposer extends Composer<_$AppDatabase, $Connecti
           $$EndpointsTableFilterComposer(
             $db: $db,
             $table: $db.endpoints,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sftpConnectionsRefs(Expression<bool> Function($$SftpConnectionsTableFilterComposer f) f) {
+    final $$SftpConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.jumpHostId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -10517,6 +11720,26 @@ class $$ConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $Conn
     );
     return f(composer);
   }
+
+  Expression<T> sftpConnectionsRefs<T extends Object>(
+    Expression<T> Function($$SftpConnectionsTableAnnotationComposer a) f,
+  ) {
+    final $$SftpConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.jumpHostId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ConnectionsTableTableManager
@@ -10544,6 +11767,7 @@ class $$ConnectionsTableTableManager
             bool jobsRefs,
             bool metricSamplesRefs,
             bool endpointsRefs,
+            bool sftpConnectionsRefs,
           })
         > {
   $$ConnectionsTableTableManager(_$AppDatabase db, $ConnectionsTable table)
@@ -10693,6 +11917,7 @@ class $$ConnectionsTableTableManager
                 jobsRefs = false,
                 metricSamplesRefs = false,
                 endpointsRefs = false,
+                sftpConnectionsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -10703,6 +11928,7 @@ class $$ConnectionsTableTableManager
                     if (jobsRefs) db.jobs,
                     if (metricSamplesRefs) db.metricSamples,
                     if (endpointsRefs) db.endpoints,
+                    if (sftpConnectionsRefs) db.sftpConnections,
                   ],
                   addJoins:
                       <
@@ -10846,6 +12072,21 @@ class $$ConnectionsTableTableManager
                           referencedColumn: 'via_connection_id',
                           typedResults: items,
                         ),
+                      if (sftpConnectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionRow,
+                          $ConnectionsTable,
+                          SftpConnectionRow,
+                          $SftpConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionsTableReferences._sftpConnectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionsTableReferences(db, table, p0).sftpConnectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'jump_host_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -10878,6 +12119,7 @@ typedef $$ConnectionsTableProcessedTableManager =
         bool jobsRefs,
         bool metricSamplesRefs,
         bool endpointsRefs,
+        bool sftpConnectionsRefs,
       })
     >;
 typedef $$KnownHostsTableCreateCompanionBuilder = KnownHostsCompanion Function({
@@ -14135,6 +15377,679 @@ typedef $$EndpointsTableProcessedTableManager =
       EndpointRow,
       PrefetchHooks Function({bool credentialId, bool viaConnectionId, bool groupId})
     >;
+typedef $$SftpConnectionsTableCreateCompanionBuilder = SftpConnectionsCompanion Function({
+  required String id,
+  required String name,
+  required String host,
+  Value<int> port,
+  Value<String> username,
+  Value<String> description,
+  Value<String?> groupId,
+  Value<String> tags,
+  required String authMethod,
+  Value<String?> credentialId,
+  Value<String?> keyId,
+  Value<int> connectTimeoutSeconds,
+  Value<int> keepAliveSeconds,
+  Value<String?> jumpHostId,
+  Value<String> options,
+  Value<bool> favorite,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<DateTime?> lastConnectedAt,
+  Value<int> connectCount,
+  Value<int> rowid,
+});
+typedef $$SftpConnectionsTableUpdateCompanionBuilder = SftpConnectionsCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<String> host,
+  Value<int> port,
+  Value<String> username,
+  Value<String> description,
+  Value<String?> groupId,
+  Value<String> tags,
+  Value<String> authMethod,
+  Value<String?> credentialId,
+  Value<String?> keyId,
+  Value<int> connectTimeoutSeconds,
+  Value<int> keepAliveSeconds,
+  Value<String?> jumpHostId,
+  Value<String> options,
+  Value<bool> favorite,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<DateTime?> lastConnectedAt,
+  Value<int> connectCount,
+  Value<int> rowid,
+});
+
+final class $$SftpConnectionsTableReferences
+    extends BaseReferences<_$AppDatabase, $SftpConnectionsTable, SftpConnectionRow> {
+  $$SftpConnectionsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ConnectionGroupsTable _groupIdTable(_$AppDatabase db) =>
+      db.connectionGroups.createAlias('sftp_connections__group_id__connection_groups__id');
+
+  $$ConnectionGroupsTableProcessedTableManager? get groupId {
+    final $_column = $_itemColumn<String>('group_id');
+    if ($_column == null) return null;
+    final manager = $$ConnectionGroupsTableTableManager(
+      $_db,
+      $_db.connectionGroups,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_groupIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $CredentialsTable _credentialIdTable(_$AppDatabase db) =>
+      db.credentials.createAlias('sftp_connections__credential_id__credentials__id');
+
+  $$CredentialsTableProcessedTableManager? get credentialId {
+    final $_column = $_itemColumn<String>('credential_id');
+    if ($_column == null) return null;
+    final manager = $$CredentialsTableTableManager($_db, $_db.credentials).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_credentialIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $SshKeysTable _keyIdTable(_$AppDatabase db) =>
+      db.sshKeys.createAlias('sftp_connections__key_id__ssh_keys__id');
+
+  $$SshKeysTableProcessedTableManager? get keyId {
+    final $_column = $_itemColumn<String>('key_id');
+    if ($_column == null) return null;
+    final manager = $$SshKeysTableTableManager($_db, $_db.sshKeys).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_keyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $ConnectionsTable _jumpHostIdTable(_$AppDatabase db) =>
+      db.connections.createAlias('sftp_connections__jump_host_id__connections__id');
+
+  $$ConnectionsTableProcessedTableManager? get jumpHostId {
+    final $_column = $_itemColumn<String>('jump_host_id');
+    if ($_column == null) return null;
+    final manager = $$ConnectionsTableTableManager($_db, $_db.connections).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_jumpHostIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$SftpConnectionsTableFilterComposer extends Composer<_$AppDatabase, $SftpConnectionsTable> {
+  $$SftpConnectionsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get host => $composableBuilder(column: $table.host, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get port => $composableBuilder(column: $table.port, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get description =>
+      $composableBuilder(column: $table.description, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get tags => $composableBuilder(column: $table.tags, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get authMethod =>
+      $composableBuilder(column: $table.authMethod, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get connectTimeoutSeconds =>
+      $composableBuilder(column: $table.connectTimeoutSeconds, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get keepAliveSeconds =>
+      $composableBuilder(column: $table.keepAliveSeconds, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get options =>
+      $composableBuilder(column: $table.options, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get favorite =>
+      $composableBuilder(column: $table.favorite, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get lastConnectedAt =>
+      $composableBuilder(column: $table.lastConnectedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get connectCount =>
+      $composableBuilder(column: $table.connectCount, builder: (column) => ColumnFilters(column));
+
+  $$ConnectionGroupsTableFilterComposer get groupId {
+    final $$ConnectionGroupsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.connectionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CredentialsTableFilterComposer get credentialId {
+    final $$CredentialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableFilterComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SshKeysTableFilterComposer get keyId {
+    final $$SshKeysTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.keyId,
+      referencedTable: $db.sshKeys,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SshKeysTableFilterComposer(
+            $db: $db,
+            $table: $db.sshKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ConnectionsTableFilterComposer get jumpHostId {
+    final $$ConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.jumpHostId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SftpConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $SftpConnectionsTable> {
+  $$SftpConnectionsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get host =>
+      $composableBuilder(column: $table.host, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get port =>
+      $composableBuilder(column: $table.port, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get description =>
+      $composableBuilder(column: $table.description, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get tags =>
+      $composableBuilder(column: $table.tags, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get authMethod =>
+      $composableBuilder(column: $table.authMethod, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get connectTimeoutSeconds =>
+      $composableBuilder(column: $table.connectTimeoutSeconds, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get keepAliveSeconds =>
+      $composableBuilder(column: $table.keepAliveSeconds, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get options =>
+      $composableBuilder(column: $table.options, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get favorite =>
+      $composableBuilder(column: $table.favorite, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get lastConnectedAt =>
+      $composableBuilder(column: $table.lastConnectedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get connectCount =>
+      $composableBuilder(column: $table.connectCount, builder: (column) => ColumnOrderings(column));
+
+  $$ConnectionGroupsTableOrderingComposer get groupId {
+    final $$ConnectionGroupsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.connectionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupsTableOrderingComposer(
+            $db: $db,
+            $table: $db.connectionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CredentialsTableOrderingComposer get credentialId {
+    final $$CredentialsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableOrderingComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SshKeysTableOrderingComposer get keyId {
+    final $$SshKeysTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.keyId,
+      referencedTable: $db.sshKeys,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SshKeysTableOrderingComposer(
+            $db: $db,
+            $table: $db.sshKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ConnectionsTableOrderingComposer get jumpHostId {
+    final $$ConnectionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.jumpHostId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SftpConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $SftpConnectionsTable> {
+  $$SftpConnectionsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name => $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get host => $composableBuilder(column: $table.host, builder: (column) => column);
+
+  GeneratedColumn<int> get port => $composableBuilder(column: $table.port, builder: (column) => column);
+
+  GeneratedColumn<String> get username => $composableBuilder(column: $table.username, builder: (column) => column);
+
+  GeneratedColumn<String> get description =>
+      $composableBuilder(column: $table.description, builder: (column) => column);
+
+  GeneratedColumn<String> get tags => $composableBuilder(column: $table.tags, builder: (column) => column);
+
+  GeneratedColumn<String> get authMethod => $composableBuilder(column: $table.authMethod, builder: (column) => column);
+
+  GeneratedColumn<int> get connectTimeoutSeconds =>
+      $composableBuilder(column: $table.connectTimeoutSeconds, builder: (column) => column);
+
+  GeneratedColumn<int> get keepAliveSeconds =>
+      $composableBuilder(column: $table.keepAliveSeconds, builder: (column) => column);
+
+  GeneratedColumn<String> get options => $composableBuilder(column: $table.options, builder: (column) => column);
+
+  GeneratedColumn<bool> get favorite => $composableBuilder(column: $table.favorite, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt => $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt => $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastConnectedAt =>
+      $composableBuilder(column: $table.lastConnectedAt, builder: (column) => column);
+
+  GeneratedColumn<int> get connectCount => $composableBuilder(column: $table.connectCount, builder: (column) => column);
+
+  $$ConnectionGroupsTableAnnotationComposer get groupId {
+    final $$ConnectionGroupsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.connectionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CredentialsTableAnnotationComposer get credentialId {
+    final $$CredentialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SshKeysTableAnnotationComposer get keyId {
+    final $$SshKeysTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.keyId,
+      referencedTable: $db.sshKeys,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SshKeysTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sshKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ConnectionsTableAnnotationComposer get jumpHostId {
+    final $$ConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.jumpHostId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$SftpConnectionsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $SftpConnectionsTable,
+          SftpConnectionRow,
+          $$SftpConnectionsTableFilterComposer,
+          $$SftpConnectionsTableOrderingComposer,
+          $$SftpConnectionsTableAnnotationComposer,
+          $$SftpConnectionsTableCreateCompanionBuilder,
+          $$SftpConnectionsTableUpdateCompanionBuilder,
+          (SftpConnectionRow, $$SftpConnectionsTableReferences),
+          SftpConnectionRow,
+          PrefetchHooks Function({bool groupId, bool credentialId, bool keyId, bool jumpHostId})
+        > {
+  $$SftpConnectionsTableTableManager(_$AppDatabase db, $SftpConnectionsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$SftpConnectionsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$SftpConnectionsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$SftpConnectionsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> host = const Value.absent(),
+                Value<int> port = const Value.absent(),
+                Value<String> username = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String?> groupId = const Value.absent(),
+                Value<String> tags = const Value.absent(),
+                Value<String> authMethod = const Value.absent(),
+                Value<String?> credentialId = const Value.absent(),
+                Value<String?> keyId = const Value.absent(),
+                Value<int> connectTimeoutSeconds = const Value.absent(),
+                Value<int> keepAliveSeconds = const Value.absent(),
+                Value<String?> jumpHostId = const Value.absent(),
+                Value<String> options = const Value.absent(),
+                Value<bool> favorite = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<DateTime?> lastConnectedAt = const Value.absent(),
+                Value<int> connectCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SftpConnectionsCompanion(
+                id: id,
+                name: name,
+                host: host,
+                port: port,
+                username: username,
+                description: description,
+                groupId: groupId,
+                tags: tags,
+                authMethod: authMethod,
+                credentialId: credentialId,
+                keyId: keyId,
+                connectTimeoutSeconds: connectTimeoutSeconds,
+                keepAliveSeconds: keepAliveSeconds,
+                jumpHostId: jumpHostId,
+                options: options,
+                favorite: favorite,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                lastConnectedAt: lastConnectedAt,
+                connectCount: connectCount,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String host,
+                Value<int> port = const Value.absent(),
+                Value<String> username = const Value.absent(),
+                Value<String> description = const Value.absent(),
+                Value<String?> groupId = const Value.absent(),
+                Value<String> tags = const Value.absent(),
+                required String authMethod,
+                Value<String?> credentialId = const Value.absent(),
+                Value<String?> keyId = const Value.absent(),
+                Value<int> connectTimeoutSeconds = const Value.absent(),
+                Value<int> keepAliveSeconds = const Value.absent(),
+                Value<String?> jumpHostId = const Value.absent(),
+                Value<String> options = const Value.absent(),
+                Value<bool> favorite = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<DateTime?> lastConnectedAt = const Value.absent(),
+                Value<int> connectCount = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => SftpConnectionsCompanion.insert(
+                id: id,
+                name: name,
+                host: host,
+                port: port,
+                username: username,
+                description: description,
+                groupId: groupId,
+                tags: tags,
+                authMethod: authMethod,
+                credentialId: credentialId,
+                keyId: keyId,
+                connectTimeoutSeconds: connectTimeoutSeconds,
+                keepAliveSeconds: keepAliveSeconds,
+                jumpHostId: jumpHostId,
+                options: options,
+                favorite: favorite,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                lastConnectedAt: lastConnectedAt,
+                connectCount: connectCount,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$SftpConnectionsTable, SftpConnectionRow>(table),
+                  $$SftpConnectionsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({groupId = false, credentialId = false, keyId = false, jumpHostId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (groupId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.groupId,
+                        referencedTable: $$SftpConnectionsTableReferences._groupIdTable(db),
+                        referencedColumn: $$SftpConnectionsTableReferences._groupIdTable(db).id,
+                      ) as T;
+                    }
+                    if (credentialId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.credentialId,
+                        referencedTable: $$SftpConnectionsTableReferences._credentialIdTable(db),
+                        referencedColumn: $$SftpConnectionsTableReferences._credentialIdTable(db).id,
+                      ) as T;
+                    }
+                    if (keyId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.keyId,
+                        referencedTable: $$SftpConnectionsTableReferences._keyIdTable(db),
+                        referencedColumn: $$SftpConnectionsTableReferences._keyIdTable(db).id,
+                      ) as T;
+                    }
+                    if (jumpHostId) {
+                      state = state.withJoin(
+                        currentTable: table,
+                        currentColumn: table.jumpHostId,
+                        referencedTable: $$SftpConnectionsTableReferences._jumpHostIdTable(db),
+                        referencedColumn: $$SftpConnectionsTableReferences._jumpHostIdTable(db).id,
+                      ) as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$SftpConnectionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SftpConnectionsTable,
+      SftpConnectionRow,
+      $$SftpConnectionsTableFilterComposer,
+      $$SftpConnectionsTableOrderingComposer,
+      $$SftpConnectionsTableAnnotationComposer,
+      $$SftpConnectionsTableCreateCompanionBuilder,
+      $$SftpConnectionsTableUpdateCompanionBuilder,
+      (SftpConnectionRow, $$SftpConnectionsTableReferences),
+      SftpConnectionRow,
+      PrefetchHooks Function({bool groupId, bool credentialId, bool keyId, bool jumpHostId})
+    >;
 
 class $AppDatabaseManager {
   final _$AppDatabase _db;
@@ -14157,4 +16072,6 @@ class $AppDatabaseManager {
   $$JobLogsTableTableManager get jobLogs => $$JobLogsTableTableManager(_db, _db.jobLogs);
   $$MetricSamplesTableTableManager get metricSamples => $$MetricSamplesTableTableManager(_db, _db.metricSamples);
   $$EndpointsTableTableManager get endpoints => $$EndpointsTableTableManager(_db, _db.endpoints);
+  $$SftpConnectionsTableTableManager get sftpConnections =>
+      $$SftpConnectionsTableTableManager(_db, _db.sftpConnections);
 }

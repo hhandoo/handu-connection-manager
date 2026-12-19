@@ -11,6 +11,8 @@ import '../database/app_database.dart';
 ///       non-SSH endpoints; `connections.execution_policy` (what the app
 ///       may run on a server without a terminal), 'approval' for existing
 ///       rows. Adds tables and that one column; no v1 row is rewritten.
+///   3 — saved SFTP servers in a table of their own, independent of SSH
+///       connections. Adds one table and its index; no row is rewritten.
 ///
 /// Rules: steps only add tables, columns and indexes; a version that has
 /// been merged is never edited, a change gets a new version. Before an
@@ -24,7 +26,7 @@ import '../database/app_database.dart';
 class AppMigrations {
   const AppMigrations._();
 
-  static const currentVersion = 2;
+  static const currentVersion = 3;
 
   static Future<void> run(AppDatabase db, Migrator m, int from, int to) async {
     if (from > to) {
@@ -67,6 +69,9 @@ class AppMigrations {
           await m.createIndex(index);
         }
         await m.addColumn(db.connections, db.connections.executionPolicy);
+      case 2:
+        await m.createTable(db.sftpConnections);
+        await m.createIndex(db.idxSftpConnectionsGroup);
       default:
         throw StateError('No migration path from schema v$version');
     }

@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 
+import 'sftp_profile.dart';
 import 'terminal_profile.dart';
 
 T _enum<T extends Enum>(List<T> values, Object? v, T fallback) =>
@@ -62,8 +63,14 @@ class AppSettings {
     this.terminal = const TerminalProfile(id: TerminalProfile.defaultId, name: 'Default'),
     this.bellMode = BellMode.visual,
     this.copyOnSelect = false,
-    this.rightClickPaste = true,
+    this.rightClickPaste = false,
     this.confirmMultilinePaste = true,
+    this.ctrlVPastes = true,
+    this.trimPasteTrailingNewline = true,
+    this.sftpConflictPolicy = TransferConflictPolicy.ask,
+    this.sftpPreserveTimestamps = true,
+    this.sftpShowHiddenFiles = false,
+    this.transferConcurrency = 2,
     this.defaultPort = 22,
     this.defaultUsername = '',
     this.connectTimeoutSeconds = 15,
@@ -108,8 +115,32 @@ class AppSettings {
   final TerminalProfile terminal;
   final BellMode bellMode;
   final bool copyOnSelect;
+
+  /// Right-click pastes (or copies a selection) at once, as in PuTTY,
+  /// instead of opening the terminal's context menu.
   final bool rightClickPaste;
   final bool confirmMultilinePaste;
+
+  /// Plain Ctrl+V pastes on Windows and Linux, as in a text editor. When off
+  /// it reaches the shell (quoted insert) and Ctrl+Shift+V pastes.
+  final bool ctrlVPastes;
+
+  /// A paste that ends in a line break would run the line at once; drop the
+  /// break so the command waits for Enter.
+  final bool trimPasteTrailingNewline;
+
+  /// What to do when a transfer would replace a file, for new SFTP
+  /// connections and for browsing over an SSH connection.
+  final TransferConflictPolicy sftpConflictPolicy;
+
+  /// Give copied files the modification time of their source, by default.
+  final bool sftpPreserveTimestamps;
+
+  /// Show dot files in the file browser by default.
+  final bool sftpShowHiddenFiles;
+
+  /// How many transfers run at once; the rest wait in the queue.
+  final int transferConcurrency;
   final int defaultPort;
   final String defaultUsername;
   final int connectTimeoutSeconds;
@@ -166,6 +197,12 @@ class AppSettings {
     bool? copyOnSelect,
     bool? rightClickPaste,
     bool? confirmMultilinePaste,
+    bool? ctrlVPastes,
+    bool? trimPasteTrailingNewline,
+    TransferConflictPolicy? sftpConflictPolicy,
+    bool? sftpPreserveTimestamps,
+    bool? sftpShowHiddenFiles,
+    int? transferConcurrency,
     int? defaultPort,
     String? defaultUsername,
     int? connectTimeoutSeconds,
@@ -199,6 +236,12 @@ class AppSettings {
     copyOnSelect: copyOnSelect ?? this.copyOnSelect,
     rightClickPaste: rightClickPaste ?? this.rightClickPaste,
     confirmMultilinePaste: confirmMultilinePaste ?? this.confirmMultilinePaste,
+    ctrlVPastes: ctrlVPastes ?? this.ctrlVPastes,
+    trimPasteTrailingNewline: trimPasteTrailingNewline ?? this.trimPasteTrailingNewline,
+    sftpConflictPolicy: sftpConflictPolicy ?? this.sftpConflictPolicy,
+    sftpPreserveTimestamps: sftpPreserveTimestamps ?? this.sftpPreserveTimestamps,
+    sftpShowHiddenFiles: sftpShowHiddenFiles ?? this.sftpShowHiddenFiles,
+    transferConcurrency: transferConcurrency ?? this.transferConcurrency,
     defaultPort: defaultPort ?? this.defaultPort,
     defaultUsername: defaultUsername ?? this.defaultUsername,
     connectTimeoutSeconds: connectTimeoutSeconds ?? this.connectTimeoutSeconds,
@@ -232,8 +275,16 @@ class AppSettings {
     'terminal': terminal.toJson(),
     'bellMode': bellMode.name,
     'copyOnSelect': copyOnSelect,
-    'rightClickPaste': rightClickPaste,
+    // A new key: up to 0.2 right-click pasted by default and the old key
+    // was always written, so it cannot tell a choice from the default.
+    'rightClickPasteDirect': rightClickPaste,
     'confirmMultilinePaste': confirmMultilinePaste,
+    'ctrlVPastes': ctrlVPastes,
+    'trimPasteTrailingNewline': trimPasteTrailingNewline,
+    'sftpConflictPolicy': sftpConflictPolicy.name,
+    'sftpPreserveTimestamps': sftpPreserveTimestamps,
+    'sftpShowHiddenFiles': sftpShowHiddenFiles,
+    'transferConcurrency': transferConcurrency,
     'defaultPort': defaultPort,
     'defaultUsername': defaultUsername,
     'connectTimeoutSeconds': connectTimeoutSeconds,
@@ -277,8 +328,14 @@ class AppSettings {
           : d.terminal,
       bellMode: _enum(BellMode.values, j['bellMode'], d.bellMode),
       copyOnSelect: b('copyOnSelect', d.copyOnSelect),
-      rightClickPaste: b('rightClickPaste', d.rightClickPaste),
+      rightClickPaste: b('rightClickPasteDirect', d.rightClickPaste),
       confirmMultilinePaste: b('confirmMultilinePaste', d.confirmMultilinePaste),
+      ctrlVPastes: b('ctrlVPastes', d.ctrlVPastes),
+      trimPasteTrailingNewline: b('trimPasteTrailingNewline', d.trimPasteTrailingNewline),
+      sftpConflictPolicy: _enum(TransferConflictPolicy.values, j['sftpConflictPolicy'], d.sftpConflictPolicy),
+      sftpPreserveTimestamps: b('sftpPreserveTimestamps', d.sftpPreserveTimestamps),
+      sftpShowHiddenFiles: b('sftpShowHiddenFiles', d.sftpShowHiddenFiles),
+      transferConcurrency: i('transferConcurrency', d.transferConcurrency).clamp(1, 8),
       defaultPort: i('defaultPort', d.defaultPort).clamp(1, 65535),
       defaultUsername: (j['defaultUsername'] as String?) ?? d.defaultUsername,
       connectTimeoutSeconds: i('connectTimeoutSeconds', d.connectTimeoutSeconds).clamp(1, 600),

@@ -104,6 +104,10 @@ final activityRepositoryProvider = Provider<ActivityRepository>(
   (ref) => DriftActivityRepository(ref.watch(databaseProvider)),
 );
 final jobRepositoryProvider = Provider<JobRepository>((ref) => DriftJobRepository(ref.watch(databaseProvider)));
+final sftpProfileRepositoryProvider = Provider<SftpProfileRepository>(
+  (ref) => DriftSftpProfileRepository(ref.watch(databaseProvider)),
+);
+
 final endpointRepositoryProvider = Provider<EndpointRepository>(
   (ref) => DriftEndpointRepository(ref.watch(databaseProvider)),
 );
@@ -129,6 +133,9 @@ final forwardRulesProvider = StreamProvider<List<PortForwardRule>>(
   (ref) => ref.watch(forwardRepositoryProvider).watchAll(),
 );
 final endpointsProvider = StreamProvider<List<Endpoint>>((ref) => ref.watch(endpointRepositoryProvider).watchAll());
+final sftpProfilesProvider = StreamProvider<List<SftpProfile>>(
+  (ref) => ref.watch(sftpProfileRepositoryProvider).watchAll(),
+);
 final snippetsProvider = StreamProvider<List<CommandSnippet>>((ref) => ref.watch(snippetRepositoryProvider).watchAll());
 final terminalProfilesProvider = StreamProvider<List<TerminalProfile>>(
   (ref) => ref.watch(terminalProfileRepositoryProvider).watchAll(),
@@ -232,9 +239,15 @@ final targetResolverProvider = Provider<SshTargetResolver>(
   (ref) => SshTargetResolver(ref.watch(connectionRepositoryProvider)),
 );
 
-final transferQueueProvider = ChangeNotifierProvider<TransferQueue>(
-  (ref) => TransferQueue(activity: ref.watch(activityRecorderProvider)),
-);
+final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) {
+  final queue = TransferQueue(
+    activity: ref.watch(activityRecorderProvider),
+    maxConcurrent: ref.read(settingsProvider).transferConcurrency,
+  );
+  // Follows the setting without dropping the queue.
+  ref.listen(settingsProvider.select((s) => s.transferConcurrency), (_, n) => queue.maxConcurrent = n);
+  return queue;
+});
 
 final forwardingServiceProvider = ChangeNotifierProvider<ForwardingService>(
   (ref) => ForwardingService(activity: ref.watch(activityRecorderProvider)),
@@ -253,6 +266,7 @@ final backupServiceProvider = Provider<BackupService>(
     secrets: ref.watch(secretStoreProvider),
     transaction: ref.watch(databaseProvider).transaction,
     endpoints: ref.watch(endpointRepositoryProvider),
+    sftpProfiles: ref.watch(sftpProfileRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
   ),
 );

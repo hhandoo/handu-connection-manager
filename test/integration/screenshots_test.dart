@@ -68,6 +68,9 @@ void main() {
       final boundary = GlobalKey();
       Future<void> shot(String name) async {
         await tester.pump(const Duration(milliseconds: 400));
+        // Say which step went wrong, rather than only at the end.
+        final error = tester.takeException();
+        if (error != null) fail('Before the "$name" screenshot: $error');
         final render = boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
         final image = await render.toImage(pixelRatio: 2);
         final png = await image.toByteData(format: ui.ImageByteFormat.png);
@@ -189,6 +192,14 @@ void main() {
         await wait(const Duration(seconds: 1));
       }
       await shot('sftp');
+
+      go('/sftp/servers');
+      await wait(const Duration(seconds: 1));
+      await shot('sftp-connections');
+
+      go('/dashboard');
+      await wait(const Duration(seconds: 1));
+      await shot('overview');
 
       go('/snippets');
       await wait(const Duration(seconds: 1));
@@ -364,6 +375,32 @@ Future<void> _seed(TestEnv env, {required int port, required String user, requir
         targetHost: host,
         targetPort: target,
         createdAt: now,
+      ),
+    );
+  }
+  // File servers, saved apart from the SSH connections.
+  final sftp = [
+    ('Media library', 'nas.home.arpa', 'media', 'lab', '/volume1/media', true, 2),
+    ('Website uploads', 'files.example.com', 'deploy', 'prod', '/srv/www', true, 26),
+    ('Backups', 'backup.example.com', 'backup', 'prod', '/backups', false, 300),
+    ('Staging assets', 'assets.staging.example.com', 'deploy', 'staging', '', false, null),
+  ];
+  for (final (i, (name, host, user, group, path, fav, minutesAgo)) in sftp.indexed) {
+    await env.sftpProfiles.upsert(
+      SftpProfile(
+        id: 'sftp-$i',
+        name: name,
+        host: host,
+        username: user,
+        groupId: group,
+        authMethod: AuthMethod.publicKey,
+        keyId: keyId,
+        remotePath: path,
+        favorite: fav,
+        createdAt: now,
+        updatedAt: now,
+        lastConnectedAt: minutesAgo == null ? null : now.subtract(Duration(minutes: minutesAgo)),
+        connectCount: minutesAgo == null ? 0 : 3,
       ),
     );
   }

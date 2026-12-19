@@ -1,10 +1,12 @@
 name: CI
 
-# Checks every pull request on all four systems. Pushes to main are built by
-# release.yml, which runs these same jobs and then publishes the release, so
-# installers only ever come from main.
+# Checks pull requests into main (from dev) on all four systems. Pushes to
+# dev run nothing. Pushes to main are built by release.yml, which runs these
+# same jobs and then publishes the release, so installers only ever come from
+# main.
 on:
   pull_request:
+    branches: [main]
   workflow_dispatch:
   workflow_call:
     inputs:
