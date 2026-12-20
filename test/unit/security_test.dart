@@ -167,6 +167,69 @@ void main() {
       }
     });
 
+    test('names Windows would change or treat as a device are refused there', () {
+      for (final bad in [
+        'a.txt.',
+        'a.txt ',
+        'folder.',
+        r'CONIN$',
+        r'conout$.txt',
+        'COM0',
+        'COM¹',
+        'com².log',
+        'LPT³',
+        'lpt¹ .txt',
+      ]) {
+        expect(
+          () => PathGuard.child(r'C:\Users\me', bad, context: windows),
+          throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
+          reason: bad,
+        );
+        expect(PathGuard.child('/home/me/dl', bad, context: posix), '/home/me/dl/$bad', reason: 'fine off Windows');
+      }
+      for (final good in ['COM10', 'CONSOLE', 'LPT', 'a.b.c', '.profile', 'COM¹x']) {
+        expect(PathGuard.entryNameError(good, context: windows), isNull, reason: good);
+      }
+    });
+
+    test('names with text direction characters are refused everywhere and never shown as they are', () {
+      for (final bad in ['photo\u202Egpj.exe', 'a\u202Ab', 'a\u2066b\u2069', 'a\u200Eb', 'a\u200Fb', 'a\u061Cb']) {
+        for (final (dir, ctx) in [('/home/me/dl', posix), (r'C:\Users\me', windows)]) {
+          expect(
+            () => PathGuard.child(dir, bad, context: ctx),
+            throwsA(
+              isA<AppException>()
+                  .having((e) => e.kind, 'kind', FailureKind.validation)
+                  .having(
+                    (e) => e.message,
+                    'message',
+                    isNot(matches(RegExp('[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]'))),
+                  ),
+            ),
+            reason: bad,
+          );
+        }
+      }
+      expect(PathGuard.entryNameError('تقرير.pdf', context: posix), isNull, reason: 'right-to-left text is fine');
+    });
+
+    test('network paths are told apart from local ones', () {
+      for (final network in [
+        r'\\attacker\share',
+        '//attacker/share',
+        r'\/attacker\share',
+        r'/\attacker\share',
+        r'\\?\UNC\attacker\share',
+        r'\\.\pipe\x',
+        r'\??\UNC\attacker\share',
+      ]) {
+        expect(PathGuard.isNetworkPath(network), isTrue, reason: network);
+      }
+      for (final local in [r'C:\Users\me', 'C:/Users/me', '/home/me', r'\Users\me', 'relative', '~/x', '']) {
+        expect(PathGuard.isNetworkPath(local), isFalse, reason: local);
+      }
+    });
+
     test('isWithin', () {
       expect(PathGuard.isWithin('/a/b', '/a/b/c', context: posix), isTrue);
       expect(PathGuard.isWithin('/a/b', '/a/b', context: posix), isTrue);

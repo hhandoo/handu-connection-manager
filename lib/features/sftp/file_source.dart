@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
 import '../../core/platform/platform_info.dart';
+import '../../core/security/path_guard.dart';
 import 'directory_size.dart';
 import 'remote_fs.dart';
 
@@ -64,7 +65,8 @@ class LocalFileSource implements FileSource {
   const LocalFileSource({this.startPath = ''});
 
   /// Where the pane opens; empty for the home folder. Ignored on Android,
-  /// where only the app's own folder is shown.
+  /// where only the app's own folder is shown. The home folder is used
+  /// instead when it is missing or a network path.
   final String startPath;
 
   @override
@@ -88,8 +90,15 @@ class LocalFileSource implements FileSource {
   p.Context get pathContext => p.context;
 
   @override
-  Future<String> home() async =>
-      startPath.isEmpty || PlatformInfo.isAndroid ? PlatformInfo.homeDirectory : p.normalize(startPath);
+  Future<String> home() async {
+    // A network path is never touched: on Windows, looking at one sends the
+    // user's sign-in to that host.
+    if (startPath.isEmpty || PlatformInfo.isAndroid || PathGuard.isNetworkPath(startPath)) {
+      return PlatformInfo.homeDirectory;
+    }
+    final start = p.normalize(startPath);
+    return await Directory(start).exists() ? start : PlatformInfo.homeDirectory;
+  }
 
   @override
   Future<List<FileEntry>> list(String dir) async {
