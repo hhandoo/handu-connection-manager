@@ -260,7 +260,7 @@ void main() {
       expect(text, isNot(contains('S3cret-Passw0rd')));
       final other = TestEnv();
       addTearDown(other.dispose);
-      final s = await backup(other).import(text);
+      final s = await backup(other).import(text, importKnownHosts: true);
       expect((s.connections, s.groups, s.forwards, s.snippets, s.knownHosts, s.credentials), (2, 2, 1, 1, 1, 0));
       expect(s.warnings.single, contains('password'));
       final web = (await other.connections.getById('web'))!;
@@ -317,7 +317,7 @@ void main() {
       final other = TestEnv();
       addTearDown(other.dispose);
       await other.connections.upsert(profile('web').copyWith(executionPolicy: ExecutionPolicy.readOnly));
-      final s = await backup(other).import(jsonEncode(doc));
+      final s = await backup(other).import(jsonEncode(doc), replaceExisting: true);
       expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.readOnly);
       expect((await other.connections.getById('bastion'))!.executionPolicy, ExecutionPolicy.approval);
       expect(s.warnings, contains(contains('"web": kept "Read-only" for commands from the app')));
@@ -325,13 +325,13 @@ void main() {
 
       // A stricter file is applied, and says nothing.
       web['executionPolicy'] = 'off';
-      final again = await backup(other).import(jsonEncode(doc));
+      final again = await backup(other).import(jsonEncode(doc), replaceExisting: true);
       expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.off);
       expect(again.warnings.where((w) => w.contains('commands from the app')), isEmpty);
 
       // A value this version does not know reads as the strictest.
       web['executionPolicy'] = 'from-the-future';
-      await backup(other).import(jsonEncode(doc));
+      await backup(other).import(jsonEncode(doc), replaceExisting: true);
       expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.off);
     });
 

@@ -515,6 +515,41 @@ void main() {
       r'root:$6$saltsalt$hashhashhashhash:19000:0:99999:7:::': 'hashhashhash',
       r'admin:$y$j9T$abc$def:1:::': r'$def',
       '"client_secret": "s3cr3t-value"': 's3cr3t-value',
+      'mysql -uroot -pS3cr3tPw mydb': 'S3cr3tPw',
+      'mysqldump -u root -p"two words" mydb': 'two words',
+      'sshpass -p hunter22 ssh u@h': 'hunter22',
+      "sshpass -p'hunter 22' ssh u@h": 'hunter 22',
+      'restic --password hunter22 backup': 'hunter22',
+      'restic --password=hunter22 backup': 'hunter22',
+      'Password for deploy@web.example: hunter22': 'hunter22',
+      '[sudo] password for alice: hunter22': 'hunter22',
+      'Cookie: session=abc123def; theme=dark': 'abc123def',
+      'set-cookie: sid=abc123def; Path=/; HttpOnly': 'abc123def',
+      'redis://:hunter22@cache.lan:6379': 'hunter22',
+      'https://deploy:pa/ss@git.example.com/repo': 'pa/ss',
+      // Split so secret scanners don't take these examples for real keys.
+      'key sk_'
+              'live_4eC39HqLyjWDarjtT1zdp7dc':
+          '4eC39HqLyjWDarjtT1zdp7dc',
+      'key sk_'
+              'test_4eC39HqLyjWDarjtT1zdp7dc':
+          '4eC39HqLyjWDarjtT1zdp7dc',
+      'key rk_'
+              'live_4eC39HqLyjWDarjtT1zdp7dc':
+          '4eC39HqLyjWDarjtT1zdp7dc',
+      '//registry.npmjs.org/:_authToken npm_'
+              'abcdefghijklmnopqrstuvwxyz0123456789':
+          'abcdefghijklmnopqrstuvwxyz',
+      'VAULT hvs.'
+              'CAESIJlU9JMYEhOPYv4KMseLRDkbTN6Oq0gqhbo':
+          'CAESIJlU9JMYEhOPYv4KMseLRDkbTN6Oq0gqhbo',
+      'PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nPublic-Lines: 2\nAAAAC3NzaC1lZDI1NTE5\nAAAAIOHX\n'
+              'Private-Lines: 1\nAAAAIGVkMjU1MTkAAAAgSECRETLINE\nPrivate-MAC: ab12':
+          'SECRETLINE',
+      '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQOYBGSECRETLINE\n-----END PGP PRIVATE KEY BLOCK-----': 'SECRETLINE',
+      '---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nP2/56wAAAiSECRETLINE\n---- END SSH2 ENCRYPTED PRIVATE KEY ----':
+          'SECRETLINE',
+      'cut off: -----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIFHzBJBgkqSECRETLINE': 'SECRETLINE',
     };
     cases.forEach((input, secret) {
       test('hides ${input.split(' ').first}', () {
@@ -530,9 +565,31 @@ void main() {
         'passive mode enabled',
         'Filesystem Size Used Avail Use% Mounted on',
         'tcp LISTEN 0 511 0.0.0.0:80',
+        'mysql -u root -p mydb',
+        'mysql -P3306 -h db.lan -p mydb',
+        'ssh -p 2222 deploy@web.example',
+        'mkdir -p /srv/app && cp -pr a b',
+        'sshpass -f ~/.pw ssh u@h',
+        'restic --password-file /etc/restic.pw backup',
+        'The password for this account is managed elsewhere.',
+        "Enter passphrase for key '/home/u/.ssh/id_ed25519':",
+        'cookies are disabled in this browser',
+        'redis://cache.lan:6379/0',
+        'https://example.com:8443/path?x=1',
+        'ssh://git@github.com:22/org/repo.git',
+        'skip_live_tests disk_live_x npm_config_cache=/tmp hvs.example.com',
+        '-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n-----END PUBLIC KEY-----',
+        'Public-Lines: 2',
       ]) {
         expect(redact(text), text);
       }
+    });
+
+    test('a private key block ends at its end marker', () {
+      final out = redact(
+        'before\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nx\n-----END PGP PRIVATE KEY BLOCK-----\nafter',
+      );
+      expect(out, 'before\n$redactedMarker(private key)\nafter');
     });
   });
 

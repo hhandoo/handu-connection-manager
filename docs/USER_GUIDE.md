@@ -72,7 +72,12 @@ Click **Import** on the connections page:
   import, and whether the keys named by `IdentityFile` are imported into the
   app's key store too.
 - **handuLINK export** restores a file exported from this app,
-  encrypted or plain. An import either succeeds completely or changes nothing.
+  encrypted or plain. It first shows what the file holds. Records you already
+  have are kept unless you choose to replace them, host keys in the file are
+  trusted only if you tick the box, and forwarding rules come in stopped and
+  listening on this machine only. A saved password or key is only linked to a
+  connection if the file includes it, or the server is the same. An import
+  either succeeds completely or changes nothing.
 
 ### Advanced connection options
 

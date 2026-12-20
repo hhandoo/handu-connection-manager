@@ -77,10 +77,11 @@ Settings → Backup & data → History:
 | `activity_events` | Events newer than the period | 90 days |
 | `jobs`, `job_logs` | Finished jobs (completed, failed, cancelled, interrupted) newer than the period, with their logs; unfinished jobs are always kept | 30 days |
 | `metric_samples` | Samples newer than the period | 7 days |
+| `session_history` | Sessions started within the activity period | 90 days |
 
-`session_history` (v1) is not pruned automatically; Settings → Backup & data
-→ Clear connection history removes it. A job keeps at most 20,000 log lines of
-at most 4,000 characters each.
+Settings → Backup & data → Clear connection history removes all of
+`session_history` at once. A job keeps at most 20,000 log lines of at most
+4,000 characters each.
 
 ## Tables
 

@@ -120,6 +120,21 @@ void main() {
       expect(numbers, [for (var n = numbers.first; n < 200; n++) n], reason: 'nothing in between is lost');
     });
 
+    test('the folder and every file it starts are private to the user', () async {
+      int mode(String path) => FileStat.statSync(path).mode & 0x1ff;
+      final file = track(LogFile(logs, maxFileBytes: 1024, keptFiles: 2));
+      await file.open();
+      for (var n = 0; n < 40; n++) {
+        file.write(entry(n));
+      }
+      await file.flush();
+      expect(mode(logs.path), 0x1c0, reason: '0700');
+      expect(await names(), [LogFile.fileName, '${LogFile.fileName}.1']);
+      for (final f in await file.existingFiles()) {
+        expect(mode(f.path), 0x180, reason: '0600: ${f.path}');
+      }
+    }, skip: Platform.isLinux || Platform.isMacOS ? false : 'Only Linux and macOS change permissions');
+
     test('with one kept file, rotating starts the file again', () async {
       final file = track(LogFile(logs, maxFileBytes: 1024, keptFiles: 1));
       await file.open();

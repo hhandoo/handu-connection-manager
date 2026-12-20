@@ -75,15 +75,17 @@ class TerminalProfile {
     'scrollback': scrollback,
   };
 
+  /// Values outside what the editor allows (from an import, say) are
+  /// brought within it.
   static TerminalProfile fromJson(Map<String, Object?> j) => TerminalProfile(
     id: j['id']! as String,
     name: (j['name'] as String?) ?? 'Profile',
     fontFamily: (j['fontFamily'] as String?) ?? '',
-    fontSize: (j['fontSize'] as num?)?.toDouble() ?? 13,
-    lineHeight: (j['lineHeight'] as num?)?.toDouble() ?? 1.2,
+    fontSize: ((j['fontSize'] as num?)?.toDouble() ?? 13).clamp(6, 48),
+    lineHeight: ((j['lineHeight'] as num?)?.toDouble() ?? 1.2).clamp(1, 2),
     themeId: (j['themeId'] as String?) ?? 'handu-dark',
     cursorStyle: CursorStyle.parse(j['cursorStyle'] as String?),
     cursorBlink: (j['cursorBlink'] as bool?) ?? true,
-    scrollback: (j['scrollback'] as num?)?.toInt() ?? 10000,
+    scrollback: ((j['scrollback'] as num?)?.toInt() ?? 10000).clamp(100, 200000),
   );
 }

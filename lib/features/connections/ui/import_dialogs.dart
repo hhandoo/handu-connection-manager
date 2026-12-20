@@ -8,6 +8,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/security/private_files.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_config_parser.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -306,7 +307,9 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
         fileName = 'handu-link-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
       }
       final saved = await saveTextAs(fileName: fileName, content: content, title: 'Save export');
-      if (saved == null || !mounted) return;
+      if (saved == null) return;
+      if (p.isAbsolute(saved)) await PrivateFiles.restrict([saved]);
+      if (!mounted) return;
       Navigator.of(context).pop();
       showSuccess(context, 'Exported to $saved');
     } on Object catch (e) {
@@ -411,6 +414,7 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
 }
 
 Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
+  String? name;
   final content = await guarded(
     context,
     () => withPickedFile(
@@ -421,6 +425,7 @@ Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
         if (await f.length() > 50 * 1024 * 1024) {
           throw AppException(FailureKind.validation, 'The file is too large to be an export.');
         }
+        name = p.basename(path);
         return f.readAsString();
       },
     ),
@@ -439,29 +444,145 @@ Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
     if (passphrase == null) return;
   }
   if (!context.mounted) return;
-  final summary = await guarded(
+  // Nothing is written until the user has seen what the file holds.
+  final preview = await guarded(
     context,
-    () => ref.read(backupServiceProvider).import(content, passphrase: passphrase),
+    () => ref.read(backupServiceProvider).preview(content, passphrase: passphrase),
     errorTitle: 'Import failed',
   );
-  if (summary == null || !context.mounted) return;
-  await showAppDialog<void>(
-    context,
-    (ctx) => AppDialog(
-      title: 'Import complete',
-      icon: LucideIcons.circleCheck,
+  if (preview == null || !context.mounted) return;
+  await showAppDialog<void>(context, (_) => JsonImportDialog(preview: preview, fileName: name), dismissible: false);
+}
+
+/// Shows what an export holds and imports it once the user agrees: records
+/// already saved here are kept unless the user chooses to replace them, and
+/// known hosts only come in when asked for.
+class JsonImportDialog extends ConsumerStatefulWidget {
+  const JsonImportDialog({super.key, required this.preview, this.fileName});
+  final ImportPreview preview;
+  final String? fileName;
+
+  @override
+  ConsumerState<JsonImportDialog> createState() => _JsonImportDialogState();
+}
+
+class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
+  bool _replace = false;
+  bool _knownHosts = false;
+  bool _busy = false;
+  ImportSummary? _result;
+
+  Future<void> _import() async {
+    setState(() => _busy = true);
+    try {
+      final r = await ref
+          .read(backupServiceProvider)
+          .apply(widget.preview, replaceExisting: _replace, importKnownHosts: _knownHosts);
+      if (mounted) setState(() => _result = r);
+    } on Object catch (e) {
+      if (mounted) showError(context, e, title: 'Import failed');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final r = _result;
+    if (r != null) {
+      return AppDialog(
+        title: 'Import complete',
+        icon: LucideIcons.circleCheck,
+        width: 560,
+        actions: [PrimaryButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Imported $r.').small(),
+            if (r.kept > 0) Text('Kept ${r.kept} you already had.').small(),
+            if (r.replaced > 0) Text('Replaced ${r.replaced}.').small(),
+            if (r.warnings.isNotEmpty) ...[
+              const SizedBox(height: Space.md),
+              for (final w in r.warnings.take(30)) Text('• $w').xSmall().muted(),
+              if (r.warnings.length > 30) Text('…and ${r.warnings.length - 30} more').xSmall().muted(),
+            ],
+          ],
+        ),
+      );
+    }
+    final preview = widget.preview;
+    final existing = preview.existingTotal;
+    final hosts = preview.knownHosts;
+    return AppDialog(
+      title: 'Import',
+      subtitle: widget.fileName,
+      icon: LucideIcons.download,
       width: 560,
-      actions: [PrimaryButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Done'))],
+      actions: [
+        OutlineButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        if (_replace && existing > 0)
+          DestructiveButton(onPressed: _busy ? null : _import, child: Text('Replace $existing and import'))
+        else
+          PrimaryButton(onPressed: _busy || preview.isEmpty ? null : _import, child: const Text('Import')),
+      ],
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text('Imported $summary.').small(),
-          if (summary.warnings.isNotEmpty) ...[
+          if (preview.isEmpty)
+            const Text('This file holds nothing to import.').small()
+          else ...[
+            const Text('This file holds:').small().medium(),
+            const SizedBox(height: Space.xs),
+            for (final kind in ImportKind.values)
+              if (preview.counts[kind]! > 0)
+                Text(
+                  '• ${preview.counts[kind]} ${kind.label}'
+                  '${preview.existing[kind]! > 0 ? ' (${preview.existing[kind]} already here)' : ''}',
+                ).small(),
+            if (hosts > 0) Text('• $hosts known hosts').small(),
+          ],
+          if (existing > 0) ...[
             const SizedBox(height: Space.md),
-            for (final w in summary.warnings.take(30)) Text('• $w').xSmall().muted(),
+            LabeledField(
+              label: '$existing already here',
+              child: AppSelect<bool>(
+                value: _replace,
+                options: const [false, true],
+                label: (v) => v ? 'Replace them with the file\'s' : 'Keep mine',
+                onChanged: (v) => setState(() => _replace = v ?? false),
+              ),
+            ),
+            const SizedBox(height: Space.xs),
+            Text(
+              _replace
+                  ? 'Your $existing records with the same ids are overwritten.'
+                  : 'Records with the same ids are skipped; yours stay as they are.',
+            ).xSmall().muted(),
+          ],
+          if (hosts > 0) ...[
+            const SizedBox(height: Space.md),
+            Checkbox(
+              state: _knownHosts ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _knownHosts = s == CheckboxState.checked),
+              trailing: Flexible(child: Text('Trust the $hosts host keys in the file').small()),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs, left: 28),
+              child: Text(
+                [
+                  'Only if the file is yours. Keys you already have are never changed.',
+                  if (preview.unsafeKnownHosts > 0)
+                    '${preview.unsafeKnownHosts} with wildcards, lists or "!" will be skipped.',
+                ].join(' '),
+              ).xSmall().muted(),
+            ),
+          ],
+          if (preview.counts[ImportKind.forwards]! > 0) ...[
+            const SizedBox(height: Space.md),
+            const Text('Forwarding rules come in stopped and listening on this machine only.').xSmall().muted(),
           ],
         ],
       ),
-    ),
-  );
+    );
+  }
 }

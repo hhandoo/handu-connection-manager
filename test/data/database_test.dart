@@ -186,6 +186,95 @@ void main() {
       ..close();
     expect(DatabaseOpener.validateBackup(foreign), isNotNull);
   });
+
+  group('a backup to restore', () {
+    late String backup;
+    setUp(() async {
+      final r = await DatabaseOpener.open(dir);
+      await writeSetting(r, 'old');
+      backup = p.join(dir.path, 'backup.sqlite');
+      await r.database.backupTo(backup);
+      await r.database.close();
+    });
+
+    String? tampered(String sql) {
+      final copy = p.join(dir.path, 'tampered-${sql.hashCode}.sqlite');
+      File(backup).copySync(copy);
+      sqlite3.open(copy)
+        ..execute(sql)
+        ..close();
+      return DatabaseOpener.validateBackup(copy);
+    }
+
+    test('holds the app\'s own tables and indexes and nothing else', () {
+      expect(DatabaseOpener.validateBackup(backup), isNull);
+      // A trigger that would send the next generated key as a password.
+      expect(
+        tampered(
+          'CREATE TRIGGER t AFTER INSERT ON ssh_keys BEGIN '
+          'UPDATE credentials SET secret_ref = NEW.private_key_ref; END',
+        ),
+        contains('trigger "t"'),
+      );
+      expect(tampered('CREATE VIEW v AS SELECT * FROM credentials'), contains('view "v"'));
+      expect(tampered('CREATE TABLE extra (x)'), contains('table "extra"'));
+      expect(tampered('CREATE INDEX idx_extra ON connections (name)'), contains('index "idx_extra"'));
+      expect(tampered('PRAGMA user_version = 0'), isNotNull);
+      expect(tampered('ANALYZE'), isNull, reason: 'SQLite\'s own statistics are fine');
+    });
+
+    test('with a trigger is refused at start-up too', () async {
+      File(backup).copySync(DatabaseOpener.pendingRestorePath(file.path));
+      sqlite3.open(DatabaseOpener.pendingRestorePath(file.path))
+        ..execute('CREATE TRIGGER t AFTER INSERT ON ssh_keys BEGIN SELECT 1; END')
+        ..close();
+      final r = await DatabaseOpener.open(dir);
+      expect(File('${DatabaseOpener.pendingRestorePath(file.path)}.invalid').existsSync(), isTrue);
+      await writeSetting(r, 'current');
+      expect(await readSetting(r), 'current');
+      await r.database.close();
+    });
+  });
+
+  test('the allowed names are the schema\'s, and databases open with trusted_schema off', () async {
+    final r = await DatabaseOpener.open(dir);
+    final rows = await r.database.customSelect("SELECT name FROM sqlite_master WHERE name NOT LIKE 'sqlite_%'").get();
+    expect(rows.map((row) => row.read<String>('name')).toSet(), DatabaseOpener.schemaNames);
+    final trusted = await r.database.customSelect('PRAGMA trusted_schema').getSingle();
+    expect(trusted.data.values.single, 0);
+    await r.database.close();
+  });
+
+  test('only the newest copies set aside are kept', () async {
+    for (final marker in ['corrupt', 'before-restore']) {
+      for (var i = 1; i <= 5; i++) {
+        File('${file.path}.$marker-2026-0$i-01T00-00-00.000Z').writeAsStringSync('copy');
+        File('${file.path}.$marker-2026-0$i-01T00-00-00.000Z-wal').writeAsStringSync('wal');
+      }
+    }
+    final r = await DatabaseOpener.open(dir);
+    await r.database.close();
+    for (final marker in ['corrupt', 'before-restore']) {
+      final left = dir.listSync().map((f) => p.basename(f.path)).where((n) => n.contains('.$marker-')).toList()..sort();
+      expect(left, hasLength(DatabaseOpener.keptAsideCopies * 2), reason: marker);
+      expect(left.first, contains('$marker-2026-03-01'), reason: 'the oldest two went, with their -wal files');
+    }
+  });
+
+  test('the data folder and its files are private to the user', () async {
+    int mode(String path) => FileStat.statSync(path).mode & 0x1ff;
+    Process.runSync('chmod', ['755', dir.path]);
+    File(p.join(dir.path, 'left-by-an-older-version.log')).writeAsStringSync('x');
+    Process.runSync('chmod', ['644', p.join(dir.path, 'left-by-an-older-version.log')]);
+    final r = await DatabaseOpener.open(dir);
+    await writeSetting(r, 'x');
+    final backup = p.join(dir.path, 'backup.sqlite');
+    await r.database.backupTo(backup);
+    await r.database.close();
+    expect(mode(dir.path), 0x1c0, reason: '0700');
+    expect(mode(p.join(dir.path, 'left-by-an-older-version.log')), 0x180, reason: '0600');
+    expect(mode(backup), 0x180, reason: '0600');
+  }, skip: Platform.isLinux || Platform.isMacOS ? false : 'Only Linux and macOS change permissions');
 }
 
 /// One row in every v1 table, inserted the way version 1 wrote them.

@@ -17,6 +17,11 @@ final _log = Logger('vault');
 /// Write ordering: the secret is stored first and the metadata row second,
 /// so a crash can at worst leave an orphaned secret, never a row that
 /// points to nothing. Deletion removes the row first, then the secret.
+///
+/// A row names its secret, but the vault only ever reads, writes or deletes
+/// the name that belongs to that row's id ([passwordRef], [privateKeyRef],
+/// [passphraseRef]). A row that names anything else, such as one from a
+/// tampered database backup naming the app lock's verifier, gets nothing.
 class CredentialVault {
   CredentialVault({
     required this.secrets,
@@ -50,6 +55,23 @@ class CredentialVault {
   final SecretStore? _session;
   static const _uuid = Uuid();
 
+  /// Where the password of credential [id] is stored.
+  static String passwordRef(String id) => 'credential.$id.password';
+
+  /// Where the private key of key [id] is stored.
+  static String privateKeyRef(String id) => 'key.$id.private';
+
+  /// Where the remembered passphrase of key [id] is stored.
+  static String passphraseRef(String id) => 'key.$id.passphrase';
+
+  /// [ref] when it is the one that belongs to the record, otherwise null
+  /// (and a warning in the log).
+  static String? _owned(String ref, String expected, String what) {
+    if (ref == expected) return ref;
+    _log.warn('Ignored a $what reference that does not belong to its record');
+    return null;
+  }
+
   // ---------------------------------------------------------------- passwords
 
   Future<CredentialMetadata> savePassword({
@@ -64,13 +86,21 @@ class CredentialVault {
       throw AppException(FailureKind.validation, 'A password is required.');
     }
     final id = existing?.id ?? _uuid.v4();
-    final ref = existing?.secretRef ?? 'credential.$id.password';
+    final ref = passwordRef(id);
     if (password != null && password.isNotEmpty) {
       await secrets.write(ref, password);
     }
-    final meta =
-        existing?.copyWith(label: label, username: username, updatedAt: now) ??
-        CredentialMetadata(id: id, label: label, username: username, secretRef: ref, createdAt: now, updatedAt: now);
+    final meta = existing != null && existing.secretRef == ref
+        ? existing.copyWith(label: label, username: username, updatedAt: now)
+        : CredentialMetadata(
+            id: id,
+            label: label,
+            username: username,
+            secretRef: ref,
+            createdAt: existing?.createdAt ?? now,
+            updatedAt: now,
+            lastUsedAt: existing?.lastUsedAt,
+          );
     await credentials.upsert(meta);
     _log.event('Password credential saved', {'credentialId': id});
     final changed = password != null && password.isNotEmpty;
@@ -87,14 +117,15 @@ class CredentialVault {
   Future<String?> readPassword(String credentialId) async {
     final meta = await credentials.getById(credentialId);
     if (meta == null) return null;
-    return secrets.read(meta.secretRef);
+    final ref = _owned(meta.secretRef, passwordRef(meta.id), 'password');
+    return ref == null ? null : secrets.read(ref);
   }
 
   Future<void> deleteCredential(String credentialId) async {
     final meta = await credentials.getById(credentialId);
     if (meta == null) return;
     await credentials.delete(credentialId);
-    await secrets.delete(meta.secretRef);
+    await secrets.delete(passwordRef(meta.id));
     _log.event('Credential deleted', {'credentialId': credentialId});
     await _record('credential_deleted', 'Deleted the password "${meta.label}"');
   }
@@ -119,11 +150,11 @@ class CredentialVault {
     }
     final id = _uuid.v4();
     final now = DateTime.now();
-    final privateRef = 'key.$id.private';
+    final privateRef = privateKeyRef(id);
     String? passRef;
     await secrets.write(privateRef, privatePem.trim());
     if (info.encrypted && rememberPassphrase && passphrase != null && passphrase.isNotEmpty) {
-      passRef = 'key.$id.passphrase';
+      passRef = passphraseRef(id);
       await secrets.write(passRef, passphrase);
     }
     final meta = SshKeyMetadata(
@@ -177,11 +208,16 @@ class CredentialVault {
   Future<String?> readPrivateKey(String keyId) async {
     final meta = await keys.getById(keyId);
     if (meta == null) return null;
-    return secrets.read(meta.privateKeyRef);
+    final ref = _owned(meta.privateKeyRef, privateKeyRef(meta.id), 'private key');
+    return ref == null ? null : secrets.read(ref);
   }
 
   Future<String?> readSavedPassphrase(SshKeyMetadata key) async {
-    if (key.passphraseRef != null) return secrets.read(key.passphraseRef!);
+    final saved = key.passphraseRef;
+    if (saved != null) {
+      final ref = _owned(saved, passphraseRef(key.id), 'passphrase');
+      if (ref != null) return secrets.read(ref);
+    }
     return _session?.read('session.key.${key.id}.passphrase');
   }
 
@@ -191,7 +227,7 @@ class CredentialVault {
       await _session?.write('session.key.${key.id}.passphrase', passphrase);
       return key;
     }
-    final ref = key.passphraseRef ?? 'key.${key.id}.passphrase';
+    final ref = passphraseRef(key.id);
     await secrets.write(ref, passphrase);
     final updated = key.copyWith(passphraseRef: () => ref, updatedAt: DateTime.now());
     await keys.upsert(updated);
@@ -204,7 +240,7 @@ class CredentialVault {
   }
 
   Future<SshKeyMetadata> forgetPassphrase(SshKeyMetadata key) async {
-    if (key.passphraseRef != null) await secrets.delete(key.passphraseRef!);
+    if (key.passphraseRef != null) await secrets.delete(passphraseRef(key.id));
     await _session?.delete('session.key.${key.id}.passphrase');
     final updated = key.copyWith(passphraseRef: () => null, updatedAt: DateTime.now());
     await keys.upsert(updated);
@@ -219,8 +255,8 @@ class CredentialVault {
     final meta = await keys.getById(keyId);
     if (meta == null) return;
     await keys.delete(keyId);
-    await secrets.delete(meta.privateKeyRef);
-    if (meta.passphraseRef != null) await secrets.delete(meta.passphraseRef!);
+    await secrets.delete(privateKeyRef(meta.id));
+    if (meta.passphraseRef != null) await secrets.delete(passphraseRef(meta.id));
     _log.event('SSH key deleted', {'keyId': keyId});
     await _record('key_deleted', 'Deleted the SSH key "${meta.label}"', details: {'fingerprint': meta.fingerprint});
   }

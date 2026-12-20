@@ -182,6 +182,7 @@ final activityRecorderProvider = Provider<ActivityRecorder>(
 final retentionServiceProvider = Provider<RetentionService>((ref) {
   final service = RetentionService(
     activity: ref.watch(activityRepositoryProvider),
+    history: ref.watch(historyRepositoryProvider),
     jobs: ref.watch(jobRepositoryProvider),
     metrics: ref.watch(metricRepositoryProvider),
     settings: () => ref.read(settingsProvider),

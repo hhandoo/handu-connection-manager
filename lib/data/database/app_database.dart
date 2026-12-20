@@ -1,5 +1,6 @@
 import 'package:drift/drift.dart';
 
+import '../../core/security/private_files.dart';
 import '../migrations/migrations.dart';
 import 'tables.dart';
 
@@ -59,8 +60,10 @@ class AppDatabase extends _$AppDatabase {
     return first == 'ok' ? null : first;
   }
 
-  /// Writes a consistent copy of the database to [path] (SQLite VACUUM INTO).
+  /// Writes a consistent copy of the database to [path] (SQLite VACUUM INTO),
+  /// readable by the user alone on Linux and macOS.
   Future<void> backupTo(String path) async {
     await customStatement('VACUUM INTO ?', [path]);
+    await PrivateFiles.restrict([path]);
   }
 }
