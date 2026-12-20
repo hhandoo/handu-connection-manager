@@ -355,7 +355,7 @@ of the old one first.
 | Section | What's there |
 | --- | --- |
 | General | What opens at start-up, the command palette key, automatic reconnect |
-| Appearance | Light, dark or system theme (also in the top bar), accent colour, sidebar density |
+| Appearance | Light, dark or system theme (also in the top bar), the title bar, accent colour, sidebar density |
 | Terminal | Terminal profiles, bell, copy on select, <kbd>Ctrl</kbd>+<kbd>V</kbd>, paste confirmation |
 | SSH | Default port and user, timeouts, keep-alive, compression, host key policy |
 | SFTP & transfers | Default conflict policy, modification times, hidden files, transfers at once |
@@ -365,6 +365,18 @@ of the old one first.
 | Platform support | What this device supports: credential store, SSH agent, background sessions… |
 | Keyboard shortcuts | Every shortcut |
 | About | Version, update checks, links |
+
+### The window
+
+On Windows, Linux and macOS the app draws its own window frame. The top
+bar is the title bar: drag it to move the window, and double-click empty
+space in it to maximize or restore. The minimize, maximize and close
+buttons sit at its right end (on macOS, the coloured buttons sit at its
+left end, and the green one enters full screen). The window's edges still
+resize it.
+
+If you prefer your system's title bar and buttons, choose
+**Settings → Appearance → Title bar → System**.
 
 ## Updates
 
