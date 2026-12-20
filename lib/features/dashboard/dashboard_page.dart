@@ -434,7 +434,7 @@ class _Onboarding extends ConsumerWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Welcome to Handu Connection Manager').large().semiBold(),
+              const Text('Welcome to handuLINK').large().semiBold(),
               const SizedBox(height: Space.xs),
               const Text('Connect to a server, or bring in the hosts you already use.').small().muted(),
               const SizedBox(height: Space.xl),

@@ -11,7 +11,6 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../core/logging/app_logger.dart';
 import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
-import '../features/jobs/job_providers.dart';
 import '../features/settings/app_lock.dart';
 import '../features/ssh/ssh_connection.dart';
 import '../features/terminal/background_sessions.dart';
@@ -41,9 +40,6 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
   void initState() {
     super.initState();
     ref.read(backgroundSessionsProvider);
-    // Marks jobs left running by an earlier session as interrupted; starts
-    // nothing on servers by itself.
-    ref.read(jobEngineProvider);
     ref.read(retentionServiceProvider).start();
     // The first check waits a minute after start, and runs only when the
     // setting is on (Settings → About → Updates).
@@ -73,13 +69,12 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
     super.dispose();
   }
 
-  /// The app is closing (desktop window closed, Quit): running jobs are
-  /// stopped and marked interrupted and connections are closed, for at most
+  /// The app is closing (desktop window closed, Quit): connections are
+  /// closed, for at most
   /// a few seconds. The exit itself is never refused.
   Future<AppExitResponse> _onExitRequested() async {
     try {
-      await Future.wait([ref.read(jobEngineProvider).dispose(), ref.read(connectionManagerProvider).disconnectAll()])
-          .timeout(const Duration(seconds: 4));
+      await ref.read(connectionManagerProvider).disconnectAll().timeout(const Duration(seconds: 4));
     } on Object catch (e) {
       _log.warn('Shutting down did not finish', error: e);
     }

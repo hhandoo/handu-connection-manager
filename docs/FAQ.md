@@ -102,7 +102,7 @@ Make it executable (`chmod +x`), and install FUSE 2 if your system lacks it
 
 ## macOS
 
-**"Handu Connection Manager can't be opened" / "Apple could not verify…"**
+**"handuLINK can't be opened" / "Apple could not verify…"**
 The app isn't notarised by Apple yet. Open it once, then go to **System
 Settings → Privacy & Security** and click **Open Anyway**.
 
@@ -136,11 +136,11 @@ yourself), so it opens the release page for you to download the right file.
 **An update failed**
 Nothing is installed unless the download matches the release's `SHA256SUMS`.
 Try again later, or download the new version from the
-[releases page](https://github.com/hhandoo/handu-connection-manager/releases/latest)
+[releases page](https://github.com/hhandoo/handuLINK/releases/latest)
 and install it over the old one. Your data is kept.
 
 ## Still stuck?
 
-[Open an issue](https://github.com/hhandoo/handu-connection-manager/issues/new/choose).
+[Open an issue](https://github.com/hhandoo/handuLINK/issues/new/choose).
 Settings → Diagnostics has a report with secrets removed that you can paste
 into it. For a security problem, follow [SECURITY.md](../SECURITY.md) instead.

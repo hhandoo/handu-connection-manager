@@ -7,7 +7,6 @@ import '../features/credentials/ui/credentials_page.dart';
 import '../features/credentials/ui/keys_page.dart';
 import '../features/dashboard/dashboard_page.dart';
 import '../features/endpoints/ui/endpoints_page.dart';
-import '../features/jobs/jobs_page.dart';
 import '../features/known_hosts/known_hosts_page.dart';
 import '../features/port_forwarding/ui/forwarding_page.dart';
 import '../features/server_monitoring/ui/monitor_page.dart';
@@ -34,7 +33,6 @@ enum AppDestination {
   forwarding('/forwarding', 'Port forwarding', LucideIcons.arrowLeftRight),
   snippets('/snippets', 'Snippets', LucideIcons.code),
   monitor('/monitor', 'Server monitor', LucideIcons.activity),
-  jobs('/jobs', 'Jobs', LucideIcons.listChecks),
   activity('/activity', 'Activity', LucideIcons.scrollText),
   settings('/settings', 'Settings', LucideIcons.settings);
 
@@ -69,7 +67,7 @@ enum NavSection {
   security('Security', [AppDestination.credentials, AppDestination.keys, AppDestination.knownHosts]),
   tools('Tools', [AppDestination.snippets]),
   infrastructure('Infrastructure', [AppDestination.monitor]),
-  operations('Operations', [AppDestination.jobs, AppDestination.activity]),
+  operations('Operations', [AppDestination.activity]),
   app(null, [AppDestination.settings]);
 
   const NavSection(this.label, this.destinations);
@@ -135,7 +133,6 @@ GoRouter buildRouter({required String initialLocation}) => GoRouter(
             },
           ),
         ),
-        _page('/jobs', (s) => JobsPage(selectId: s.uri.queryParameters['id'])),
         _page('/activity', (s) => ActivityPage(connectionId: s.uri.queryParameters['server'])),
         _page('/settings', (s) => SettingsPage(section: s.uri.queryParameters['section'])),
       ],

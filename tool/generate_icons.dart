@@ -1,5 +1,5 @@
-// Draws the application icon and writes it in every format the platform
-// projects need. Run from the repository root:
+// Writes the application icon, made from assets/branding/logo.png, in every
+// format the platform projects need. Run from the repository root:
 //
 //   flutter test tool/generate_icons.dart
 //
@@ -11,37 +11,32 @@ import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 
-const _accent = Color(0xFF3B82F6);
-const _accentDark = Color(0xFF1D4ED8);
+/// The logo every icon is made from: the 512 px PNG of the favicon package
+/// in `assets/branding`.
+const _source = 'assets/branding/logo.png';
 
-Future<Uint8List> _render(int size, {required bool macStyle}) async {
+/// Draws [logo] into a square of [size] pixels. [inset] is the share of
+/// each side left transparent around it (macOS icons keep a margin, Android
+/// adaptive foregrounds keep the logo inside the launcher's safe zone).
+Future<Uint8List> _render(Image logo, int size, {double inset = 0}) async {
   final recorder = PictureRecorder();
-  final canvas = Canvas(recorder)..scale(size / 1024);
-  // macOS icons keep a transparent margin; Windows and Linux use the full tile.
-  final tile = macStyle ? const Rect.fromLTWH(100, 100, 824, 824) : const Rect.fromLTWH(32, 32, 960, 960);
-  canvas.drawRRect(
-    RRect.fromRectAndRadius(tile, Radius.circular(tile.width * 0.225)),
-    Paint()..shader = Gradient.linear(tile.topLeft, tile.bottomRight, [_accent, _accentDark]),
+  final canvas = Canvas(recorder);
+  final margin = size * inset;
+  canvas.drawImageRect(
+    logo,
+    Rect.fromLTWH(0, 0, logo.width.toDouble(), logo.height.toDouble()),
+    Rect.fromLTWH(margin, margin, size - 2 * margin, size - 2 * margin),
+    Paint()
+      ..filterQuality = FilterQuality.high
+      ..isAntiAlias = true,
   );
-  final stroke = Paint()
-    ..color = const Color(0xFFFFFFFF)
-    ..style = PaintingStyle.stroke
-    ..strokeWidth = tile.width * 0.088
-    ..strokeCap = StrokeCap.round
-    ..strokeJoin = StrokeJoin.round;
-  Offset at(double x, double y) => Offset(tile.left + tile.width * x, tile.top + tile.height * y);
-  final a = at(0.27, 0.32), b = at(0.46, 0.5), c = at(0.27, 0.68);
-  canvas
-    ..drawPath(
-      Path()
-        ..moveTo(a.dx, a.dy)
-        ..lineTo(b.dx, b.dy)
-        ..lineTo(c.dx, c.dy),
-      stroke,
-    )
-    ..drawLine(at(0.53, 0.69), at(0.74, 0.69), stroke);
   final image = await recorder.endRecording().toImage(size, size);
   return (await image.toByteData(format: ImageByteFormat.png))!.buffer.asUint8List();
+}
+
+Future<Image> _load(String path) async {
+  final codec = await instantiateImageCodec(File(path).readAsBytesSync());
+  return (await codec.getNextFrame()).image;
 }
 
 /// ICO container with PNG-compressed entries (supported since Vista).
@@ -69,23 +64,27 @@ Uint8List _ico(Map<int, Uint8List> images) {
 void main() {
   testWidgets('generate icons', (tester) async {
     await tester.runAsync(() async {
+      final logo = await _load(_source);
       const mac = 'macos/Runner/Assets.xcassets/AppIcon.appiconset';
       for (final s in [16, 32, 64, 128, 256, 512, 1024]) {
-        File('$mac/app_icon_$s.png').writeAsBytesSync(await _render(s, macStyle: true));
+        File('$mac/app_icon_$s.png').writeAsBytesSync(await _render(logo, s, inset: 0.08));
       }
       final ico = {
-        for (final s in [16, 24, 32, 48, 64, 128, 256]) s: await _render(s, macStyle: false),
+        for (final s in [16, 24, 32, 48, 64, 128, 256]) s: await _render(logo, s),
       };
       File('windows/runner/resources/app_icon.ico').writeAsBytesSync(_ico(ico));
       for (final s in [64, 128, 256, 512]) {
-        File('packaging/linux/icon-$s.png').writeAsBytesSync(await _render(s, macStyle: false));
+        File('packaging/linux/icon-$s.png').writeAsBytesSync(await _render(logo, s));
       }
-      // Android 7 and older. Newer versions use the vector in
-      // android/app/src/main/res/drawable/ic_launcher_foreground.xml.
-      const densities = {'mdpi': 48, 'hdpi': 72, 'xhdpi': 96, 'xxhdpi': 144, 'xxxhdpi': 192};
-      for (final MapEntry(key: density, value: s) in densities.entries) {
-        File('android/app/src/main/res/mipmap-$density/ic_launcher.png')
-            .writeAsBytesSync(await _render(s, macStyle: false));
+      // Android 7 and older use ic_launcher; newer versions put
+      // ic_launcher_foreground (108 dp, logo inside the 66 dp safe zone) on
+      // the icon_background colour.
+      const densities = {'mdpi': 1.0, 'hdpi': 1.5, 'xhdpi': 2.0, 'xxhdpi': 3.0, 'xxxhdpi': 4.0};
+      for (final MapEntry(key: density, value: scale) in densities.entries) {
+        final dir = 'android/app/src/main/res/mipmap-$density';
+        File('$dir/ic_launcher.png').writeAsBytesSync(await _render(logo, (48 * scale).round()));
+        File('$dir/ic_launcher_foreground.png')
+            .writeAsBytesSync(await _render(logo, (108 * scale).round(), inset: 0.2));
       }
     });
   });

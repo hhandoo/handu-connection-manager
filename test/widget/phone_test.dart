@@ -148,27 +148,6 @@ void main() {
     await finish(tester, env);
   });
 
-  testPhone('a snippet can run in the background when the app opened on Snippets', (tester) async {
-    // Nothing on this page lists connections, so the run must read them itself.
-    final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2, location: '/snippets');
-    final open = find.bySemanticsLabel('Run in the background on a server…').last;
-    await tester.ensureVisible(open);
-    await settle(tester);
-    await tester.tap(open);
-    await settle(tester);
-    expect(find.text('Save a connection first.'), findsNothing);
-    await tester.tap(find.text('Continue'));
-    await settle(tester);
-    expect(find.text('Run in the background'), findsOneWidget);
-    await tester.tap(find.text('Choose a server…'));
-    await settle(tester);
-    expect(find.textContaining('server-1 (deploy@host-1.example.com)'), findsWidgets);
-    expectNoOverflow(tester);
-    await tester.binding.handlePopRoute();
-    await settle(tester);
-    await finish(tester, env);
-  });
-
   testPhone('the command palette lists connections when the app opened on Settings', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2, location: '/settings');
     await tester.tap(find.bySemanticsLabel('Search or run a command'));

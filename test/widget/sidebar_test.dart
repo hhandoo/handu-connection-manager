@@ -5,7 +5,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/jobs/job_providers.dart';
+import 'package:handu_connection_manager/features/port_forwarding/forwarding_service.dart';
 import 'package:handu_connection_manager/shared/shell/app_shell.dart';
 
 import '../support/app_harness.dart';
@@ -95,15 +95,15 @@ void main() {
   testApp('a folded section shows how much live work it hides', (tester) async {
     final env = await pumpApp(
       tester,
-      settings: const AppSettings(collapsedNavSections: {'operations'}),
-      overrides: [activeJobCountProvider.overrideWithValue(2)],
+      settings: const AppSettings(collapsedNavSections: {'network'}),
+      overrides: [forwardingServiceProvider.overrideWith((ref) => _BusyForwards())],
     );
-    expect(inSidebar(find.text('Jobs')), findsNothing);
-    expect(find.bySemanticsLabel('Operations, 2 active'), findsOneWidget);
-    await tester.tap(inSidebar(find.text('OPERATIONS')));
+    expect(inSidebar(find.text('Port forwarding')), findsNothing);
+    expect(find.bySemanticsLabel('Network, 2 active'), findsOneWidget);
+    await tester.tap(inSidebar(find.text('NETWORK')));
     await settle(tester);
-    expect(inSidebar(find.text('Jobs')), findsOneWidget);
-    expect(find.bySemanticsLabel('Operations'), findsOneWidget);
+    expect(inSidebar(find.text('Port forwarding')), findsOneWidget);
+    expect(find.bySemanticsLabel('Network'), findsOneWidget);
     await finish(tester, env);
   });
 
@@ -138,4 +138,10 @@ void main() {
     expectNoOverflow(tester);
     await finish(tester, env);
   });
+}
+
+/// Reports two running forwards without opening any.
+class _BusyForwards extends ForwardingService {
+  @override
+  int get activeCount => 2;
 }

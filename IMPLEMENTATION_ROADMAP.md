@@ -34,7 +34,7 @@ Nothing is committed or pushed without the maintainer's approval.
 | 1.4 | Remote execution layer (SSH and local) | CORE-02, CORE-03 | Done |
 | 1.5 | Schema v2: activity history, jobs, job logs, metric samples, endpoints; pre-upgrade copy; retention | CORE-05, CORE-06 | Done ([docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)) |
 | 1.6 | Activity history service and page; existing operations recorded | W-01..W-04 | Done (W-01 grows with each module) |
-| 1.7 | Job engine and Jobs page; snippets run in the background on a chosen server | CORE-04, REL-03, REL-04 | Done |
+| 1.7 | Job engine and Jobs page; snippets run in the background on a chosen server | CORE-04, REL-03, REL-04 | Done; removed after 0.3.0 |
 | 1.8 | Protocol architecture: registry, lifecycle, reconnect policy; SSH, SFTP and HTTP adapters; saved endpoints | CORE-01, A-07, A-20..A-23, SEC-02 | Done ([docs/PROTOCOL_ARCHITECTURE.md](docs/PROTOCOL_ARCHITECTURE.md); session lifecycle states wait for the first adapter that keeps a session) |
 | 1.9 | Grouped sidebar; charts, usage bars, data table, skeletons | CORE-13, CORE-14, UX-07 | Done (palette checked for colour-blind separation and contrast against the app's own card colours) |
 | 1.10 | Persistent local error log | CORE-12, LO-11 | Done |

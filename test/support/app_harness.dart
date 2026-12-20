@@ -13,7 +13,6 @@ import 'package:handu_connection_manager/app/app.dart';
 import 'package:handu_connection_manager/app/providers.dart';
 import 'package:handu_connection_manager/app/router.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/jobs/run_command_job.dart';
 import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
 import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
 
@@ -129,7 +128,7 @@ Future<void> seed(TestEnv env) async {
       createdAt: at,
     ),
   );
-  await seedJobsAndActivity(env);
+  await seedActivity(env);
   await seedEndpoints(env);
 }
 
@@ -165,42 +164,8 @@ Future<void> seedEndpoints(TestEnv env) async {
   );
 }
 
-/// Finished, failed and waiting jobs with logs, and activity events with
-/// long text.
-Future<void> seedJobsAndActivity(TestEnv env) async {
-  JobRecord job(String id, JobState state, String title, {String? error}) => JobRecord(
-    id: id,
-    kind: RunCommandJob.id,
-    title: title,
-    state: state,
-    executionMode: JobExecutionMode.sshSession,
-    connectionId: 'c1',
-    params: RunCommandJob.params(command: 'df -h /srv/a/very/long/path/that/goes/on/and/on/for/a/while/longer'),
-    attempts: state == JobState.queued ? 0 : 1,
-    errorMessage: error,
-    result: state == JobState.completed ? const {'exitCode': 0, 'durationMs': 1234} : null,
-    createdAt: at,
-    updatedAt: at,
-    startedAt: state == JobState.queued ? null : at,
-    finishedAt: state.isFinished ? at.add(const Duration(seconds: 2)) : null,
-  );
-  await env.jobs.upsert(job('job-done', JobState.completed, 'Disk usage on server-1'));
-  await env.jobs.upsert(
-    job(
-      'job-failed',
-      JobState.failed,
-      'A very long job title that must not push the state of the job off the screen of a phone',
-      error: 'The command exited with status 1. df: /srv/a/very/long/path: No such file or directory',
-    ),
-  );
-  await env.jobs.upsert(job('job-waiting', JobState.queued, 'Rotate logs on server-1'));
-  await env.jobs.appendLogs('job-done', [
-    (level: JobLogLevel.info, message: r'$ df -h /', at: at),
-    (level: JobLogLevel.output, message: 'Filesystem      Size  Used Avail Use% Mounted on', at: at),
-    (level: JobLogLevel.output, message: '/dev/sda1        40G   12G   26G  32% /', at: at),
-    (level: JobLogLevel.warning, message: 'a-very-long-warning-line-without-any-spaces-' * 6, at: at),
-    (level: JobLogLevel.info, message: 'Completed.', at: at),
-  ]);
+/// Activity events with long text.
+Future<void> seedActivity(TestEnv env) async {
   // Recent, so the Activity page's default range shows them.
   final now = DateTime.now();
   for (final (i, outcome) in ActivityOutcome.values.indexed) {
@@ -217,7 +182,6 @@ Future<void> seedJobsAndActivity(TestEnv env) async {
         target: 'a-very-long-user-name.with-a-domain@a-very-long-host-name.with.many.parts.internal.example.com',
         details: const {'kind': 'timeout'},
         duration: const Duration(seconds: 10),
-        jobId: i == 0 ? 'job-failed' : null,
       ),
     );
   }

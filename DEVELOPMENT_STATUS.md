@@ -6,7 +6,7 @@ Last updated: 2026-12-13, version 0.2.0.
 Android. Linux and Android have been used by hand as well as tested. The macOS
 and Windows builds pass their tests and package in CI, but nobody has used them
 on a real computer yet. Released versions: 0.1.0 and 0.2.0
-([releases](https://github.com/hhandoo/handu-connection-manager/releases)).
+([releases](https://github.com/hhandoo/handuLINK/releases)).
 
 Work toward the infrastructure workstation ([PRODUCT_VISION.md](PRODUCT_VISION.md))
 is under way: phase 1 steps 1.1 to 1.11 and phase 2 steps 2.1 and 2.2 of
@@ -74,8 +74,8 @@ OpenSSH server.
 | Running commands over SSH: output limits, time limits, cancel, sudo with a password that never appears on a command line; a stopped command's process group is killed on the server | Tested against OpenSSH with a stand-in `sudo` |
 | Database version 2 with a copy of the old database before upgrading | Tested: every v1 row kept, three copies kept |
 | Activity history: recording, search, filters, details, CSV and JSON export, retention, off switch | Tested (unit, widget, OpenSSH) |
-| Background jobs: Jobs page, snippets run on a chosen server, cancel, time limit, retry rules, interrupted jobs after a crash | Tested (unit, widget) |
-| Closing the app stops running jobs and closes connections | Tested in a widget test; not yet checked by hand on each desktop system |
+| Background jobs: Jobs page, snippets run on a chosen server | Removed after 0.3.0. Snippets run in the focused terminal; the `jobs` tables stay in the database and are still pruned |
+| Closing the app closes connections | Tested in a widget test; not yet checked by hand on each desktop system |
 | Endpoints page: saved HTTP and HTTPS services, check, check all, open in the browser; addresses with passwords or tokens refused; in backups | Tested (unit, widget, local HTTP and TLS servers) |
 | Trusting a self-signed certificate by its SHA-256, compared with the server's own certificate before anything is sent; changed certificates refused | Tested with openssl-made certificates, including a pinned authority that must not vouch for another certificate |
 | "Check reachability" of a saved connection: SSH version and connect time without logging in; through jump hosts, the first hop | Tested (unit, widget, OpenSSH) |
@@ -84,7 +84,7 @@ OpenSSH server.
 | Shared widgets for the coming modules: time-series chart with tooltip, keyboard and table view; sparkline; usage bar; sortable table; stat tile; loading skeleton | Tested (unit, widget) and looked at in light and dark. The Server Monitor (step 2.2) uses all of them |
 | Log file: the redacted log also goes to `logs/` in the data folder, at most 3 files of 1 MB; Diagnostics shows earlier sessions, can turn the file off and delete it; the report includes earlier sessions and leaves the computer only when copied or saved | Tested (unit, widget with real files); looked at in light and dark. Not yet checked by hand after a real crash |
 | Redaction of long texts: a 20 KB hex dump took 3 s (time grew with the square of the length); now milliseconds, and a log record redacts at most 32,000 characters | Tested (unit) |
-| Commands from the app, per saved server: ask before changes (default), read-only, or off. The run dialog shows what a command can do and offers "Approve and run"; the job checks again before sending; "Run again" asks again; an import never loosens a server's setting | Tested (unit, widget, OpenSSH). Background commands are the only commands the app runs outside a terminal so far |
+| Commands from the app, per saved server: ask before changes (default), read-only, or off. An import never loosens a server's setting | Tested (unit). Since background jobs were removed after 0.3.0, the Server Monitor is the only feature that runs commands outside a terminal |
 | Fixed: on a phone that opened on a page without a connection list (Snippets, Settings), "Run in the background" said "Save a connection first." and the command palette listed no connections or snippets the first time; both now read the saved lists from the database. The palette problem was in 0.1.0 | Tested (phone widget tests) |
 
 ## Phase 2 (released in 0.2.0)

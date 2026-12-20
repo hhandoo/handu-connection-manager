@@ -12,11 +12,11 @@ import 'package:handu_connection_manager/features/updates/update_service.dart';
 
 import '../support/test_env.dart';
 
-const _base = 'https://github.com/hhandoo/handu-connection-manager/releases/download/v0.2.0';
+const _base = 'https://github.com/hhandoo/handuLINK/releases/download/v0.2.0';
 
 Map<String, Object?> _json({String tag = 'v0.2.0', List<String>? files, bool prerelease = false}) => {
   'tag_name': tag,
-  'html_url': 'https://github.com/hhandoo/handu-connection-manager/releases/tag/$tag',
+  'html_url': 'https://github.com/hhandoo/handuLINK/releases/tag/$tag',
   'body': 'Notes',
   'draft': false,
   'prerelease': prerelease,

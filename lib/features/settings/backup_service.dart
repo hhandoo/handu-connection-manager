@@ -258,7 +258,7 @@ class BackupService {
     } on Object {
       throw AppException(FailureKind.validation, 'The file is not valid JSON.');
     }
-    if (doc['format'] != plainFormat) throw AppException(FailureKind.validation, 'Not an ${AppIdentity.name} export.');
+    if (doc['format'] != plainFormat) throw AppException(FailureKind.validation, 'Not a ${AppIdentity.name} export.');
     if ((doc['version'] as num?)?.toInt() != 1) {
       throw AppException(FailureKind.unsupported, 'Unsupported export version.');
     }

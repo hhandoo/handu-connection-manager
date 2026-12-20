@@ -37,7 +37,7 @@ class RemoteLease {
 ///
 /// This class does not judge commands. Every feature that runs one through
 /// it asks `ExecutionGate` first, with the server's policy as saved at that
-/// moment, and runs nothing it refuses (see `RunCommandJob`).
+/// moment, and runs nothing it refuses.
 class RemoteAccess {
   RemoteAccess({
     required this.manager,

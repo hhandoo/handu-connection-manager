@@ -18,7 +18,7 @@ class _Newer implements ReleaseSource {
     checks++;
     return ReleaseInfo.fromJson({
       'tag_name': 'v9.0.0',
-      'html_url': 'https://github.com/hhandoo/handu-connection-manager/releases/tag/v9.0.0',
+      'html_url': 'https://github.com/hhandoo/handuLINK/releases/tag/v9.0.0',
       'assets': <Object?>[],
     });
   }

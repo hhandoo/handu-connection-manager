@@ -160,5 +160,4 @@ before.
   network errors, timeouts and dropped connections. A rejected login, a
   rejected or changed host key and a cancel are never retried.
 
-Terminal sessions use it when a connection drops. Background jobs have their
-own retry settings per job.
+Terminal sessions use it when a connection drops.

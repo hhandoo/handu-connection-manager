@@ -8,7 +8,7 @@
 class AppIdentity {
   const AppIdentity._();
 
-  static const name = String.fromEnvironment('APP_NAME', defaultValue: 'Handu Connection Manager');
+  static const name = String.fromEnvironment('APP_NAME', defaultValue: 'handuLINK');
   static const applicationId = String.fromEnvironment(
     'APP_ID',
     defaultValue: 'io.github.hhandoo.handu_connection_manager',
@@ -17,7 +17,7 @@ class AppIdentity {
   static const developerName = 'Harsh Handoo';
   static const developerEmail = 'handoo.harsh@gmail.com';
   static const developerUrl = 'https://github.com/hhandoo';
-  static const repositoryUrl = 'https://github.com/hhandoo/handu-connection-manager';
+  static const repositoryUrl = 'https://github.com/hhandoo/handuLINK';
   static const releasesUrl = '$repositoryUrl/releases';
   static const issuesUrl = '$repositoryUrl/issues';
 

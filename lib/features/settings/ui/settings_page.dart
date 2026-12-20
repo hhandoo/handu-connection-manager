@@ -1150,7 +1150,7 @@ class _Data extends ConsumerWidget {
               ),
               SettingRow(
                 title: 'Import',
-                description: 'Merge a Handu Connection Manager export into this installation.',
+                description: 'Merge a handuLINK export into this installation.',
                 control: OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => importJsonExport(context, ref),
@@ -1194,7 +1194,7 @@ class _Data extends ConsumerWidget {
               SettingRow(
                 title: 'Record activity',
                 description:
-                    'Keeps a local, redacted list of connections, transfers, changes and jobs, shown under Activity. '
+                    'Keeps a local, redacted list of connections, transfers and changes, shown under Activity. '
                     'It never leaves this computer unless you export it.',
                 control: Switch(
                   value: s.recordActivity,
@@ -1207,15 +1207,6 @@ class _Data extends ConsumerWidget {
                   value: s.activityRetentionDays,
                   choices: const [30, 90, 180, 365],
                   onChanged: (v) => update((x) => x.copyWith(activityRetentionDays: v)),
-                ),
-              ),
-              SettingRow(
-                title: 'Keep finished jobs for',
-                description: 'With their logs. Jobs that have not finished are kept.',
-                control: _DaysSelect(
-                  value: s.jobRetentionDays,
-                  choices: const [7, 30, 90, 365],
-                  onChanged: (v) => update((x) => x.copyWith(jobRetentionDays: v)),
                 ),
               ),
               SettingRow(

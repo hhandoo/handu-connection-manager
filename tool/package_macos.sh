@@ -14,21 +14,21 @@ app=build/macos/Build/Products/Release/handu_connection_manager.app
 
 work=$(mktemp -d)
 trap 'rm -rf -- "${work:?}"' EXIT
-cp -R "$app" "$work/Handu Connection Manager.app"
+cp -R "$app" "$work/handuLINK.app"
 ln -s /Applications "$work/Applications"
 
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
   # Inside out: nested frameworks first, then the app with its entitlements.
-  find "$work/Handu Connection Manager.app/Contents/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) \
+  find "$work/handuLINK.app/Contents/Frameworks" -depth \( -name '*.framework' -o -name '*.dylib' \) \
     -exec codesign --force --timestamp --options runtime --sign "$MACOS_SIGN_IDENTITY" {} \;
   codesign --force --timestamp --options runtime --entitlements macos/Runner/Release.entitlements \
-    --sign "$MACOS_SIGN_IDENTITY" "$work/Handu Connection Manager.app"
-  codesign --verify --deep --strict "$work/Handu Connection Manager.app"
+    --sign "$MACOS_SIGN_IDENTITY" "$work/handuLINK.app"
+  codesign --verify --deep --strict "$work/handuLINK.app"
 fi
 
 mkdir -p dist
 dmg=dist/handu-connection-manager-$version-macos.dmg
-hdiutil create -volname "Handu Connection Manager" -srcfolder "$work" -ov -format UDZO "$dmg"
+hdiutil create -volname "handuLINK" -srcfolder "$work" -ov -format UDZO "$dmg"
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ] && [ -n "${MACOS_NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$dmg" --keychain-profile "$MACOS_NOTARY_PROFILE" --wait
   xcrun stapler staple "$dmg"

@@ -21,7 +21,7 @@ tag=v$version
 git fetch --quiet --tags origin main
 [ -z "$(git rev-list HEAD..origin/main)" ] || fail "main is behind GitHub; run git pull first"
 ! git rev-parse -q --verify "refs/tags/$tag" >/dev/null || fail "$tag already exists"
-if command -v gh >/dev/null && secrets=$(gh secret list --repo hhandoo/handu-connection-manager 2>/dev/null); then
+if command -v gh >/dev/null && secrets=$(gh secret list --repo hhandoo/handuLINK 2>/dev/null); then
   grep -q ANDROID_KEYSTORE_BASE64 <<< "$secrets" || fail "run tool/setup_android_signing.sh once first, to create the Android signing key"
 fi
 
@@ -37,4 +37,4 @@ build=${current##*+}
 sed -i.bak "s/^version: .*/version: $version+$((build + 1))/" pubspec.yaml && rm pubspec.yaml.bak
 git commit --quiet -m "Release $version" pubspec.yaml
 git push origin main
-echo "Building. Follow it at https://github.com/hhandoo/handu-connection-manager/actions"
+echo "Building. Follow it at https://github.com/hhandoo/handuLINK/actions"
