@@ -15,6 +15,7 @@ import '../../../shared/files/user_files.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
+import '../../settings/app_lock.dart';
 import '../directory_size.dart';
 import '../file_source.dart';
 import 'directory_size_panel.dart';
@@ -835,7 +836,9 @@ class FilePaneState extends ConsumerState<FilePane> {
 
     if (widget.onOsDrop != null) {
       pane = DropTarget(
-        enable: src != null,
+        // The plugin finds targets by position, so it reaches this pane
+        // through the lock screen.
+        enable: src != null && !ref.watch(appLockProvider.select((s) => s.locked)),
         onDragEntered: (_) => setState(() => _dropHover = true),
         onDragExited: (_) => setState(() => _dropHover = false),
         onDragDone: (d) {

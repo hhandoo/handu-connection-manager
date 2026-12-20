@@ -18,6 +18,7 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
+import '../../settings/app_lock.dart';
 import '../../ssh/ssh_connection.dart';
 import '../../terminal/workspace_controller.dart';
 import '../file_source.dart';
@@ -295,6 +296,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
   }
 
   Future<void> _osDrop(List<String> paths, String remoteDir) async {
+    if (ref.read(appLockProvider).locked) return;
     final entries = <FileEntry>[];
     for (final path in paths) {
       final type = await FileSystemEntity.type(path);

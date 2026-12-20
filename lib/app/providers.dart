@@ -35,8 +35,8 @@ final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError
 final secretStoreProvider = Provider<SecretStore>((ref) => throw UnimplementedError('overridden in bootstrap'));
 
 /// Secrets that must not outlive the process (passwords typed with
-/// "don't remember").
-final sessionSecretStoreProvider = Provider<SecretStore>((ref) => MemorySecretStore());
+/// "don't remember"). Emptied whenever the app locks.
+final sessionSecretStoreProvider = Provider<MemorySecretStore>((ref) => MemorySecretStore());
 
 final secretStoreStatusProvider = Provider<SecretStoreStatus>(
   (ref) => const SecretStoreStatus(SecretStoreState.available),
