@@ -42,14 +42,12 @@ void main() {
   test('programs are found on PATH without running anything', () {
     final r = registry(HostOs.linux, files: {'/usr/bin/git', '/bin/stty', '/usr/bin/xfreerdp'});
     expect(r.findExecutable('git'), '/usr/bin/git');
+    expect(r.findExecutable('stty'), '/bin/stty');
+    expect(r.findAny(['xfreerdp3', 'xfreerdp']), '/usr/bin/xfreerdp');
     expect(r.findExecutable('ansible-playbook'), isNull);
-    expect(r.status(Capability.git).level, SupportLevel.available);
+    // The program found is named, but the feature is not claimed.
     expect(r.status(Capability.git).detail, contains('/usr/bin/git'));
-    expect(r.status(Capability.serialPorts).level, SupportLevel.available);
-    expect(r.status(Capability.remoteDesktop).level, SupportLevel.available);
-    expect(r.status(Capability.ansible).level, SupportLevel.needsTool);
     expect(r.status(Capability.ansible).tools, ['ansible-playbook']);
-    expect(r.status(Capability.rsync).level, SupportLevel.needsTool);
   });
 
   test('Windows uses PATHEXT and the Windows tools', () {
@@ -58,7 +56,7 @@ void main() {
       files: {r'C:\Windows\System32\mstsc.exe', r'C:\Tools\git.cmd', r'C:\Windows\System32\PING.EXE'},
       env: {'Path': r'C:\Windows\System32;C:\Tools', 'PATHEXT': '.COM;.EXE;.BAT;.CMD'},
     );
-    expect(r.status(Capability.remoteDesktop).level, SupportLevel.available);
+    expect(r.findExecutable('mstsc'), r'C:\Windows\System32\mstsc.exe');
     expect(r.findExecutable('git'), r'C:\Tools\git.cmd');
     expect(r.status(Capability.serialPorts).level, SupportLevel.unsupported);
     expect(r.status(Capability.ansible).level, SupportLevel.unsupported);
@@ -75,6 +73,39 @@ void main() {
     for (final os in [HostOs.linux, HostOs.macos, HostOs.windows]) {
       expect(registry(os).status(Capability.localTerminal).level, SupportLevel.planned);
       expect(registry(os).status(Capability.mcpBridge).level, SupportLevel.planned);
+    }
+  });
+
+  test('features the app does not have are never available, even with every program installed', () {
+    // Every program any capability looks for, in every PATH directory.
+    const programs = [
+      'stty', 'mstsc', 'open', 'xfreerdp3', 'xfreerdp', 'wlfreerdp', 'remmina', 'mosh-client', 'ping', //
+      'tracert', 'traceroute', 'tracepath', 'ansible-playbook', 'git', 'rsync',
+    ];
+    const unbuilt = [
+      Capability.serialPorts,
+      Capability.remoteDesktop,
+      Capability.mosh,
+      Capability.localNetworkTools,
+      Capability.ansible,
+      Capability.git,
+      Capability.rsync,
+    ];
+    for (final os in HostOs.values) {
+      final windows = os == HostOs.windows;
+      final dirs = windows ? [r'C:\Windows\System32', r'C:\Tools'] : ['/usr/bin', '/bin'];
+      final r = registry(
+        os,
+        files: {
+          for (final d in dirs)
+            for (final p in programs) windows ? '$d\\$p.exe' : '$d/$p',
+        },
+      );
+      for (final c in unbuilt) {
+        final s = r.status(c);
+        expect(s.usable, isFalse, reason: '${os.name} ${c.name}: ${s.level.name}');
+        expect(s.level, anyOf(SupportLevel.planned, SupportLevel.unsupported), reason: '${os.name} ${c.name}');
+      }
     }
   });
 }

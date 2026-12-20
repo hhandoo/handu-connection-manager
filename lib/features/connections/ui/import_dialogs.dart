@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import '../../../app/configuration/app_identity.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
@@ -185,9 +186,12 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
                       child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Checkbox(
-                            state: c.selected ? CheckboxState.checked : CheckboxState.unchecked,
-                            onChanged: (s) => setState(() => c.selected = s == CheckboxState.checked),
+                          ToggleSemantics(
+                            label: 'Import ${c.host.alias}',
+                            child: Checkbox(
+                              state: c.selected ? CheckboxState.checked : CheckboxState.unchecked,
+                              onChanged: (s) => setState(() => c.selected = s == CheckboxState.checked),
+                            ),
                           ),
                           const SizedBox(width: Space.sm),
                           Expanded(
@@ -212,7 +216,13 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
                                   style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
                                 ),
                                 for (final w in c.host.warnings)
-                                  Text('⚠ $w', style: const TextStyle(fontSize: 11.5, color: StatusColors.staging)),
+                                  Text(
+                                    '⚠ $w',
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: StatusColors.text(StatusColors.staging, theme.brightness),
+                                    ),
+                                  ),
                               ],
                             ),
                           ),
@@ -227,11 +237,13 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
             children: [
               Padding(
                 padding: const EdgeInsets.symmetric(vertical: Space.sm),
-                child: Checkbox(
-                  state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
-                  onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
-                  trailing: Flexible(
-                    child: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
+                child: ToggleSemantics(
+                  child: Checkbox(
+                    state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
+                    onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
+                    trailing: Flexible(
+                      child: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
+                    ),
                   ),
                 ),
               ),
@@ -297,7 +309,9 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
         fileName = 'ssh_config-$stamp';
       } else {
         if (_encrypt || _secrets) {
-          if (_pass.text.length < 8) return setState(() => _error = 'Use a passphrase of at least 8 characters.');
+          // A file with every password and key in it must resist guessing.
+          final min = _secrets ? BackupService.minSecretsPassphraseLength : 8;
+          if (_pass.text.length < min) return setState(() => _error = 'Use a passphrase of at least $min characters.');
           if (_pass.text != _confirm.text) return setState(() => _error = 'Passphrases do not match.');
         }
         setState(() => _busy = true);
@@ -338,8 +352,9 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
             child: AppSelect<_ExportFormat>(
               value: _format,
               options: _ExportFormat.values,
-              label: (f) =>
-                  f == _ExportFormat.json ? 'handuLINK (JSON) — re-importable' : 'OpenSSH config — hosts only',
+              label: (f) => f == _ExportFormat.json
+                  ? '${AppIdentity.name} (JSON) — re-importable'
+                  : 'OpenSSH config — hosts only',
               onChanged: (v) => setState(() => _format = v ?? _ExportFormat.json),
             ),
           ),
@@ -353,16 +368,20 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
               'Includes connections, groups, snippets, port-forwarding rules, known hosts, terminal profiles and credential/key metadata.',
             ).xSmall().muted(),
             const SizedBox(height: Space.md),
-            Checkbox(
-              state: _encrypt || _secrets ? CheckboxState.checked : CheckboxState.unchecked,
-              onChanged: _secrets ? null : (s) => setState(() => _encrypt = s == CheckboxState.checked),
-              trailing: Flexible(child: const Text('Encrypt with a passphrase (AES-256-GCM, Argon2id)').small()),
+            ToggleSemantics(
+              child: Checkbox(
+                state: _encrypt || _secrets ? CheckboxState.checked : CheckboxState.unchecked,
+                onChanged: _secrets ? null : (s) => setState(() => _encrypt = s == CheckboxState.checked),
+                trailing: Flexible(child: const Text('Encrypt with a passphrase (AES-256-GCM, Argon2id)').small()),
+              ),
             ),
             const SizedBox(height: Space.sm),
-            Checkbox(
-              state: _secrets ? CheckboxState.checked : CheckboxState.unchecked,
-              onChanged: (s) => setState(() => _secrets = s == CheckboxState.checked),
-              trailing: Flexible(child: const Text('Include saved passwords and private keys').small()),
+            ToggleSemantics(
+              child: Checkbox(
+                state: _secrets ? CheckboxState.checked : CheckboxState.unchecked,
+                onChanged: (s) => setState(() => _secrets = s == CheckboxState.checked),
+                trailing: Flexible(child: const Text('Include saved passwords and private keys').small()),
+              ),
             ),
             if (_secrets)
               const Padding(
@@ -401,9 +420,10 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
                   ),
                 ],
               ),
-              const Text('The passphrase cannot be recovered. Without it the export cannot be opened.')
-                  .xSmall()
-                  .muted(),
+              Text(
+                '${_secrets ? 'Use at least ${BackupService.minSecretsPassphraseLength} characters. ' : ''}'
+                'The passphrase cannot be recovered. Without it the export cannot be opened.',
+              ).xSmall().muted(),
             ],
           ],
           if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],
@@ -418,7 +438,7 @@ Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
   final content = await guarded(
     context,
     () => withPickedFile(
-      title: 'Select a handuLINK export',
+      title: 'Select a ${AppIdentity.name} export',
       extensions: const ['json'],
       read: (path) async {
         final f = File(path);
@@ -469,6 +489,7 @@ class JsonImportDialog extends ConsumerStatefulWidget {
 class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
   bool _replace = false;
   bool _knownHosts = false;
+  bool _startupCommands = false;
   bool _busy = false;
   ImportSummary? _result;
 
@@ -477,7 +498,12 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
     try {
       final r = await ref
           .read(backupServiceProvider)
-          .apply(widget.preview, replaceExisting: _replace, importKnownHosts: _knownHosts);
+          .apply(
+            widget.preview,
+            replaceExisting: _replace,
+            importKnownHosts: _knownHosts,
+            keepStartupCommands: _startupCommands,
+          );
       if (mounted) setState(() => _result = r);
     } on Object catch (e) {
       if (mounted) showError(context, e, title: 'Import failed');
@@ -513,6 +539,8 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
     final preview = widget.preview;
     final existing = preview.existingTotal;
     final hosts = preview.knownHosts;
+    final pins = preview.pinnedCertificates;
+    final commands = preview.startupCommands;
     return AppDialog(
       title: 'Import',
       subtitle: widget.fileName,
@@ -559,12 +587,18 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
                   : 'Records with the same ids are skipped; yours stay as they are.',
             ).xSmall().muted(),
           ],
-          if (hosts > 0) ...[
+          if (hosts > 0 || pins > 0) ...[
             const SizedBox(height: Space.md),
-            Checkbox(
-              state: _knownHosts ? CheckboxState.checked : CheckboxState.unchecked,
-              onChanged: (s) => setState(() => _knownHosts = s == CheckboxState.checked),
-              trailing: Flexible(child: Text('Trust the $hosts host keys in the file').small()),
+            ToggleSemantics(
+              child: Checkbox(
+                state: _knownHosts ? CheckboxState.checked : CheckboxState.unchecked,
+                onChanged: (s) => setState(() => _knownHosts = s == CheckboxState.checked),
+                trailing: Flexible(
+                  child: Text(
+                    'Trust the ${[if (hosts > 0) '$hosts host keys', if (pins > 0) '$pins endpoint certificates'].join(' and ')} in the file',
+                  ).small(),
+                ),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.only(top: Space.xs, left: 28),
@@ -575,6 +609,34 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
                     '${preview.unsafeKnownHosts} with wildcards, lists or "!" will be skipped.',
                 ].join(' '),
               ).xSmall().muted(),
+            ),
+          ],
+          if (commands.isNotEmpty) ...[
+            const SizedBox(height: Space.md),
+            Text(
+              '${commands.length} new ${commands.length == 1 ? 'connection runs a command' : 'connections run commands'} '
+              'as soon as a terminal to ${commands.length == 1 ? 'it' : 'them'} opens:',
+            ).small(),
+            const SizedBox(height: Space.xs),
+            for (final c in commands.take(20))
+              Padding(
+                padding: const EdgeInsets.only(left: Space.sm, bottom: Space.xs),
+                child: Text(
+                  '${c.name}: ${c.command}',
+                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                ),
+              ),
+            if (commands.length > 20) Text('…and ${commands.length - 20} more').xSmall().muted(),
+            Checkbox(
+              state: _startupCommands ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _startupCommands = s == CheckboxState.checked),
+              trailing: Flexible(child: const Text('Keep startup commands from this file').small()),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs, left: 28),
+              child: const Text('Only if you trust the file. Otherwise these connections come in without them.')
+                  .xSmall()
+                  .muted(),
             ),
           ],
           if (preview.counts[ImportKind.forwards]! > 0) ...[

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -134,6 +135,15 @@ void main() {
         },
       );
       expect(assetFor(r, InstallKind.deb, arch: 'arm64'), isNull);
+      expect(assetFor(r, InstallKind.tarball, arch: null), isNull, reason: 'no release is built for this CPU');
+      expect(assetFor(r, InstallKind.windowsSetup, arch: null)?.name, 'handu-link-0.2.0-windows-x64-setup.exe');
+    });
+
+    test('a Linux copy picks the file built for its own CPU', () {
+      expect(linuxArch(Abi.linuxX64), 'x64');
+      expect(linuxArch(Abi.linuxArm64), 'arm64');
+      expect(linuxArch(Abi.linuxRiscv64), isNull);
+      expect(linuxArch(Abi.linuxArm), isNull);
     });
 
     test('only a file named with the version of the release is picked', () {
@@ -165,9 +175,62 @@ void main() {
       );
       const exe = '/opt/handu-link/handu_link';
       expect(linuxInstallKind({}, exe, (p) => p.endsWith('handu-link.list')), InstallKind.deb);
-      expect(linuxInstallKind({}, exe, (p) => p == '/usr/bin/rpm'), InstallKind.rpm);
-      expect(linuxInstallKind({}, '/home/u/hcm/handu_link', (p) => p.endsWith('flutter_assets')), InstallKind.tarball);
+      expect(linuxInstallKind({}, exe, (p) => p == '/usr/bin/rpm' || p == '/usr/bin/dnf'), InstallKind.rpm);
+      expect(
+        linuxInstallKind(
+          {},
+          '/home/u/hcm/handu_link',
+          (p) => p.endsWith('flutter_assets'),
+          entries: (_) => _bundle,
+          writable: (_) => true,
+        ),
+        InstallKind.tarball,
+      );
       expect(linuxInstallKind({}, '/home/u/src/build/x', none), InstallKind.manual);
+    });
+
+    test('an RPM install updates itself only where dnf installs it', () {
+      expect(linuxInstallKind({}, '/opt/handu-link/handu_link', (p) => p == '/usr/bin/rpm'), InstallKind.manual);
+    });
+
+    test('an unpacked archive updates itself only from a folder of its own that can be changed', () {
+      bool bundle(String p) => p.endsWith('flutter_assets');
+      bool yes(String _) => true;
+      InstallKind kind(String exe, {List<String>? Function(String)? entries, bool Function(String)? writable}) =>
+          linuxInstallKind({}, exe, bundle, entries: entries ?? (_) => _bundle, writable: writable ?? yes);
+
+      expect(kind('/home/u/hcm/handu_link'), InstallKind.tarball);
+      // Unpacked next to other files, which replacing the folder would delete.
+      expect(kind('/home/u/bin/handu_link', entries: (_) => [..._bundle, 'notes.txt']), InstallKind.manual);
+      expect(kind('/home/u/hcm/handu_link', entries: (_) => null), InstallKind.manual, reason: 'not readable');
+      expect(kind('/home/u/hcm/handu_link', writable: (p) => p != '/home/u'), InstallKind.manual);
+      // A release build of the source: replacing it would swap a developer's build.
+      expect(kind('/home/u/src/build/linux/x64/release/bundle/handu_link'), InstallKind.manual);
+    });
+
+    test('the folder of an unpacked archive is read as it is on disk', () {
+      final dir = Directory.systemTemp.createTempSync('hcm-bundle');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      for (final name in _bundle) {
+        Directory(p.join(dir.path, name)).createSync();
+      }
+      expect(folderEntries(dir.path), unorderedEquals(_bundle));
+      expect(folderEntries(p.join(dir.path, 'missing')), isNull);
+      expect(isWritable(dir.path), isTrue);
+      expect(isWritable(p.join(dir.path, 'missing')), isFalse);
+    });
+
+    test('a Mac app updates itself only from a folder that can be changed, not a disk image or quarantine', () {
+      bool yes(String _) => true;
+      const app = '/Applications/handuLINK.app/Contents/MacOS/handuLINK';
+      expect(macInstallKind(app, yes), InstallKind.macDmg);
+      expect(macInstallKind('/Volumes/handuLINK/handuLINK.app/Contents/MacOS/handuLINK', yes), InstallKind.manual);
+      expect(
+        macInstallKind('/private/var/folders/x/T/AppTranslocation/0A1B/d/handuLINK.app/Contents/MacOS/handuLINK', yes),
+        InstallKind.manual,
+      );
+      expect(macInstallKind(app, (p) => p != '/Applications'), InstallKind.manual);
+      expect(macInstallKind('/usr/local/bin/handuLINK', yes), InstallKind.manual);
     });
 
     test('APPIMAGE counts only when the app runs from inside that AppImage', () {
@@ -208,6 +271,139 @@ void main() {
     test('SHA256SUMS lines are read as sha256sum writes them', () {
       final sums = parseSha256Sums('${'a' * 64}  one.deb\n${'B' * 64} *two.rpm\nrubbish\n');
       expect(sums, {'one.deb': 'a' * 64, 'two.rpm': 'b' * 64});
+    });
+  });
+
+  group('putting an update in place', () {
+    late Directory dir;
+    setUp(() => dir = Directory.systemTemp.createTempSync('hcm-helper'));
+    tearDown(() => dir.deleteSync(recursive: true));
+
+    /// A copy of the app in [folder] that, when started, notes its [version].
+    void app(String folder, String version) {
+      Directory(p.join(folder, 'lib')).createSync(recursive: true);
+      Directory(p.join(folder, 'data')).createSync();
+      File(p.join(folder, 'handu_link'))
+        ..writeAsStringSync('#!/bin/sh\necho $version > ${p.join(dir.path, 'started')}\n')
+        ..createSync();
+      Process.runSync('chmod', ['755', p.join(folder, 'handu_link')]);
+    }
+
+    /// Runs the helper for [archive] and waits for the app it starts.
+    Future<String?> run(String archive) async {
+      final download = Directory(p.join(dir.path, 'download'))..createSync();
+      final script = UpdateInstaller.tarballScript(
+        archive: archive,
+        download: download.path,
+        folder: p.join(dir.path, 'apps', 'hcm'),
+        marker: p.join(dir.path, 'update-failed'),
+      );
+      final result = await Process.run('/bin/sh', ['-c', script]);
+      expect(result.exitCode, 0, reason: '${result.stderr}');
+      expect(download.existsSync(), isFalse, reason: 'the download is deleted');
+      final started = File(p.join(dir.path, 'started'));
+      for (var i = 0; i < 50 && !started.existsSync(); i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+      return started.existsSync() ? started.readAsStringSync().trim() : null;
+    }
+
+    String archive(void Function(String root) fill) {
+      final root = Directory(p.join(dir.path, 'archive'))..createSync();
+      fill(root.path);
+      final file = p.join(dir.path, 'new.tar.gz');
+      Process.runSync('tar', ['-czf', file, '-C', root.path, '.']);
+      return file;
+    }
+
+    List<String> apps() => [for (final e in Directory(p.join(dir.path, 'apps')).listSync()) p.basename(e.path)];
+
+    test('an archive replaces the folder the app runs from, and the new version starts', () async {
+      app(p.join(dir.path, 'apps', 'hcm'), 'old');
+      final file = archive((root) => app(p.join(root, 'handu-link-0.2.0-linux-x64'), 'new'));
+      expect(await run(file), 'new');
+      expect(apps(), ['hcm'], reason: 'nothing is left beside it');
+      expect(File(p.join(dir.path, 'update-failed')).existsSync(), isFalse);
+    }, skip: Platform.isLinux ? false : 'the archive is the Linux package');
+
+    test('a broken archive leaves the app as it was, says so, and starts it again', () async {
+      app(p.join(dir.path, 'apps', 'hcm'), 'old');
+      final file = archive((root) => Directory(p.join(root, 'handu-link-0.2.0-linux-x64')).createSync());
+      expect(await run(file), 'old');
+      expect(apps(), ['hcm']);
+      expect(File(p.join(dir.path, 'update-failed')).existsSync(), isTrue);
+    }, skip: Platform.isLinux ? false : 'the archive is the Linux package');
+
+    test('neither helper replaces a fixed ".old" path, and both put the app back if the new one fails', () {
+      const folder = '/home/u/hcm';
+      final tarball = UpdateInstaller.tarballScript(
+        archive: '/tmp/x/new.tar.gz',
+        download: '/tmp/x',
+        folder: folder,
+        marker: '/data/update-failed',
+      );
+      expect(tarball, isNot(contains("'$folder.old'")));
+      expect(tarball, contains('mv "\$old/app" \'$folder\''));
+      expect(tarball, isNot(contains('exit')), reason: 'the app is always started again');
+      expect(tarball.trim().split('\n').last, startsWith("nohup '$folder/handu_link'"));
+
+      const bundle = '/Applications/handuLINK.app';
+      final mac = UpdateInstaller.macScript(
+        image: '/tmp/x/new.dmg',
+        download: '/tmp/x',
+        bundle: bundle,
+        marker: '/data/update-failed',
+      );
+      expect(mac, isNot(contains("'$bundle.old'")));
+      expect(mac, contains('mv "\$old/app" \'$bundle\''));
+      expect(mac, contains(": > '/data/update-failed'"));
+      expect(mac, isNot(contains('exit')));
+      expect(mac.trim().split('\n').last, "open '$bundle'");
+    });
+
+    group('a package', () {
+      late StagedUpdate staged;
+      setUp(() async {
+        final folder = Directory(p.join(dir.path, 'download'))..createSync();
+        final file = File(p.join(folder.path, 'handu-link-0.2.0-linux-x64.deb'))..writeAsBytesSync([1, 2, 3]);
+        staged = StagedUpdate(file: file, sha256: await sha256OfFile(file), size: 3);
+      });
+
+      test('installed without a password prompt says how to install it from a terminal, and is kept', () async {
+        final calls = <List<String>>[];
+        final installer = UpdateInstaller(
+          run: (exe, args) async {
+            calls.add([exe, ...args]);
+            return ProcessResult(0, 127, '', 'Error executing command as another user: Not authorized');
+          },
+        );
+        await expectLater(
+          installer.install(InstallKind.deb, staged),
+          throwsA(
+            isA<AppException>()
+                .having((e) => e.message, 'message', contains('administrator rights'))
+                .having((e) => e.hint, 'hint', contains('sudo apt-get install ${staged.file.path}')),
+          ),
+        );
+        expect(calls.single.take(2), ['pkexec', 'apt-get']);
+        expect(staged.file.existsSync(), isTrue);
+      });
+
+      test('cancelled at the password prompt, is deleted', () async {
+        final calls = <List<String>>[];
+        final installer = UpdateInstaller(
+          run: (exe, args) async {
+            calls.add([exe, ...args]);
+            return ProcessResult(0, 126, '', '');
+          },
+        );
+        await expectLater(
+          installer.install(InstallKind.rpm, staged),
+          throwsA(isA<AppException>().having((e) => e.message, 'message', 'Installing was cancelled.')),
+        );
+        expect(calls.single.take(2), ['pkexec', 'dnf']);
+        expect(staged.file.existsSync(), isFalse);
+      });
     });
   });
 
@@ -466,6 +662,8 @@ void main() {
       String Function()? running,
       Directory? root,
       UpdateInstaller? installer,
+      String? arch = 'x64',
+      String? marker,
     }) {
       final env = TestEnv();
       final c = ProviderContainer(
@@ -477,6 +675,8 @@ void main() {
           installKindProvider.overrideWithValue(InstallKind.deb),
           if (root != null) updateStagingRootProvider.overrideWithValue(() async => root),
           if (installer != null) updateInstallerProvider.overrideWithValue(installer),
+          linuxArchProvider.overrideWithValue(arch),
+          updateFailureMarkerProvider.overrideWithValue(marker),
         ],
       );
       addTearDown(() async {
@@ -508,6 +708,22 @@ void main() {
       expect(c.read(updateProvider).phase, UpdatePhase.upToDate);
       await c.read(updateProvider.notifier).check();
       expect(c.read(updateProvider).phase, UpdatePhase.available);
+    });
+
+    test('a failed update the helper left word of is reported once at the next start', () async {
+      final dir = Directory.systemTemp.createTempSync('hcm-marker');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final marker = File(p.join(dir.path, 'update-failed'))..writeAsStringSync('');
+      final c = container(_Source(null), marker: marker.path);
+      c.read(updateProvider.notifier).start();
+      final s = c.read(updateProvider);
+      expect((s.phase, s.lastInstallFailed), (UpdatePhase.failed, true));
+      expect(s.error?.message, contains('could not be installed'));
+      expect(marker.existsSync(), isFalse);
+
+      final again = container(_Source(null), marker: marker.path);
+      again.read(updateProvider.notifier).start();
+      expect(again.read(updateProvider).lastInstallFailed, isFalse);
     });
 
     test('a failed automatic check stays quiet; a check the user asked for says why', () async {
@@ -547,6 +763,17 @@ void main() {
         expect(p.basename(staged.folder.path), startsWith(UpdateDownloader.folderPrefix));
         expect(staged.file.readAsBytesSync(), [1, 2, 3, 4]);
         if (!Platform.isWindows) expect(staged.folder.statSync().mode & 0x1ff, 0x1c0);
+      });
+
+      test('a Linux copy on a CPU the release has no file for cannot update itself', () async {
+        final installer = _Installer();
+        final s = await source();
+        final c = container(s, root: root, installer: installer, arch: 'arm64');
+        await c.read(updateProvider.notifier).check();
+        expect(await c.read(updateProvider.notifier).install(), isNull);
+        expect(c.read(updateProvider).error?.message, contains('cannot update itself'));
+        expect(s.limits, isEmpty, reason: 'nothing was downloaded');
+        expect(installer.got, isNull);
       });
 
       test('a release that is no longer newer than the running version is not installed', () async {
@@ -610,3 +837,6 @@ class _FailingSource extends _Source {
   @override
   Future<ReleaseInfo?> latest() async => throw AppException(FailureKind.network, 'offline');
 }
+
+/// What a Linux release bundle holds.
+const _bundle = ['handu_link', 'lib', 'data'];

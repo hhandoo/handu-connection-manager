@@ -53,8 +53,15 @@ class SshTarget {
   /// and fall back to password / keyboard-interactive prompts.
   final bool tryAgentAndPassword;
 
-  /// Key used to cache session-only secrets for this target.
-  String get cacheKey => profileId ?? (sftpProfileId != null ? 'sftp:$sftpProfileId' : '$username@$host:$port');
+  /// Key used to cache session-only secrets for this target. It names the
+  /// address as well, so a password typed for a saved record is not offered
+  /// once the record points at another server or account.
+  String get cacheKey {
+    final address = '$username@${host.toLowerCase()}:$port';
+    if (profileId != null) return '$profileId|$address';
+    if (sftpProfileId != null) return 'sftp:$sftpProfileId|$address';
+    return address;
+  }
 
   /// Saved in the app, so a password typed for it may be remembered.
   bool get isSaved => profileId != null || sftpProfileId != null;

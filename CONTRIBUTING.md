@@ -20,12 +20,12 @@ Security problems go privately to the maintainer instead: see
 
 Use the **Feature request** form. Say what you're trying to do, not only the
 feature you have in mind: there may be a simpler way. Check the
-[roadmap](IMPLEMENTATION_ROADMAP.md) and [feature matrix](FEATURE_MATRIX.md)
+[roadmap](docs/project/IMPLEMENTATION_ROADMAP.md) and [feature matrix](docs/project/FEATURE_MATRIX.md)
 first, in case it's already planned.
 
 ## Changing the code
 
-1. Set up Flutter and your platform's tools: [DEVELOPMENT.md](DEVELOPMENT.md).
+1. Set up Flutter and your platform's tools: [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 2. Fork the repository and create a branch from `dev`, where development
    happens. Open your pull request into `dev`; `dev` goes into `main` (and a
    release) through its own pull request.
@@ -67,15 +67,15 @@ merged.
 - **Ask before destroying.** Anything that deletes data or changes a server in
   a way that can't be undone asks first.
 - **Database changes need a migration** and a test that upgrades a real old
-  database: see "Database changes" in [DEVELOPMENT.md](DEVELOPMENT.md).
+  database: see "Database changes" in [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - **Don't claim more than you tested.** If something only works on the
   platforms you tried, say which in the pull request, and update
-  [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md).
+  [DEVELOPMENT_STATUS.md](docs/project/DEVELOPMENT_STATUS.md).
 
 ### Style
 
 - Follow the existing structure: one folder per feature under `lib/features`,
-  logic at the top and widgets in `ui/`. [ARCHITECTURE.md](ARCHITECTURE.md)
+  logic at the top and widgets in `ui/`. [ARCHITECTURE.md](docs/ARCHITECTURE.md)
   explains the layers.
 - Lines up to 120 characters (`dart format` applies this), and no analyzer warnings.
 - Interface text is short, plain and specific: "Couldn't connect: the server

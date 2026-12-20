@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:handu_link/app/app.dart';
 import 'package:handu_link/app/router.dart';
+import 'package:handu_link/core/security/private_files.dart';
 import 'package:handu_link/core/utilities/cancellation.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/server_monitoring/metrics_collector.dart';
@@ -14,6 +15,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
+import '../support/saving_file_picker.dart';
 import '../support/test_env.dart';
 
 /// A busy little web server: figures move a little with every reading, so
@@ -363,6 +365,25 @@ void main() {
     await tester.tap(find.text('Resume'));
     await settle(tester);
     expect(source.polls, polls + 1);
+    await finish(tester, env);
+  });
+
+  testApp('exported figures are saved readable by this user only', (tester) async {
+    final picker = SavingFilePicker.install(tester);
+    final env = await pumpApp(
+      tester,
+      location: '/monitor?server=web',
+      settings: watching,
+      before: _servers,
+      overrides: [monitorSourceProvider.overrideWithValue(_Source())],
+    );
+    await readings(tester, 3);
+    await tester.tap(find.text('Export…'));
+    await settle(tester);
+    await tester.tap(find.text('Save…'));
+    await settle(tester);
+    expect(picker.saved.single, endsWith('.csv'));
+    if (PrivateFiles.applies) expect(await picker.modeOfSaved(tester), 0x180);
     await finish(tester, env);
   });
 

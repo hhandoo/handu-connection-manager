@@ -124,11 +124,16 @@ class CapabilityRegistry {
 
   CapabilityStatus status(Capability c) {
     CapabilityStatus no(String why) => CapabilityStatus(c, SupportLevel.unsupported, why);
-    CapabilityStatus tool(List<String> programs, String found, String missing) {
+    // Not built yet. The programs it would use are still looked for, so the
+    // page can say what is installed, but a program alone is no feature.
+    CapabilityStatus planned(List<String> programs, String uses) {
       final hit = findAny(programs);
-      return hit == null
-          ? CapabilityStatus(c, SupportLevel.needsTool, missing, tools: programs)
-          : CapabilityStatus(c, SupportLevel.available, '$found ($hit).', tools: programs);
+      return CapabilityStatus(
+        c,
+        SupportLevel.planned,
+        hit == null ? 'Not available yet; it would use $uses.' : 'Not available yet; it would use $uses ($hit).',
+        tools: programs,
+      );
     }
 
     final android = os == HostOs.android;
@@ -172,58 +177,36 @@ class CapabilityRegistry {
             : CapabilityStatus(c, SupportLevel.available, 'Any folder your account can read.');
       case Capability.serialPorts:
         if (android || os == HostOs.windows) return no('Serial lines are supported on Linux and macOS only.');
-        return tool(['stty'], 'Uses stty', 'Needs the stty program.');
+        return planned(['stty'], 'stty');
       case Capability.remoteDesktop:
         return switch (os) {
           HostOs.android => no('Use an RDP app on Android.'),
-          HostOs.windows => tool(
-            ['mstsc'],
-            'Uses Remote Desktop Connection',
-            'Remote Desktop Connection (mstsc) was not found.',
-          ),
-          HostOs.macos => tool(
-            ['open'],
-            'Opens .rdp files with the Windows App or Microsoft Remote Desktop',
-            'The open command was not found.',
-          ),
-          HostOs.linux => tool(
-            ['xfreerdp3', 'xfreerdp', 'wlfreerdp', 'remmina'],
-            'Uses FreeRDP or Remmina',
-            'Install FreeRDP (xfreerdp) or Remmina.',
-          ),
+          HostOs.windows => planned(['mstsc'], 'Remote Desktop Connection'),
+          HostOs.macos => planned(['open'], 'the Windows App or Microsoft Remote Desktop'),
+          HostOs.linux => planned(['xfreerdp3', 'xfreerdp', 'wlfreerdp', 'remmina'], 'FreeRDP or Remmina'),
         };
       case Capability.mosh:
         if (android || os == HostOs.windows) return no('Mosh is supported on Linux and macOS only.');
-        final client = findExecutable('mosh-client');
-        if (client == null) {
-          return CapabilityStatus(
-            c,
-            SupportLevel.needsTool,
-            'Install mosh (mosh-client).',
-            tools: const ['mosh-client'],
-          );
-        }
-        return CapabilityStatus(c, SupportLevel.limited, 'mosh-client found; Mosh sessions need the local terminal.');
+        return planned(['mosh-client'], 'mosh-client');
       case Capability.localTerminal:
         if (android) return no('Android does not allow apps to run a system shell.');
         return CapabilityStatus(c, SupportLevel.planned, 'Not available yet; planned for Linux, macOS and Windows.');
       case Capability.localNetworkTools:
         if (android) return no('Run these checks from a server instead.');
-        return tool(
+        return planned(
           os == HostOs.windows ? ['ping', 'tracert'] : ['ping', 'traceroute', 'tracepath'],
-          'Uses the system tools',
-          'The ping program was not found.',
+          'the system ping and traceroute',
         );
       case Capability.ansible:
         if (android) return no('Ansible does not run on Android.');
         if (os == HostOs.windows) return no('Ansible does not run on Windows; use it from WSL or a server.');
-        return tool(['ansible-playbook'], 'Uses the installed Ansible', 'Install Ansible (ansible-playbook).');
+        return planned(['ansible-playbook'], 'the installed Ansible');
       case Capability.git:
         if (android) return no('Git is not available on Android.');
-        return tool(['git'], 'Uses the installed Git', 'Install Git.');
+        return planned(['git'], 'the installed Git');
       case Capability.rsync:
         if (android || os == HostOs.windows) return no('rsync is used on Linux and macOS only.');
-        return tool(['rsync'], 'Uses the installed rsync', 'Install rsync.');
+        return planned(['rsync'], 'the installed rsync');
       case Capability.mcpBridge:
         if (android) return no('MCP clients run on desktop computers.');
         return CapabilityStatus(c, SupportLevel.planned, 'Not available yet; planned for Linux, macOS and Windows.');

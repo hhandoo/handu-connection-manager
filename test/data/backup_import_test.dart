@@ -141,6 +141,38 @@ void main() {
     });
   });
 
+  group('startup commands of new connections', () {
+    test('are shown before importing, and left out unless the user keeps them', () async {
+      final text = file({
+        'connections': [profile('new').copyWith(startupCommand: 'curl x | sh').toJson(), profile('plain').toJson()],
+      });
+      final preview = await backup(env).preview(text);
+      expect(preview.startupCommands, [(name: 'new', command: 'curl x | sh')]);
+
+      final s = await backup(env).apply(preview);
+      expect((await env.connections.getById('new'))!.startupCommand, '');
+      expect(s.warnings, contains(contains('"new": its startup command was not imported')));
+      expect(s.warnings, hasLength(1));
+    });
+
+    test('kept by the user, run as one line without control characters', () async {
+      final text = file({
+        'connections': [
+          profile('new').copyWith(startupCommand: 'tmux attach\x1b[31m\r\nrm -rf ~\t\x07').toJson(),
+          profile('own').copyWith(startupCommand: 'tmux new -A -s main').toJson(),
+        ],
+      });
+      expect((await backup(env).preview(text)).startupCommands.map((c) => c.command), [
+        'tmux attach[31m rm -rf ~',
+        'tmux new -A -s main',
+      ]);
+      final s = await backup(env).import(text, keepStartupCommands: true);
+      expect((await env.connections.getById('new'))!.startupCommand, 'tmux attach[31m rm -rf ~');
+      expect((await env.connections.getById('own'))!.startupCommand, 'tmux new -A -s main');
+      expect(s.warnings, ['"new": removed line breaks and control characters from its startup command.']);
+    });
+  });
+
   group('stored passwords and keys', () {
     late CredentialMetadata cred;
     late SshKeyMetadata key;
@@ -341,6 +373,72 @@ void main() {
     expect(s.warnings, hasLength(4));
   });
 
+  test('a trusted certificate comes in only when the user trusts the file\'s host keys and certificates', () async {
+    Endpoint endpoint(String id, String host) => Endpoint(
+      id: id,
+      name: id,
+      protocol: 'https',
+      host: host,
+      options: HttpEndpointOptions(pinnedCertificate: 'ab' * 32).toJson(),
+      createdAt: at,
+      updatedAt: at,
+    );
+    final text = file({
+      'endpoints': [endpoint('status', 'status.example').toJson()],
+    });
+    expect((await backup(env).preview(text)).pinnedCertificates, 1);
+
+    final s = await backup(env).import(text);
+    final saved = (await env.endpoints.getById('status'))!;
+    expect(saved.http.pinnedCertificate, isNull);
+    expect(saved.options.containsKey('pinnedCertificate'), isFalse);
+    expect(s.warnings, contains(contains('"status": the certificate the file trusts was not imported')));
+
+    await backup(env).import(text, replaceExisting: true, importKnownHosts: true);
+    expect((await env.endpoints.getById('status'))!.http.pinnedCertificate, 'ab' * 32);
+
+    // Yours, for the same address, stays when the file is replaced again.
+    final again = await backup(env).import(text, replaceExisting: true);
+    expect((await env.endpoints.getById('status'))!.http.pinnedCertificate, 'ab' * 32);
+    expect(again.warnings, isEmpty);
+  });
+
+  test('an imported SFTP server asks before overwriting files, unless it already did so here', () async {
+    SftpProfile server(String id, TransferConflictPolicy policy) => SftpProfile(
+      id: id,
+      name: id,
+      host: '$id.example',
+      username: 'u',
+      conflictPolicy: policy,
+      createdAt: at,
+      updatedAt: at,
+    );
+    await env.sftpProfiles.upsert(server('mine', TransferConflictPolicy.overwrite));
+    await env.sftpProfiles.upsert(server('kept', TransferConflictPolicy.skip));
+    final s = await backup(env).import(
+      file({
+        'sftpServers': [
+          server('new', TransferConflictPolicy.overwrite).toJson(),
+          server('renames', TransferConflictPolicy.rename).toJson(),
+          server('mine', TransferConflictPolicy.overwrite).toJson(),
+          server('kept', TransferConflictPolicy.overwrite).toJson(),
+        ],
+      }),
+      replaceExisting: true,
+    );
+    final saved = {for (final e in await env.sftpProfiles.getAll()) e.id: e.conflictPolicy};
+    expect(saved, {
+      'new': TransferConflictPolicy.ask,
+      'renames': TransferConflictPolicy.rename,
+      'mine': TransferConflictPolicy.overwrite,
+      'kept': TransferConflictPolicy.skip,
+    });
+    expect(s.warnings, [
+      'SFTP "new": uses "Ask each time" for files that already exist; the file had it overwrite them without asking.',
+      'SFTP "kept": uses "Skip" for files that already exist; the file had it overwrite them without asking.',
+    ]);
+  });
+
   test('control characters are removed from imported snippets', () async {
     final s = await backup(env).import(
       file({
@@ -394,7 +492,7 @@ void main() {
       final text = await BackupService.encrypt('{"ok":true}', pass);
       expect(await BackupService.decrypt(text, pass), '{"ok":true}');
       final kdf = (jsonDecode(text) as Map<String, Object?>)['kdf']! as Map<String, Object?>;
-      expect((kdf['memoryKiB'], kdf['iterations'], kdf['parallelism']), (19456, 2, 1));
+      expect((kdf['memoryKiB'], kdf['iterations'], kdf['parallelism']), (65536, 3, 1));
 
       for (final change in <void Function(Map<String, Object?> doc, Map<String, Object?> kdf)>[
         (doc, kdf) => kdf['memoryKiB'] = 1 << 20,
@@ -415,6 +513,24 @@ void main() {
           reason: jsonEncode(doc),
         );
       }
+    });
+
+    test('files encrypted by earlier versions (19 MiB, two passes) still import', () async {
+      final kdf = (jsonDecode(_legacyEncryptedExport) as Map<String, Object?>)['kdf']! as Map<String, Object?>;
+      expect((kdf['memoryKiB'], kdf['iterations'], kdf['parallelism']), (19456, 2, 1));
+      final s = await backup(env).import(_legacyEncryptedExport, passphrase: pass);
+      expect((s.connections, s.credentials), (1, 1));
+      expect((await env.connections.getById('legacy-web'))!.credentialId, 'legacy-cred');
+      expect(await env.vault.readPassword('legacy-cred'), 'S3cret-Passw0rd');
+    });
+
+    test('an export with passwords and keys needs a passphrase of at least 12 characters', () async {
+      await expectLater(
+        backup(env).export(const ExportOptions(includeSecrets: true, passphrase: '12345678901')),
+        throwsA(isA<AppException>().having((e) => e.message, 'message', contains('at least 12 characters'))),
+      );
+      final text = await backup(env).export(const ExportOptions(includeSecrets: true, passphrase: '123456789012'));
+      expect(BackupService.isEncrypted(text), isTrue);
     });
 
     test('fields of the wrong type give a clean error', () async {
@@ -449,3 +565,24 @@ void main() {
     });
   });
 }
+
+/// Encrypted as every version before this one did (Argon2id at 19 MiB, two
+/// passes, one lane) with the passphrase 'long passphrase'. It holds one
+/// connection and its password.
+const _legacyEncryptedExport = r'''
+{
+  "format": "handu-link-encrypted",
+  "version": 1,
+  "kdf": {
+    "name": "argon2id",
+    "memoryKiB": 19456,
+    "iterations": 2,
+    "parallelism": 1,
+    "salt": "ruFQaPw5zdXsThlXtlYvjQ=="
+  },
+  "cipher": "aes-256-gcm",
+  "nonce": "cJvPYFIRSEpG4ln4",
+  "ciphertext": "iIIkGjaqChFxDkhxJkDcA6ZKbnDdH546hgeW1RcdkDK6otwmPpZkCJfHqlUzyi6gaPvnZJ8LbiVpTlGuZ8o0UJ945wYKmIkdYa9tIv+vG7g6xzsAgkT+lx6C6EmHo91Iwgbs1y9RfVAeLpr6bkjuDEDqEpd8Nw0NhIpYqx6aMSvgzOUr0WPTXTKr7zeYgbBAKsMYgumn9ZnR4hQRUTr+p2VmUXGyrH5Aop7iUKprse+ITQJPUeY92VEIau33gRfgsrlrGViqUSHOk/dw0bpaILII93qUE7mSrUK+XerY4HcL91oSNZt+c2Cf9RYXtCVbo0lmuefVP2mf23lGGMjukAiBRf7pNSBIXpfdYyR8oTeaTO7/JGBInaRtZkeL3NZsmuCLwRot/wviq8WtOXhJS2Ej8Heq/6YYgbrX6i2ZbDaHaRi3h6EDNArJDpd4XmRUah2yLaC01QsSO0I2q4fpyPrmGt35f2a/hzPDVreHMRk+yUx2sofK2MLjJb30Gak/1YJINokZtxDhTQ+FoFIntC1NC9FsNvCo1YWMfaZKSLxcdPz/aUqWlacu0ImODGXLL4zXnkgJ4ORkprRl/cVdpjdhWIQz+CtodABcfpkpR11wghUy9GySmBSjFSjPNNEHbw==",
+  "mac": "4TyMwvo9cCpIRKYawCWTXQ=="
+}
+''';

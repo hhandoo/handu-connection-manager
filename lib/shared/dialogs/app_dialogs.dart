@@ -4,6 +4,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/errors/app_exception.dart';
 import '../layout.dart';
+import '../widgets/common.dart';
 import '../widgets/responsive.dart';
 
 /// Shows a modal dialog and resolves with the value passed to
@@ -91,12 +92,7 @@ class AppDialog extends StatelessWidget {
                           ],
                         ),
                       ),
-                      IconButton.ghost(
-                        icon: const Icon(LucideIcons.x, size: 15),
-                        size: ButtonSize.small,
-                        density: ButtonDensity.iconDense,
-                        onPressed: () => Navigator.of(context).pop(),
-                      ),
+                      IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: () => Navigator.of(context).pop()),
                     ],
                   ),
                 ),
@@ -254,16 +250,30 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
               Icon(icon, size: 16, color: isError ? theme.colorScheme.destructive : StatusColors.online),
               const SizedBox(width: Space.sm),
               Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [Text(message).small(), if (detail != null) Text(detail).xSmall().muted()],
+                // Read out as it appears: a failure is often reported only
+                // here, and an error toast goes away by itself.
+                child: Semantics(
+                  container: true,
+                  liveRegion: true,
+                  label: detail == null ? message : '$message. $detail',
+                  child: ExcludeSemantics(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [Text(message).small(), if (detail != null) Text(detail).xSmall().muted()],
+                    ),
+                  ),
                 ),
               ),
               const SizedBox(width: Space.sm),
-              GestureDetector(
-                onTap: overlay.close,
-                child: Icon(LucideIcons.x, size: 13, color: theme.colorScheme.mutedForeground),
+              Semantics(
+                container: true,
+                button: true,
+                label: 'Dismiss',
+                child: GestureDetector(
+                  onTap: overlay.close,
+                  child: Icon(LucideIcons.x, size: 13, color: theme.colorScheme.mutedForeground),
+                ),
               ),
             ],
           ),

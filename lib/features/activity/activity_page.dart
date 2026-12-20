@@ -5,6 +5,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/security/private_files.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../shared/dialogs/app_dialogs.dart';
@@ -133,17 +134,17 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
     );
     if (format == null || !mounted) return;
     final stamp = DateTime.now().toIso8601String().replaceAll(':', '-').substring(0, 19);
-    final saved = await guarded(
-      context,
-      () => saveTextAs(
+    final saved = await guarded(context, () async {
+      final where = await saveTextAs(
         fileName: 'handu-activity-$stamp.$format',
         title: 'Save activity',
         content: format == 'csv'
             ? ActivityExport.toCsv(events, serverNames: names)
             : ActivityExport.toJson(events, serverNames: names),
-      ),
-      errorTitle: 'Export failed',
-    );
+      );
+      await PrivateFiles.restrictSaved(where);
+      return where;
+    }, errorTitle: 'Export failed');
     if (saved != null && mounted) showSuccess(context, 'Saved to $saved');
   }
 

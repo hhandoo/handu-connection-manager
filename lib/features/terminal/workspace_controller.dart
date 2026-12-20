@@ -255,17 +255,6 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
   }
 
-  Future<bool> hasSavedLayout() async {
-    final raw = await ref.read(settingsRepositoryProvider).read(_layoutKey);
-    if (raw == null) return false;
-    try {
-      final tabs = (jsonDecode(raw) as Map<String, Object?>)['tabs'] as List<Object?>?;
-      return tabs != null && tabs.isNotEmpty;
-    } on Object {
-      return false;
-    }
-  }
-
   /// Recreates the saved layout, reconnecting each pane that refers to a
   /// saved connection profile. Panes without a profile are dropped.
   Future<int> restore() async {

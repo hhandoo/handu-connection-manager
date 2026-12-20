@@ -102,9 +102,23 @@ class SshAgentClient {
     } on AppException {
       rethrow;
     } on Object catch (e) {
-      throw AppException(FailureKind.authentication, 'Could not talk to the SSH agent: $e');
+      throw AppException(
+        FailureKind.authentication,
+        'Could not talk to the SSH agent: ${_describe(e)}',
+        cause: e,
+        hint: Platform.isWindows
+            ? 'Start the "OpenSSH Authentication Agent" service in Windows Services and add your key with ssh-add.'
+            : 'Check that ssh-agent is running and that SSH_AUTH_SOCK points to it, then add your key with ssh-add.',
+      );
     }
   }
+
+  /// The reason in plain words, without Dart's exception names.
+  static String _describe(Object e) => switch (e) {
+    StateError(:final message) => message,
+    FileSystemException(:final osError, :final message) => osError?.message ?? message,
+    _ => AppException.from(e).message,
+  };
 
   Future<Uint8List> _transactSocket(String path, Uint8List request) async {
     final socket = await Socket.connect(

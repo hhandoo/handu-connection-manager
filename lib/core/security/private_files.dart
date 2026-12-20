@@ -23,4 +23,11 @@ class PrivateFiles {
       // Best effort; see the class comment.
     }
   }
+
+  /// Restricts a file the user saved through the system's save dialog, which
+  /// writes it with the umask's permissions. [path] is what the dialog
+  /// returned: on Android a name to show rather than a path, left alone.
+  static Future<void> restrictSaved(String? path) async {
+    if (path != null && File(path).isAbsolute) await restrict([path]);
+  }
 }

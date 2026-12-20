@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 
+import '../core/platform/platform_info.dart';
 import 'configuration/app_identity.dart';
 
 /// The window's own background (see `AppWindow.configure`, the Linux runner
@@ -17,6 +18,9 @@ const splashLogoAsset = 'assets/branding/logo.png';
 /// (`tool/generate_icons.dart` makes it) draws it the same size in the same
 /// place, so the hand-over from it is not seen.
 const splashLogoSize = 152.0;
+
+/// Desktop windows have no Android hand-over to match, so the logo is larger.
+const desktopSplashLogoSize = 340.0;
 
 /// Shown from the first frame until the app is ready: the logo in the middle
 /// of the window, the app's name under it, and a thin moving bar if starting
@@ -59,6 +63,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
   @override
   Widget build(BuildContext context) {
     const gap = 22.0;
+    final logo = PlatformInfo.isAndroid ? splashLogoSize : desktopSplashLogoSize;
     return Semantics(
       label: '${AppIdentity.name} is starting',
       child: ColoredBox(
@@ -69,14 +74,14 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
             // Exactly in the middle, where Android's splash had it.
             Image.asset(
               splashLogoAsset,
-              width: splashLogoSize,
-              height: splashLogoSize,
+              width: logo,
+              height: logo,
               filterQuality: FilterQuality.medium,
               excludeFromSemantics: true,
               gaplessPlayback: true,
             ),
             Transform.translate(
-              offset: const Offset(0, splashLogoSize / 2 + gap + 14),
+              offset: Offset(0, logo / 2 + gap + 14),
               child: AnimatedOpacity(
                 opacity: _named ? 1 : 0,
                 duration: const Duration(milliseconds: 320),

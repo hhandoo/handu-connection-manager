@@ -20,7 +20,7 @@ void main() {
     final screen = tester.getRect(find.byType(SplashScreen));
     final box = tester.getRect(logo);
     expect(box.center, screen.center, reason: "where Android's own splash has it");
-    expect(box.size, const Size.square(splashLogoSize));
+    expect(box.size, const Size.square(desktopSplashLogoSize));
 
     final name = find.text(AppIdentity.name);
     expect(opacityOf(tester, name), 0);

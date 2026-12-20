@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/core/errors/app_exception.dart';
 import 'package:handu_link/core/security/command_policy.dart';
-import 'package:handu_link/core/security/network_policy.dart';
 import 'package:handu_link/core/security/path_guard.dart';
 import 'package:handu_link/core/security/redaction.dart';
 import 'package:handu_link/core/security/shell.dart';
@@ -17,19 +16,14 @@ void main() {
       expect(shellQuote('nginx.service'), 'nginx.service');
       expect(shellQuote('/var/log/syslog'), '/var/log/syslog');
       expect(shellQuote(''), "''");
-      expect(shellJoin(['ls', '-la', 'my dir']), "ls -la 'my dir'");
     });
 
     test('quotes are escaped', () {
       expect(shellQuote("it's"), r"'it'\''s'");
-      expect(powerShellQuote("it's"), "'it''s'");
-      expect(powerShellQuote('a\u2019b'), "'a\u2019\u2019b'");
-      expect(powerShellQuote(r'$env:PATH `whoami`'), r"'$env:PATH `whoami`'");
     });
 
     test('NUL is rejected', () {
       expect(() => shellQuote('a\u0000b'), throwsArgumentError);
-      expect(() => powerShellQuote('a\u0000b'), throwsArgumentError);
     });
 
     // The decisive check: a real POSIX shell receives exactly the value.
@@ -122,46 +116,6 @@ void main() {
   });
 
   group('validators', () {
-    test('process ids', () {
-      expect(Validators.pid('1'), isNull);
-      expect(Validators.pid('4194304'), isNull);
-      for (final bad in ['0', '-1', '1;id', '4194305', 'abc', '']) {
-        expect(Validators.pid(bad), isNotNull, reason: bad);
-      }
-    });
-
-    test('signals', () {
-      expect(Validators.signal('term'), isNull);
-      expect(Validators.signal('KILL'), isNull);
-      expect(Validators.signal('SEGV; id'), isNotNull);
-    });
-
-    test('systemd units', () {
-      for (final ok in ['nginx.service', 'getty@tty1.service', r'dev-disk-by\x2duuid.device', 'sshd']) {
-        expect(Validators.unitName(ok), isNull, reason: ok);
-      }
-      for (final bad in ['', '-H evil', 'a b', 'x;id', r'$(id)', 'a/b']) {
-        expect(Validators.unitName(bad), isNotNull, reason: bad);
-      }
-    });
-
-    test('docker names and images', () {
-      expect(Validators.dockerName('web-1'), isNull);
-      expect(Validators.dockerName('3f4e5d6c7b8a'), isNull);
-      expect(Validators.dockerName('-f'), isNotNull);
-      expect(Validators.dockerName('a b'), isNotNull);
-      expect(Validators.imageReference('registry.local:5000/team/app:1.2@sha256:abc'), isNull);
-      expect(Validators.imageReference('nginx'), isNull);
-      expect(Validators.imageReference('--privileged'), isNotNull);
-      expect(Validators.imageReference('a//b'), isNotNull);
-    });
-
-    test('kubernetes names', () {
-      expect(Validators.kubernetesName('my-app.v1'), isNull);
-      expect(Validators.kubernetesName('MyApp'), isNotNull);
-      expect(Validators.kubernetesName('-x'), isNotNull);
-    });
-
     test('hosts and addresses', () {
       for (final ok in [
         'example.com',
@@ -242,20 +196,6 @@ void main() {
       for (final open in ['0.0.0.0', '192.168.1.5', '::', 'example.com']) {
         expect(Validators.isLoopback(open), isFalse, reason: open);
       }
-    });
-
-    test('remote paths', () {
-      expect(Validators.remotePath('/var/log'), isNull);
-      expect(Validators.remotePath('var/log'), isNotNull);
-      expect(Validators.remotePath('/a\nb'), isNotNull);
-    });
-
-    test('ensure throws a validation error', () {
-      expect(
-        () => Validators.ensure(Validators.pid('x')),
-        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
-      );
-      Validators.ensure(null);
     });
   });
 
@@ -590,71 +530,6 @@ void main() {
         'before\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nx\n-----END PGP PRIVATE KEY BLOCK-----\nafter',
       );
       expect(out, 'before\n$redactedMarker(private key)\nafter');
-    });
-  });
-
-  group('local network policy', () {
-    bool local(String a) => LocalNetworkPolicy.isLocalAddress(InternetAddress(a));
-
-    test('local addresses', () {
-      for (final a in [
-        '127.0.0.1',
-        '127.8.9.10',
-        '10.1.2.3',
-        '172.16.0.1',
-        '172.31.255.254',
-        '192.168.1.20',
-        '169.254.10.1',
-        '100.64.0.1',
-        '100.127.255.254',
-        '::1',
-        'fe80::1',
-        'fd12:3456::1',
-        'fc00::1',
-        '::ffff:192.168.0.1',
-      ]) {
-        expect(local(a), isTrue, reason: a);
-      }
-    });
-
-    test('public and unspecified addresses', () {
-      for (final a in [
-        '8.8.8.8',
-        '172.32.0.1',
-        '172.15.255.255',
-        '192.169.0.1',
-        '100.128.0.1',
-        '0.0.0.0',
-        '::',
-        '2001:4860:4860::8888',
-        '::ffff:8.8.8.8',
-        'fec0::1',
-      ]) {
-        expect(local(a), isFalse, reason: a);
-      }
-    });
-
-    test('names are checked after resolution', () async {
-      Future<List<InternetAddress>> fake(String host) async => switch (host) {
-        'ollama.lan' => [InternetAddress('192.168.1.5')],
-        'mixed.example' => [InternetAddress('10.0.0.2'), InternetAddress('203.0.113.9')],
-        _ => throw const SocketException('no such host'),
-      };
-      expect((await LocalNetworkPolicy.resolveLocal('ollama.lan', lookup: fake)).single.address, '192.168.1.5');
-      expect((await LocalNetworkPolicy.resolveLocal('127.0.0.1', lookup: fake)).single.address, '127.0.0.1');
-      expect((await LocalNetworkPolicy.resolveLocal('[::1]', lookup: fake)).single.address, '::1');
-      await expectLater(
-        LocalNetworkPolicy.resolveLocal('mixed.example', lookup: fake),
-        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
-      );
-      await expectLater(
-        LocalNetworkPolicy.resolveLocal('api.example.com', lookup: fake),
-        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.network)),
-      );
-      await expectLater(
-        LocalNetworkPolicy.resolveLocal('8.8.8.8', lookup: fake),
-        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
-      );
     });
   });
 }

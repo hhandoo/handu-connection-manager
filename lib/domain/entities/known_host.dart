@@ -46,8 +46,6 @@ class KnownHost {
   final DateTime createdAt;
   final DateTime? lastSeenAt;
 
-  bool get isHashed => hostPattern.startsWith('|1|');
-
   KnownHost copyWith({DateTime? Function()? lastSeenAt, String? comment}) => KnownHost(
     id: id,
     hostPattern: hostPattern,

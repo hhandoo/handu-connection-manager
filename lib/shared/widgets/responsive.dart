@@ -98,19 +98,37 @@ class ChoiceStrip<T> extends StatelessWidget {
 
 /// Opens [items] as a menu. The touch replacement for a right-click.
 class MenuIconButton extends StatelessWidget {
-  const MenuIconButton({super.key, required this.items, this.icon = LucideIcons.ellipsisVertical, this.size = 18});
+  const MenuIconButton({
+    super.key,
+    required this.items,
+    this.icon = LucideIcons.ellipsisVertical,
+    this.size = 18,
+    this.tooltip = 'More actions',
+  });
   final List<MenuItem> Function() items;
   final IconData icon;
   final double size;
 
+  /// Shown on hover, and the button's name for screen readers.
+  final String tooltip;
+
   @override
-  Widget build(BuildContext context) => Builder(
-    builder: (context) => IconButton.ghost(
-      icon: Icon(icon, size: size),
-      density: ButtonDensity.icon,
-      onPressed: () => showDropdown<void>(
-        context: context,
-        builder: (_) => DropdownMenu(children: items()),
+  Widget build(BuildContext context) => Tooltip(
+    tooltip: (_) => TooltipContainer(child: Text(tooltip)),
+    child: MergeSemantics(
+      child: Semantics(
+        button: true,
+        label: tooltip,
+        child: Builder(
+          builder: (context) => IconButton.ghost(
+            icon: Icon(icon, size: size),
+            density: ButtonDensity.icon,
+            onPressed: () => showDropdown<void>(
+              context: context,
+              builder: (_) => DropdownMenu(children: items()),
+            ),
+          ),
+        ),
       ),
     ),
   );

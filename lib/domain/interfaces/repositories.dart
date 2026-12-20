@@ -120,22 +120,11 @@ abstract interface class ActivityRepository {
   Future<void> clear();
 }
 
+/// Jobs saved by versions that had the job engine (0.2.0 to 0.3.0); only
+/// retention prunes them now.
 abstract interface class JobRepository {
-  Future<void> upsert(JobRecord job);
-  Future<JobRecord?> get(String id);
-  Stream<List<JobRecord>> watchRecent({int limit = 200});
-  Stream<JobRecord?> watch(String id);
-  Future<List<JobRecord>> inStates(Set<JobState> states);
-  Future<void> appendLog(String jobId, JobLogLevel level, String message, {DateTime? at});
-
-  /// Appends several lines in one transaction.
-  Future<void> appendLogs(String jobId, List<({JobLogLevel level, String message, DateTime at})> lines);
-  Stream<List<JobLogEntry>> watchLog(String jobId, {int limit = 2000});
-  Future<List<JobLogEntry>> log(String jobId, {int? limit});
-
   /// Removes finished jobs (and their logs) that ended before [cutoff].
   Future<int> deleteFinishedBefore(DateTime cutoff);
-  Future<void> delete(String id);
 }
 
 abstract interface class MetricRepository {

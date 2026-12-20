@@ -24,6 +24,10 @@ Future<void> openReleasePage(BuildContext context, ReleaseInfo? release) => guar
 /// closes this one.
 Future<void> runUpdate(BuildContext context, WidgetRef ref) async {
   final controller = ref.read(updateProvider.notifier);
+  // Asked before anything starts: once the installer runs, the app closes
+  // whatever is answered.
+  if (controller.installKind != InstallKind.androidApk && !await _closeForUpdate(context, ref)) return;
+  if (!context.mounted) return;
   final outcome = await controller.install();
   if (!context.mounted) return;
   switch (outcome) {
@@ -41,13 +45,36 @@ Future<void> runUpdate(BuildContext context, WidgetRef ref) async {
   }
 }
 
-/// A strip above the page when a newer version is out.
+/// Whether the app may close for the update: asked only while connections,
+/// transfers or tunnels are open, since closing ends them all.
+Future<bool> _closeForUpdate(BuildContext context, WidgetRef ref) async {
+  final open = [
+    (ref.read(connectionManagerProvider).active.length, 'connection', 'connections'),
+    (ref.read(transferQueueProvider).activeCount, 'transfer', 'transfers'),
+    (ref.read(forwardingServiceProvider).activeCount, 'tunnel', 'tunnels'),
+  ].where((e) => e.$1 > 0).map((e) => '${e.$1} ${e.$1 == 1 ? e.$2 : e.$3}').toList();
+  if (open.isEmpty) return true;
+  final what = open.length == 1 ? open.single : '${open.sublist(0, open.length - 1).join(', ')} and ${open.last}';
+  return confirmDialog(
+    context,
+    title: 'Close ${AppIdentity.name} to update?',
+    message:
+        '${AppIdentity.name} downloads the update, then closes by itself to install it and starts again. '
+        '$what will end, and so will any opened while it downloads.',
+    confirmLabel: 'Update and restart',
+    destructive: true,
+  );
+}
+
+/// A strip above the page when a newer version is out, or when the last
+/// update could not be installed.
 class UpdateBanner extends ConsumerWidget {
   const UpdateBanner({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final s = ref.watch(updateProvider);
+    if (s.lastInstallFailed) return _FailedInstall(UpdateController.installFailure.message);
     final release = s.release;
     final busy = s.phase == UpdatePhase.downloading || s.phase == UpdatePhase.installing;
     if (release == null || !(s.phase == UpdatePhase.available || busy)) return const SizedBox.shrink();
@@ -103,6 +130,54 @@ class UpdateBanner extends ConsumerWidget {
                 child: const Text('Skip this version'),
               ),
             ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The update was to be put in place after the app closed, and was not.
+class _FailedInstall extends ConsumerWidget {
+  const _FailedInstall(this.message);
+  final String message;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Update',
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.sm),
+        decoration: BoxDecoration(
+          color: StatusColors.staging.withValues(alpha: 0.10),
+          border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: Space.md,
+          runSpacing: Space.xs,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(LucideIcons.triangleAlert, size: 16, color: StatusColors.staging),
+                const SizedBox(width: Space.sm),
+                Flexible(child: Text(message).small().semiBold()),
+              ],
+            ),
+            PrimaryButton(
+              size: ButtonSize.small,
+              onPressed: () => openReleasePage(context, null),
+              child: const Text('Download'),
+            ),
+            GhostButton(
+              size: ButtonSize.small,
+              onPressed: ref.read(updateProvider.notifier).dismissFailure,
+              child: const Text('Dismiss'),
+            ),
           ],
         ),
       ),

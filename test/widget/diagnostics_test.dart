@@ -7,6 +7,7 @@ import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/startup_failure.dart';
 import 'package:handu_link/core/logging/app_logger.dart';
 import 'package:handu_link/core/logging/log_file.dart';
+import 'package:handu_link/core/security/private_files.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/shared/widgets/common.dart';
 import 'package:logging/logging.dart';
@@ -15,6 +16,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
+import '../support/saving_file_picker.dart';
 import '../support/test_env.dart';
 
 void main() {
@@ -74,6 +76,19 @@ void main() {
     await pumpUntil(tester, find.textContaining(' in 1 file'));
     return env;
   }
+
+  testApp('a saved report is readable by this user only', (tester) async {
+    final picker = SavingFilePicker.install(tester);
+    final env = await open(tester);
+    await tester.tap(find.text('Save report…'));
+    for (var i = 0; i < 100 && picker.saved.isEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+      await tester.pump();
+    }
+    expect(picker.saved.single, endsWith('handu-link-diagnostics.txt'));
+    if (PrivateFiles.applies) expect(await picker.modeOfSaved(tester), 0x180);
+    await finish(tester, env);
+  });
 
   testApp('shows the log file and what earlier sessions left in it', (tester) async {
     final env = await open(tester);

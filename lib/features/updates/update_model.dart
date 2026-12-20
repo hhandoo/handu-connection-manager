@@ -167,10 +167,12 @@ enum InstallKind {
 ///
 /// Its name must carry the release's own version
 /// (`handu-link-<version>-…`), so that a release cannot hand out the file of
-/// an older version.
-ReleaseAsset? assetFor(ReleaseInfo release, InstallKind kind, {String arch = 'x64'}) {
+/// an older version. Linux files must also be built for [arch], the CPU
+/// name they carry; with none, no Linux file fits.
+ReleaseAsset? assetFor(ReleaseInfo release, InstallKind kind, {String? arch = 'x64'}) {
   if (!kind.canInstall) return null;
   final linux = {InstallKind.appImage, InstallKind.deb, InstallKind.rpm, InstallKind.tarball}.contains(kind);
+  if (linux && arch == null) return null;
   final prefix = 'handu-link-${release.version}-';
   return release.assets
       .where((a) => a.name.startsWith(prefix) && a.name.endsWith(kind.suffix))

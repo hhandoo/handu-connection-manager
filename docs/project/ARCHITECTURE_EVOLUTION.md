@@ -1,6 +1,6 @@
 # Architecture evolution
 
-How the SSH manager described in [ARCHITECTURE.md](ARCHITECTURE.md) grows into
+How the SSH manager described in [ARCHITECTURE.md](../ARCHITECTURE.md) grows into
 the workstation described in [PRODUCT_VISION.md](PRODUCT_VISION.md). The
 current architecture is the baseline: layers, Riverpod injection, the SSH
 stack and the testing approach stay. This document records what is added and
@@ -55,7 +55,7 @@ existing folders (`ssh`, `sftp`, `terminal`, …) keep their names.
 
 | Mechanism | What it guarantees |
 | --- | --- |
-| [docs/NETWORK_OPERATIONS.md](docs/NETWORK_OPERATIONS.md) | Lists every place in `lib/` that opens a connection, resolves a name, binds a port, starts a process or opens a URL, with its trigger and destination |
+| [docs/NETWORK_OPERATIONS.md](../NETWORK_OPERATIONS.md) | Lists every place in `lib/` that opens a connection, resolves a name, binds a port, starts a process or opens a URL, with its trigger and destination |
 | `test/unit/network_inventory_test.dart` | Scans `lib/` and fails when a call site is added, moved or removed without updating that list |
 | `test/widget/offline_startup_test.dart` | Starts the app with every socket, HTTP client and lookup trapped, visits every page, and fails on any attempt |
 | `core/security/network_policy.dart` | AI endpoints must resolve to loopback, private, link-local or CGNAT addresses; checked before every request, after name resolution |
@@ -122,7 +122,7 @@ Built in Phase 1 (step 1.4):
 
 ## Protocol adapters (`domain/protocols`, `features/protocols`)
 
-Built in step 1.8; [docs/PROTOCOL_ARCHITECTURE.md](docs/PROTOCOL_ARCHITECTURE.md)
+Built in step 1.8; [docs/PROTOCOL_ARCHITECTURE.md](../PROTOCOL_ARCHITECTURE.md)
 describes it in full.
 
 ```
@@ -434,7 +434,7 @@ Built in step 1.10.
   30 seconds after start-up and daily with indexed deletes.
 - Tables of later modules (scripts, schedules, alert rules and events,
   inventory facts, database connections, transfer history) come in later
-  versions. See [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md).
+  versions. See [docs/DATABASE_SCHEMA.md](../DATABASE_SCHEMA.md).
 
 ## Platform capability registry (`core/platform/capabilities.dart`)
 

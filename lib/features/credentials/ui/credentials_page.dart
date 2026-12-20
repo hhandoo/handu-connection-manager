@@ -7,7 +7,6 @@ import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
-import '../../../domain/interfaces/secret_store.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/skeleton.dart';
@@ -207,6 +206,3 @@ class _CredentialDialogState extends ConsumerState<_CredentialDialog> {
     ),
   );
 }
-
-/// Shown when the credential store cannot be reached at startup.
-String secretStoreAdvice(SecretStoreStatus s) => s.detail ?? 'Credential store unavailable.';

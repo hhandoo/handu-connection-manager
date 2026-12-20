@@ -10,6 +10,7 @@ import '../../core/platform/platform_info.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/ssh_config_parser.dart';
+import '../../domain/services/ssh_key_codec.dart';
 import '../credentials/credential_vault.dart';
 
 /// Real filesystem access for the parser (globbing supports `*` and `?` in
@@ -91,8 +92,6 @@ class SshConfigImporter {
   final SshKeyRepository keys;
   static const _uuid = Uuid();
 
-  SshConfigParseResult parseDefault() => parseFile(p.join(PlatformInfo.defaultSshDirectory, 'config'));
-
   SshConfigParseResult parseFile(String path) => SshConfigParser(
     fs: const IoSshConfigFileSystem(),
     homeDirectory: PlatformInfo.homeDirectory,
@@ -140,17 +139,19 @@ class SshConfigImporter {
           }
           try {
             final pem = await f.readAsString();
+            // A key saved before is linked by its fingerprint: labels are not
+            // unique, and linking by one could pick another key.
+            final saved = knownKeys[_fingerprint(pem)];
+            if (saved != null) {
+              keyId = saved;
+              break;
+            }
             final meta = await vault.importKey(label: p.basename(file), privatePem: pem);
             knownKeys[meta.fingerprint] = meta.id;
             keyId = meta.id;
             result.keysImported++;
             break;
           } on AppException catch (e) {
-            final existing = RegExp(r'already saved as "(.*)"').firstMatch(e.message);
-            if (existing != null) {
-              keyId = (await keys.getAll()).where((k) => k.label == existing.group(1)).firstOrNull?.id;
-              if (keyId != null) break;
-            }
             result.warnings.add('${h.alias}: could not import $file — ${e.message}');
           }
         }
@@ -228,5 +229,15 @@ class SshConfigImporter {
       if (profile != null) await connections.upsert(profile.copyWith(jumpHostId: () => targetId, proxyJump: ''));
     }
     return result;
+  }
+
+  /// Null when the key cannot be read without its passphrase (an encrypted
+  /// PEM key): importing it then fails with its own message.
+  static String? _fingerprint(String pem) {
+    try {
+      return SshKeyCodec.inspect(pem).fingerprint;
+    } on Object {
+      return null;
+    }
   }
 }

@@ -5,13 +5,23 @@ import '../layout.dart';
 
 /// Small filled circle used for connection state.
 class StatusDot extends StatelessWidget {
-  const StatusDot({super.key, required this.color, this.size = 8, this.pulse = false});
+  const StatusDot({super.key, required this.color, this.size = 8, this.pulse = false, this.semanticLabel});
   final Color color;
   final double size;
   final bool pulse;
 
+  /// The state in words, for screen readers; the colour alone says nothing
+  /// to them. Leave it out where nearby text says it already.
+  final String? semanticLabel;
+
   @override
   Widget build(BuildContext context) {
+    final dot = _dot();
+    if (semanticLabel == null) return dot;
+    return Semantics(label: semanticLabel, child: dot);
+  }
+
+  Widget _dot() {
     final dot = Container(
       width: size,
       height: size,
@@ -310,28 +320,68 @@ class SettingRow extends StatelessWidget {
   final Widget control;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: Space.sm + 2),
-    child: Row(
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [Text(title).small().medium(), if (description != null) Text(description!).xSmall().muted()],
+  Widget build(BuildContext context) {
+    final toggle = ToggleSemantics.handles(control);
+    final shown = toggle ? ToggleSemantics(child: control) : control;
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.sm + 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [Text(title).small().medium(), if (description != null) Text(description!).xSmall().muted()],
+            ),
           ),
-        ),
-        const SizedBox(width: Space.lg),
-        // Wide selects give way on a phone; switches keep their size.
-        if (Layout.isPhone(context))
-          ConstrainedBox(
-            constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
-            child: control,
-          )
-        else
-          control,
-      ],
+          const SizedBox(width: Space.lg),
+          // Wide selects give way on a phone; switches keep their size.
+          if (Layout.isPhone(context))
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+              child: shown,
+            )
+          else
+            shown,
+        ],
+      ),
+    );
+    // The title is the switch's name: read together, as one control.
+    return toggle ? MergeSemantics(child: row) : row;
+  }
+}
+
+/// Gives a shadcn [Switch] or [Checkbox] what a screen reader needs: its
+/// on/off state and whether it can be changed. The library draws both
+/// without any; its tap and focus are kept. Other widgets pass through.
+class ToggleSemantics extends StatelessWidget {
+  const ToggleSemantics({super.key, required this.child, this.label});
+  final Widget child;
+
+  /// Only for a control that no visible text names. A checkbox's own
+  /// trailing text, or a [SettingRow]'s title, is read already.
+  final String? label;
+
+  static bool handles(Widget control) => control is Switch || control is Checkbox;
+
+  @override
+  Widget build(BuildContext context) => switch (child) {
+    Switch(:final value, :final onChanged, :final enabled) => Semantics(
+      container: true,
+      toggled: value,
+      enabled: (enabled ?? true) && onChanged != null,
+      label: label,
+      child: child,
     ),
-  );
+    Checkbox(:final state, :final onChanged, :final enabled) => Semantics(
+      container: true,
+      checked: state == CheckboxState.checked,
+      mixed: state == CheckboxState.indeterminate,
+      enabled: (enabled ?? true) && onChanged != null,
+      label: label,
+      child: child,
+    ),
+    _ => child,
+  };
 }
 
 /// Bordered section card used in settings, dashboard and detail panes.
@@ -389,6 +439,8 @@ class IconAction extends StatelessWidget {
       // Screen readers announce the tooltip as the button's name.
       child: MergeSemantics(
         child: Semantics(
+          button: true,
+          enabled: onPressed != null,
           label: tooltip,
           child: IconButton.ghost(
             icon: Icon(icon, size: touch ? size + 3 : size, color: color),
@@ -446,7 +498,12 @@ class Pill extends StatelessWidget {
         label,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: TextStyle(color: c, fontSize: 10.5, fontWeight: FontWeight.w500, height: 1.4),
+        style: TextStyle(
+          color: StatusColors.text(c, theme.brightness),
+          fontSize: 10.5,
+          fontWeight: FontWeight.w500,
+          height: 1.4,
+        ),
       ),
     );
   }

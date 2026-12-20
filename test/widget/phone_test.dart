@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -82,6 +83,25 @@ void main() {
     }
   }
 
+  testPhone('the phone bar uses the page names and every label fits', (tester) async {
+    final env = await pumpApp(tester, size: portrait, pixelRatio: 2);
+    final labels = find.descendant(of: find.byType(PhoneNavBar), matching: find.byType(Text));
+    expect(tester.widgetList<Text>(labels).map((t) => t.data), [
+      'Overview',
+      'Connections',
+      'Terminals',
+      'Files',
+      'More',
+    ]);
+    for (final label in tester.widgetList<Text>(labels)) {
+      final paragraph = tester.renderObject<RenderParagraph>(
+        find.descendant(of: find.byWidget(label), matching: find.byType(RichText)),
+      );
+      expect(paragraph.didExceedMaxLines, isFalse, reason: '${label.data} is cut short');
+    }
+    await finish(tester, env);
+  });
+
   testPhone('the menu reaches every destination and closes with back', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2);
     await tester.tap(find.text('More'));
@@ -126,7 +146,8 @@ void main() {
       await tester.binding.handlePopRoute();
       await settle(tester);
       expect(exits, 0, reason: '${d.path}: back goes to the home page');
-      expect(find.text('Overview'), findsOneWidget, reason: d.path);
+      // The phone bar also says 'Overview', so look for the page itself.
+      expect(find.text('Active sessions'), findsOneWidget, reason: d.path);
     }
     await tester.binding.handlePopRoute();
     await settle(tester);

@@ -39,8 +39,8 @@ receives security fixes; the in-app updater offers them to everyone.
 | Unattended access | Optional app lock with a passphrase, and automatic lock after a period of inactivity (and, on phones, when the app goes to the background). The passphrase check is read once at start, so removing it from the credential store never opens the app. While locked, files dropped on the window and notifications wait, and passwords you chose not to save are forgotten |
 | Telemetry | None. The app has no analytics, crash reporting or server of its own |
 
-The details are in [ARCHITECTURE.md](ARCHITECTURE.md#security-model) and
-[ARCHITECTURE_EVOLUTION.md](ARCHITECTURE_EVOLUTION.md); every network call the
+The details are in [ARCHITECTURE.md](docs/ARCHITECTURE.md#security-model) and
+[ARCHITECTURE_EVOLUTION.md](docs/project/ARCHITECTURE_EVOLUTION.md); every network call the
 code makes is listed in [docs/NETWORK_OPERATIONS.md](docs/NETWORK_OPERATIONS.md).
 
 ## Known limitations

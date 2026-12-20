@@ -1,7 +1,7 @@
-/// What the app may run on a server without a terminal: background jobs now;
-/// runs on several servers, schedules, the local assistant and MCP clients
-/// as they arrive. What the user types or pastes into a terminal is not
-/// covered: that is theirs.
+/// What the app may run on a server without a terminal: the Server Monitor
+/// now; runs on several servers, schedules, the local assistant and MCP
+/// clients as they arrive. What the user types or pastes into a terminal is
+/// not covered: that is theirs.
 ///
 /// Stored per saved connection. Whether a command counts as read-only comes
 /// from `CommandPolicy.assess`, which errs towards "changes the system".

@@ -3,7 +3,9 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../app/configuration/app_identity.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/utilities/format.dart';
@@ -236,13 +238,20 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
     );
 
     Widget listView;
-    if (asyncConnections.isLoading && all.isEmpty) {
-      listView = const SkeletonList();
-    } else if (asyncConnections.hasError) {
+    // Errors first: while Riverpod retries a failed read the value is also
+    // "loading", which would otherwise keep the skeleton up for half a minute.
+    if (asyncConnections.hasError) {
       listView = Padding(
         padding: const EdgeInsets.all(Space.lg),
-        child: ErrorPanel(message: '${asyncConnections.error}'),
+        // A plain headline; the cause goes through AppException, which redacts secrets.
+        child: ErrorPanel(
+          message: 'Could not read the connections.',
+          hint: AppException.from(asyncConnections.error!).message,
+          onRetry: () => ref.invalidate(connectionsProvider),
+        ),
       );
+    } else if (asyncConnections.isLoading && all.isEmpty) {
+      listView = const SkeletonList();
     } else if (list.isEmpty) {
       listView = EmptyState(
         icon: widget.filter == ConnectionFilter.favorites ? LucideIcons.star : LucideIcons.server,
@@ -404,7 +413,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
             const SizedBox(height: Space.sm),
             _ImportChoice(
               icon: LucideIcons.database,
-              title: 'handuLINK export',
+              title: '${AppIdentity.name} export',
               body: 'A JSON export from this app, encrypted or plain.',
               onTap: () => Navigator.of(ctx).pop(1),
             ),

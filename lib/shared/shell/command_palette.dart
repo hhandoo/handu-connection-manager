@@ -8,6 +8,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
+import '../../features/settings/ui/settings_page.dart' show SettingsSection;
 import '../../features/snippets/snippet_runner.dart';
 import '../../features/terminal/workspace_controller.dart';
 import '../dialogs/app_dialogs.dart';
@@ -89,6 +90,15 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
       ),
     for (final d in AppDestination.values)
       PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
+    // Every settings section, one keystroke away without a pointer.
+    for (final s in SettingsSection.values)
+      PaletteEntry(
+        title: 'Settings: ${s.label}',
+        icon: s.icon,
+        category: 'Navigate',
+        keywords: 'preferences options',
+        run: () => router.go('/settings?section=${s.name}'),
+      ),
     for (final s in snippets)
       PaletteEntry(
         title: s.name,

@@ -25,7 +25,8 @@ final _log = Logger('backup');
 class ExportOptions {
   const ExportOptions({this.includeSecrets = false, this.passphrase});
 
-  /// Include passwords and private keys. Requires [passphrase].
+  /// Include passwords and private keys. Requires a [passphrase] of at least
+  /// [BackupService.minSecretsPassphraseLength] characters.
   final bool includeSecrets;
 
   /// Encrypts the whole export when non-empty.
@@ -79,7 +80,7 @@ enum ImportKind {
 /// What an export file holds, read and checked before anything is written.
 /// [BackupService.apply] writes it.
 class ImportPreview {
-  ImportPreview._(this._file, this.counts, this.existing, this.unsafeKnownHosts);
+  ImportPreview._(this._file, this.counts, this.existing, this.unsafeKnownHosts, this.startupCommands);
 
   final _ExportFile _file;
 
@@ -101,6 +102,15 @@ class ImportPreview {
   int get existingTotal => existing.values.fold(0, (a, b) => a + b);
 
   bool get isEmpty => knownHosts == 0 && counts.values.every((n) => n == 0);
+
+  /// Connections new here whose startup command would run as soon as a
+  /// terminal to them opens, with the command as it would be saved. They are
+  /// imported without it unless the user keeps them.
+  final List<({String name, String command})> startupCommands;
+
+  /// Endpoints in the file that trust one exact certificate. The trust comes
+  /// in only with the host keys (`importKnownHosts`).
+  int get pinnedCertificates => _file.endpoints.where((e) => e.http.pinnedCertificate != null).length;
 }
 
 typedef _FileCredential = ({String id, String label, String username, String secret});
@@ -147,9 +157,10 @@ class _ExportFile {
 ///
 /// Plain exports contain metadata only (connections reference credentials
 /// by id). Secrets are only ever exported inside an encrypted envelope:
-/// AES-256-GCM with a key derived by Argon2id (19 MiB, t=2, p=1 — the
-/// OWASP minimum profile) from a user passphrase, random 16-byte salt and
-/// 12-byte nonce.
+/// AES-256-GCM with a key derived by Argon2id (64 MiB, t=3, p=1, the second
+/// profile RFC 9106 recommends) from a user passphrase, random 16-byte salt
+/// and 12-byte nonce. Files from earlier versions (19 MiB, t=2) still open:
+/// the parameters are read from the file.
 class BackupService {
   BackupService({
     required this.connections,
@@ -203,6 +214,15 @@ class BackupService {
       throw AppException(
         FailureKind.validation,
         'Exports that include credentials must be encrypted with a passphrase.',
+      );
+    }
+    // Such a file holds every password and key, often with the passphrases of
+    // the keys, and is meant to leave this computer: it must resist guessing.
+    if (options.includeSecrets && options.passphrase!.length < minSecretsPassphraseLength) {
+      throw AppException(
+        FailureKind.validation,
+        'Exports that include saved passwords and keys need a passphrase of at least '
+        '$minSecretsPassphraseLength characters.',
       );
     }
     final creds = await credentials.getAll();
@@ -270,17 +290,38 @@ class BackupService {
 
   // ---------------------------------------------------------------- crypto
 
+  /// The shortest passphrase an export that includes secrets may have.
+  static const minSecretsPassphraseLength = 12;
+
+  /// The key derivation of new exports. Opening a file uses the parameters it
+  /// names, so files made with earlier, lighter ones still open.
+  static const kdfMemoryKiB = 65536;
+  static const kdfIterations = 3;
+  static const kdfParallelism = 1;
+
   static Future<String> encrypt(String plaintext, String passphrase) => Isolate.run(() async {
     final rnd = Random.secure();
     final salt = List<int>.generate(16, (_) => rnd.nextInt(256));
-    final key = await _deriveKey(passphrase, salt);
+    final key = await _deriveKey(
+      passphrase,
+      salt,
+      memory: kdfMemoryKiB,
+      iterations: kdfIterations,
+      parallelism: kdfParallelism,
+    );
     final aes = AesGcm.with256bits();
     final nonce = aes.newNonce();
     final box = await aes.encrypt(utf8.encode(plaintext), secretKey: key, nonce: nonce);
     return const JsonEncoder.withIndent('  ').convert({
       'format': encryptedFormat,
       'version': 1,
-      'kdf': {'name': 'argon2id', 'memoryKiB': 19456, 'iterations': 2, 'parallelism': 1, 'salt': base64.encode(salt)},
+      'kdf': {
+        'name': 'argon2id',
+        'memoryKiB': kdfMemoryKiB,
+        'iterations': kdfIterations,
+        'parallelism': kdfParallelism,
+        'salt': base64.encode(salt),
+      },
       'cipher': 'aes-256-gcm',
       'nonce': base64.encode(box.nonce),
       'ciphertext': base64.encode(box.cipherText),
@@ -290,7 +331,7 @@ class BackupService {
 
   /// Limits on the key derivation an encrypted file may ask for, so a file
   /// cannot make opening it take minutes or gigabytes. The app's own exports
-  /// use 19 MiB, two passes and one lane.
+  /// use [kdfMemoryKiB], [kdfIterations] and [kdfParallelism].
   static const maxKdfMemoryKiB = 256 * 1024;
   static const maxKdfIterations = 10;
   static const maxKdfParallelism = 4;
@@ -352,9 +393,9 @@ class BackupService {
   static Future<SecretKey> _deriveKey(
     String passphrase,
     List<int> salt, {
-    int memory = 19456,
-    int iterations = 2,
-    int parallelism = 1,
+    required int memory,
+    required int iterations,
+    required int parallelism,
   }) {
     return Argon2id(
       memory: memory,
@@ -435,6 +476,11 @@ class BackupService {
         {for (final MapEntry(:key, :value) in inFile.entries) key: value.length},
         {for (final MapEntry(:key, :value) in inFile.entries) key: value.where(local[key]!.contains).length},
         file.knownHosts.where((h) => !isSingleHostPattern(h.hostPattern)).length,
+        [
+          for (final c in file.connections)
+            if (!local[ImportKind.connections]!.contains(c.id) && startupCommandLine(c.startupCommand).isNotEmpty)
+              (name: c.name, command: startupCommandLine(c.startupCommand)),
+        ],
       );
     } on Object catch (e) {
       throw await _failed(e);
@@ -445,11 +491,15 @@ class BackupService {
   ///
   /// A record whose id is already saved here is left as it is unless
   /// [replaceExisting]. Known hosts are added only with [importKnownHosts],
-  /// each under a new id, and never change or revoke an entry saved here.
+  /// each under a new id, and never change or revoke an entry saved here; the
+  /// certificates endpoints trust come in only with them too. New connections
+  /// get their startup command (see [ImportPreview.startupCommands]) only with
+  /// [keepStartupCommands].
   Future<ImportSummary> apply(
     ImportPreview preview, {
     bool replaceExisting = false,
     bool importKnownHosts = false,
+    bool keepStartupCommands = false,
   }) async {
     // All or nothing: a damaged entry must not leave half an import behind.
     // Secrets live outside the database, so overwritten values are put back.
@@ -461,7 +511,13 @@ class BackupService {
 
     try {
       final summary = await transaction(
-        () => _apply(preview._file, writeSecret, replace: replaceExisting, withKnownHosts: importKnownHosts),
+        () => _apply(
+          preview._file,
+          writeSecret,
+          replace: replaceExisting,
+          withKnownHosts: importKnownHosts,
+          withStartupCommands: keepStartupCommands,
+        ),
       );
       await activity?.record(
         ActivityCategory.configuration,
@@ -489,10 +545,12 @@ class BackupService {
     String? passphrase,
     bool replaceExisting = false,
     bool importKnownHosts = false,
+    bool keepStartupCommands = false,
   }) async => apply(
     await preview(content, passphrase: passphrase),
     replaceExisting: replaceExisting,
     importKnownHosts: importKnownHosts,
+    keepStartupCommands: keepStartupCommands,
   );
 
   /// Records a failed import and returns the error to throw.
@@ -519,6 +577,12 @@ class BackupService {
 
   /// C0 control characters other than tab and newline.
   static final _controlCharacters = RegExp(r'[\x00-\x08\x0b-\x1f]');
+
+  /// A startup command from a file as one line, the way the editor saves it:
+  /// it is typed into the shell, so a line break would run a second command
+  /// and other control characters would act as keys.
+  static String startupCommandLine(String command) =>
+      command.replaceAll(RegExp(r'[\t\r\n]+'), ' ').replaceAll(RegExp(r'[\x00-\x1f\x7f]'), '').trim();
 
   static _ExportFile _read(Map<String, Object?> data) {
     final secretMap = (data['secrets'] as Map<String, Object?>?) ?? const {};
@@ -629,6 +693,7 @@ class BackupService {
     Future<void> Function(String ref, String value) writeSecret, {
     required bool replace,
     required bool withKnownHosts,
+    required bool withStartupCommands,
   }) async {
     final summary = ImportSummary();
 
@@ -803,6 +868,20 @@ class BackupService {
         summary.warnings.add(
           '"${p.name}": kept your startup command; the file had another. Change it in the connection if you meant to.',
         );
+      } else if (local == null && p.startupCommand.trim().isNotEmpty) {
+        // It would run, unseen, the first time a terminal to it opens.
+        final line = startupCommandLine(p.startupCommand);
+        if (!withStartupCommands) {
+          fixed = fixed.copyWith(startupCommand: '');
+          summary.warnings.add(
+            '"${p.name}": its startup command was not imported. Add it in the connection if you want it.',
+          );
+        } else {
+          fixed = fixed.copyWith(startupCommand: line);
+          if (line != p.startupCommand.trim()) {
+            summary.warnings.add('"${p.name}": removed line breaks and control characters from its startup command.');
+          }
+        }
       }
       await connections.upsert(fixed);
       written.add(p.id);
@@ -902,6 +981,22 @@ class BackupService {
         final sameTarget =
             local != null && _sameTarget(local.host, local.port, local.username, e.host, e.port, e.username);
         var fixed = e;
+        // A pinned certificate is accepted even where the system would refuse
+        // it, so like a host key it needs the user's trust in the file, unless
+        // the same pin is saved here for the same server.
+        final pin = e.http.pinnedCertificate;
+        final pinnedHere =
+            local != null &&
+            local.protocol == e.protocol &&
+            local.effectivePort == e.effectivePort &&
+            sameTarget &&
+            local.http.pinnedCertificate == pin;
+        if (pin != null && !withKnownHosts && !pinnedHere) {
+          fixed = fixed.copyWith(options: {...e.options}..remove('pinnedCertificate'));
+          summary.warnings.add(
+            '"${e.name}": the certificate the file trusts was not imported. Check the endpoint to trust it again.',
+          );
+        }
         final cred = e.credentialId;
         if (cred != null &&
             !(allCreds.contains(cred) &&
@@ -948,6 +1043,17 @@ class BackupService {
         if (e.groupId != null && !existingGroups.contains(e.groupId)) fixed = fixed.copyWith(groupId: () => null);
         if (e.jumpHostId != null && await connections.getById(e.jumpHostId!) == null) {
           fixed = fixed.copyWith(jumpHostId: () => null);
+        }
+        // Overwriting local files without asking is the user's own choice,
+        // not one a file makes for them.
+        if (e.conflictPolicy == TransferConflictPolicy.overwrite &&
+            local?.conflictPolicy != TransferConflictPolicy.overwrite) {
+          final policy = local?.conflictPolicy ?? TransferConflictPolicy.ask;
+          fixed = fixed.copyWith(conflictPolicy: policy);
+          summary.warnings.add(
+            'SFTP "${e.name}": uses "${policy.label}" for files that already exist; '
+            'the file had it overwrite them without asking.',
+          );
         }
         await sftpRepository.upsert(fixed);
         summary.sftpServers++;

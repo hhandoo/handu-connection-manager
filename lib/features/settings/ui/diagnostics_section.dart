@@ -12,6 +12,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/logging/app_logger.dart';
 import '../../../core/logging/log_file.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/security/private_files.dart';
 import '../../../core/security/redaction.dart';
 import '../../../core/utilities/format.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -168,6 +169,7 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
   Future<void> _saveReport() async {
     final report = await _report();
     final saved = await saveTextAs(fileName: 'handu-link-diagnostics.txt', content: report);
+    await PrivateFiles.restrictSaved(saved);
     if (saved != null && mounted) showSuccess(context, 'Saved $saved');
   }
 

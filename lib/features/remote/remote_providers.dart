@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../app/providers.dart';
 import '../terminal/workspace_controller.dart';
-import 'local_process_runner.dart';
 import 'remote_access.dart';
 
 /// Command runners for administration features (monitoring, services,
@@ -16,7 +15,3 @@ final remoteAccessProvider = Provider<RemoteAccess>(
     sessionSecrets: ref.watch(sessionSecretStoreProvider),
   ),
 );
-
-/// Runs programs on this computer (ping, traceroute, git). Only ever on a
-/// user's action; see docs/NETWORK_OPERATIONS.md.
-final localProcessRunnerProvider = Provider<LocalProcessRunner>((ref) => const LocalProcessRunner());

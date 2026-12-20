@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -352,6 +353,9 @@ Future<String> sha256OfFile(File file) async {
 }
 
 /// How the running app was installed.
+///
+/// A copy counts as one that can replace itself only where that can work:
+/// otherwise the app would close for an update that then fails.
 InstallKind detectInstallKind({
   Map<String, String>? environment,
   String? executable,
@@ -366,11 +370,19 @@ InstallKind detectInstallKind({
     // The installer writes an uninstaller next to the app.
     return has(p.join(p.dirname(exe), 'unins000.exe')) ? InstallKind.windowsSetup : InstallKind.manual;
   }
-  if (Platform.isMacOS) {
-    return exe.contains('.app/Contents/MacOS/') ? InstallKind.macDmg : InstallKind.manual;
-  }
+  if (Platform.isMacOS) return macInstallKind(exe, isWritable);
   if (Platform.isLinux) return linuxInstallKind(env, exe, has);
   return InstallKind.manual;
+}
+
+/// An app bundle replaces itself only from a folder that can be changed: not
+/// from the disk image it came on, nor from the read-only copy macOS runs a
+/// quarantined app from (App Translocation).
+@visibleForTesting
+InstallKind macInstallKind(String exe, bool Function(String path) writable) {
+  final at = exe.indexOf('.app/Contents/MacOS/');
+  if (at < 0 || exe.startsWith('/Volumes/') || exe.contains('/AppTranslocation/')) return InstallKind.manual;
+  return writable(p.dirname(exe.substring(0, at + 4))) ? InstallKind.macDmg : InstallKind.manual;
 }
 
 @visibleForTesting
@@ -379,17 +391,29 @@ InstallKind linuxInstallKind(
   String exe,
   bool Function(String path) has, {
   bool Function(String path) isFile = isPlainFile,
+  List<String>? Function(String folder) entries = folderEntries,
+  bool Function(String path) writable = isWritable,
 }) {
   if (runningAppImage(env, exe, isFile: isFile) != null) return InstallKind.appImage;
   if (exe.startsWith('/opt/handu-link/')) {
     if (has('/var/lib/dpkg/info/handu-link.list')) return InstallKind.deb;
-    if (has('/usr/bin/rpm')) return InstallKind.rpm;
+    // The package is installed with dnf, as on Fedora; elsewhere by hand.
+    if (has('/usr/bin/rpm') && has('/usr/bin/dnf')) return InstallKind.rpm;
     return InstallKind.manual;
   }
   // Unpacked from the archive: the bundle has its data folder next to it.
-  if (has(p.join(p.dirname(exe), 'data', 'flutter_assets'))) return InstallKind.tarball;
-  return InstallKind.manual;
+  // The whole folder is replaced, so it must hold the bundle alone (not a
+  // folder such as ~/bin with other files in it) and be one that can be
+  // renamed; a build of the source is left to its developer.
+  final folder = p.dirname(exe);
+  if (!has(p.join(folder, 'data', 'flutter_assets')) || exe.contains('/build/linux/')) return InstallKind.manual;
+  final inside = entries(folder);
+  if (inside == null || !inside.every(_bundleEntries.contains)) return InstallKind.manual;
+  return writable(p.dirname(folder)) ? InstallKind.tarball : InstallKind.manual;
 }
+
+/// What the folder of the Linux archive holds.
+const _bundleEntries = {'handu_link', 'lib', 'data'};
 
 /// The AppImage this app runs from, or null. An AppImage passes `APPIMAGE`
 /// and `APPDIR` on to every program it starts, so they count only when
@@ -408,6 +432,36 @@ String? runningAppImage(Map<String, String> env, String exe, {bool Function(Stri
   }
 }
 
+/// The names in [folder], or null when it cannot be read.
+@visibleForTesting
+List<String>? folderEntries(String folder) {
+  try {
+    return [for (final e in Directory(folder).listSync(followLinks: false)) p.basename(e.path)];
+  } on FileSystemException {
+    return null;
+  }
+}
+
+/// Whether this user may create and rename entries in the folder [path].
+/// dart:io cannot ask, so an empty folder is made there and removed.
+@visibleForTesting
+bool isWritable(String path) {
+  try {
+    Directory(path).createTempSync('.handu-link-check-').deleteSync();
+    return true;
+  } on FileSystemException {
+    return false;
+  }
+}
+
+/// The CPU name the Linux release files of this computer carry, or null
+/// when no release is built for it.
+String? linuxArch(Abi abi) => switch (abi) {
+  Abi.linuxX64 => 'x64',
+  Abi.linuxArm64 => 'arm64',
+  _ => null,
+};
+
 /// Whether [path] is a regular file, and not a link or a folder.
 bool isPlainFile(String path) => FileSystemEntity.typeSync(path, followLinks: false) == FileSystemEntityType.file;
 
@@ -424,9 +478,17 @@ enum InstallOutcome {
   needsPermission,
 }
 
+typedef CommandRunner = Future<ProcessResult> Function(String executable, List<String> arguments);
+
 /// Replaces the running version with a downloaded one.
 class UpdateInstaller {
-  const UpdateInstaller();
+  /// [failureMarker] is the file that the helper which replaces the app once
+  /// it has closed creates when that fails; the next start reports it (see
+  /// `UpdateController`). [run] replaces running a command, for tests.
+  const UpdateInstaller({this._failureMarker, CommandRunner? run}) : _runCommand = run;
+
+  final String? _failureMarker;
+  final CommandRunner? _runCommand;
 
   Future<InstallOutcome> install(InstallKind kind, StagedUpdate update) async {
     // Checked again just before it is handed on.
@@ -464,52 +526,119 @@ class UpdateInstaller {
       case InstallKind.rpm:
         // pkexec asks for the administrator's password in its own window.
         // An older version is never installed over a newer one.
-        final args = kind == InstallKind.deb
-            ? ['apt-get', 'install', '-y', file.path]
-            : [if (File('/usr/bin/dnf').existsSync()) 'dnf' else 'zypper', 'install', '-y', file.path];
-        final result = await _run('pkexec', args).whenComplete(update.discard);
+        final tool = kind == InstallKind.deb ? 'apt-get' : 'dnf';
+        final args = [tool, 'install', '-y', file.path];
+        final ProcessResult result;
+        try {
+          result = await (_runCommand ?? _run)('pkexec', args);
+        } on Object {
+          await update.discard();
+          rethrow;
+        }
+        // 127: no password prompt could be shown, or the user was refused.
+        // The file stays, so that it can be installed from a terminal.
+        if (result.exitCode == 127) {
+          throw AppException(
+            FailureKind.unknown,
+            'Could not get administrator rights: no password prompt is available, or it was refused.',
+            hint: 'Install it from a terminal: sudo $tool install ${file.path}',
+          );
+        }
+        await update.discard();
         if (result.exitCode != 0) {
           throw AppException(
             FailureKind.unknown,
-            result.exitCode == 126 || result.exitCode == 127
+            result.exitCode == 126
                 ? 'Installing was cancelled.'
-                : 'The package could not be installed (${args.first} exited with ${result.exitCode}).',
+                : 'The package could not be installed ($tool exited with ${result.exitCode}).',
             hint: '${result.stderr}'.trim().isEmpty ? null : '${result.stderr}'.trim(),
           );
         }
         await _helper(_relaunch('/usr/bin/handu-link'));
         return InstallOutcome.closeApp;
       case InstallKind.tarball:
-        final folder = p.dirname(Platform.resolvedExecutable);
-        await _helper('''
-tmp=\$(mktemp -d)
-tar -xzf ${_q(file.path)} -C "\$tmp"
-rm -rf ${_q(update.folder.path)}
-new=\$(find "\$tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-[ -x "\$new/handu_link" ] || exit 1
-rm -rf ${_q('$folder.old')}
-mv ${_q(folder)} ${_q('$folder.old')} && mv "\$new" ${_q(folder)} && rm -rf ${_q('$folder.old')} "\$tmp"
-${_relaunch(p.join(folder, 'handu_link'))}''');
+        await _helper(
+          tarballScript(
+            archive: file.path,
+            download: update.folder.path,
+            folder: p.dirname(Platform.resolvedExecutable),
+            marker: _failureMarker,
+          ),
+        );
         return InstallOutcome.closeApp;
       case InstallKind.macDmg:
         final exe = Platform.resolvedExecutable;
-        final bundle = exe.substring(0, exe.indexOf('.app/Contents/MacOS/') + 4);
-        await _helper('''
-mnt=\$(mktemp -d)
-hdiutil attach -nobrowse -readonly -mountpoint "\$mnt" ${_q(file.path)} >/dev/null || exit 1
-app=\$(find "\$mnt" -maxdepth 1 -name '*.app' | head -n 1)
-if [ -n "\$app" ]; then
-  rm -rf ${_q('$bundle.old')}
-  mv ${_q(bundle)} ${_q('$bundle.old')} && ditto "\$app" ${_q(bundle)} && rm -rf ${_q('$bundle.old')}
-fi
-hdiutil detach "\$mnt" >/dev/null
-rm -rf ${_q(update.folder.path)}
-open ${_q(bundle)}''');
+        await _helper(
+          macScript(
+            image: file.path,
+            download: update.folder.path,
+            bundle: exe.substring(0, exe.indexOf('.app/Contents/MacOS/') + 4),
+            marker: _failureMarker,
+          ),
+        );
         return InstallOutcome.closeApp;
       case InstallKind.manual:
         throw StateError('Nothing to install for a manual installation');
     }
   }
+
+  /// Puts the app folder of an unpacked [archive] in place of the running
+  /// one, [folder]. It is unpacked next to it, so that both moves are renames
+  /// on one disk; the old copy is put back if the new one cannot be, and
+  /// [marker] is created when anything failed. Whatever copy is in place
+  /// then starts again.
+  @visibleForTesting
+  static String tarballScript({
+    required String archive,
+    required String download,
+    required String folder,
+    String? marker,
+  }) =>
+      '''
+tmp= old= ok=
+trap 'rm -rf -- "\$tmp" "\$old"' EXIT
+if tmp=\$(mktemp -d ${_q('$folder.new.XXXXXX')}) && tar -xzf ${_q(archive)} -C "\$tmp"; then
+  new=\$(find "\$tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)
+  if [ -n "\$new" ] && [ -x "\$new/handu_link" ] && old=\$(mktemp -d ${_q('$folder.old.XXXXXX')}) &&
+    mv ${_q(folder)} "\$old/app"; then
+    if mv "\$new" ${_q(folder)}; then
+      ok=1
+    elif ! mv "\$old/app" ${_q(folder)}; then
+      old=
+    fi
+  fi
+fi
+rm -rf -- ${_q(download)}
+${_failed(marker)}
+${_relaunch(p.join(folder, 'handu_link'))}''';
+
+  /// Copies the app in the disk [image] over the app [bundle], putting the
+  /// old one back if that fails, and creates [marker] when anything failed.
+  /// Whatever copy is in place then starts again.
+  @visibleForTesting
+  static String macScript({required String image, required String download, required String bundle, String? marker}) =>
+      '''
+ok= old=
+mnt=\$(mktemp -d)
+if hdiutil attach -nobrowse -readonly -mountpoint "\$mnt" ${_q(image)} >/dev/null; then
+  app=\$(find "\$mnt" -maxdepth 1 -name '*.app' | head -n 1)
+  if [ -n "\$app" ] && old=\$(mktemp -d ${_q('$bundle.old.XXXXXX')}) && mv ${_q(bundle)} "\$old/app"; then
+    if ditto "\$app" ${_q(bundle)}; then
+      ok=1
+    else
+      rm -rf -- ${_q(bundle)}
+      mv "\$old/app" ${_q(bundle)} || old=
+    fi
+  fi
+  hdiutil detach "\$mnt" >/dev/null
+fi
+[ -z "\$old" ] || rm -rf -- "\$old"
+rmdir "\$mnt"
+rm -rf -- ${_q(download)}
+${_failed(marker)}
+open ${_q(bundle)}''';
+
+  static String _failed(String? marker) => marker == null ? '' : '[ -n "\$ok" ] || : > ${_q(marker)}';
 
   static String _relaunch(String path) => 'nohup ${_q(path)} >/dev/null 2>&1 &';
 

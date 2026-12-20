@@ -193,6 +193,22 @@ void main() {
     }
   });
 
+  test('a password rejected three times is not kept for the next attempt', () async {
+    await saveProfile('p', auth: AuthMethod.password);
+    final t = target(auth: AuthMethod.password, profileId: 'p');
+    await expectLater(
+      env.connector.connect(t, ScriptedInteraction(passwords: ['wrong-1', 'wrong-2', 'wrong-3'])),
+      throwsA(isA<AppException>()),
+    );
+    expect(await env.vault.sessionPassword(t.cacheKey), isNull);
+    expect(env.session.debugValues.values, isNot(contains('wrong-3')));
+
+    // The next attempt asks instead of sending the rejected one again.
+    final next = ScriptedInteraction(passwords: [null]);
+    await expectLater(env.connector.connect(t, next), throwsA(isA<AppException>()));
+    expect(next.passwordRequests, 1);
+  });
+
   test('a history write failure does not hide the result of the connection', () async {
     // No such profile: the foreign key rejects the history row.
     final conn = await env.connector.connect(target(profileId: 'deleted'), ScriptedInteraction());
@@ -410,6 +426,53 @@ void main() {
     expect((await conn.run('echo through-jump')).trim(), 'through-jump');
     expect(ui.hostKeyRequests.map((r) => r.host), ['127.0.0.1', 'localhost'], reason: 'each hop is verified');
     await conn.close();
+  });
+
+  test('a connection opened before a profile was edited is not reused for its new address', () async {
+    final other = await TestSshd.start();
+    addTearDown(other.dispose);
+    final otherKeyId = (await env.vault.importKey(
+      label: 'other server',
+      privatePem: await other.createClientKey('other_${DateTime.now().microsecondsSinceEpoch}'),
+    )).id;
+    await saveProfile('p');
+    final ui = ScriptedInteraction();
+    SshTarget profile(TestSshd server, {String? key, List<SshTarget> jumps = const []}) => SshTarget(
+      profileId: 'p',
+      label: 'web',
+      host: '127.0.0.1',
+      port: server.port,
+      username: server.user,
+      authMethod: AuthMethod.publicKey,
+      keyId: key ?? (server == sshd ? keyId : otherKeyId),
+      keepAlive: null,
+      jumpChain: jumps,
+    );
+
+    final old = await env.manager.shared(profile(sshd), ui);
+    // The profile now names another server: SFTP, forwards and server
+    // administration must reach that one, not the old one.
+    final moved = await env.manager.shared(profile(other), ui);
+    expect(moved, isNot(same(old)));
+    expect(moved.target.port, other.port);
+    expect(env.manager.active, hasLength(2));
+    expect(await env.manager.shared(profile(other), ui), same(moved), reason: 'still shared');
+
+    // The same server with another key is the same place.
+    final sameServer = await sshd.createClientKey('same_${DateTime.now().microsecondsSinceEpoch}');
+    final sameServerKeyId = (await env.vault.importKey(label: 'same', privatePem: sameServer)).id;
+    expect(await env.manager.shared(profile(sshd, key: sameServerKeyId), ui), same(old));
+
+    // A different jump host is a different route.
+    final viaJump = await env.manager.shared(profile(other, jumps: [target()]), ui);
+    expect(viaJump, isNot(same(moved)));
+    expect(viaJump.target.jumpChain, hasLength(1));
+
+    // Attempts still under way are shared only by callers going to the same place.
+    await env.manager.disconnectAll();
+    final both = await Future.wait([env.manager.shared(profile(sshd), ui), env.manager.shared(profile(other), ui)]);
+    expect(both.map((c) => c.target.port), [sshd.port, other.port]);
+    await env.manager.disconnectAll();
   });
 
   test('ssh-agent authentication (no private key in the app)', () async {

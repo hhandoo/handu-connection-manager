@@ -55,7 +55,10 @@ class DialogSshInteraction implements SshInteraction {
             ? 'The server rejected the password for ${target.display}. Try again.'
             : 'Enter the password for ${target.display}.',
         label: 'Password',
-        rememberLabel: 'Save in ${_storeName()}',
+        rememberLabel: switch (target.savedPassword) {
+          final saved? => 'Update the saved password "$saved" for every server that uses it',
+          null => 'Save in ${_storeName()}',
+        },
         error: retry,
       ),
       dismissible: false,

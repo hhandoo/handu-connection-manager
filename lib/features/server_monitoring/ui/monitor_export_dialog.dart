@@ -3,6 +3,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/security/private_files.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -102,15 +103,15 @@ class _ExportDialogState extends State<_ExportDialog> {
       samples: widget.samples,
       live: widget.live,
     );
-    final where = await guarded(
-      context,
-      () => saveTextAs(
+    final where = await guarded(context, () async {
+      final saved = await saveTextAs(
         fileName: MonitorExport.fileName(widget.server.name, widget.samples.last.at, _format),
         content: content,
         title: 'Save figures',
-      ),
-      errorTitle: 'Could not save the figures',
-    );
+      );
+      await PrivateFiles.restrictSaved(saved);
+      return saved;
+    }, errorTitle: 'Could not save the figures');
     if (!mounted) return;
     setState(() => _saving = false);
     if (where != null) Navigator.of(context).pop(where);

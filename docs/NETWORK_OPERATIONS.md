@@ -29,11 +29,7 @@ stays complete.
 4. **Verification stays on.** SSH host keys are always verified; TLS
    certificates are always verified (a self-signed certificate is trusted by
    pinning its fingerprint, never by turning verification off).
-5. **Local-only endpoints.** `core/security/network_policy.dart` refuses
-   endpoints that do not resolve to loopback, private, link-local or
-   carrier-grade NAT addresses. No feature uses it yet; it is kept for
-   planned local-only features.
-6. **Errors stay local.** Errors go to the redacted log in memory and, unless
+5. **Errors stay local.** Errors go to the redacted log in memory and, unless
    the user turns it off, to rotating files under `logs/` in the data folder
    (`core/logging/log_file.dart`, no network code). A diagnostic report
    leaves the computer only when the user copies or saves it.
@@ -61,8 +57,6 @@ compares this table with the code.
 | `lib/features/protocols/http_check.dart` | `Socket.startConnect` | 1 | The same checks, for `http://` endpoints | The endpoint's host and port |
 | `lib/features/protocols/http_check.dart` | `SecureSocket.connect` | 1 | The same checks, for `https://` endpoints | The endpoint's host and port. The server's certificate is verified against the system's authorities, or compared with the one the user trusted for that endpoint, before the request is sent; a refused server receives nothing but the TLS handshake |
 | `lib/features/endpoints/ui/endpoint_actions.dart` | `launchUrl` | 1 | "Open in the browser" on an endpoint | Opens the endpoint's address in the system browser |
-| `lib/features/remote/local_process_runner.dart` | `Process.start` | 2 | Nothing yet: no page uses it (it is kept for planned local tools); never at startup | The program and arguments the user's action names, without a shell; it reaches only what that program reaches for the user's input |
-| `lib/core/security/network_policy.dart` | `InternetAddress.lookup` | 1 | Nothing yet: no feature uses the local-only endpoint check; it would resolve a name the user typed | The system resolver; the name is the one the user typed |
 | `lib/features/updates/update_service.dart` | `HttpClient` | 1 | The update check: about once a day, at least a minute after the app starts, while "Check for new versions" is on (Settings → About, on by default and can be turned off), or "Check now"; downloading an update only after the user presses "Update now" | `api.github.com` (the latest release of this app's repository) and `github.com` release downloads, over HTTPS with the system's certificate checks. Redirects are followed by the app itself, at most 5, each checked: HTTPS only, and only to `api.github.com`, `github.com`, `objects.githubusercontent.com` or `release-assets.githubusercontent.com`. The release answer and `SHA256SUMS` are read up to 1 MiB, a download up to the size the release gives. Only a `GET` with a fixed `User-Agent`; nothing identifies the user, the computer or the installation |
 | `lib/features/updates/update_service.dart` | `Process.start` | 2 | "Update now", after the download matched the release checksum | Runs the downloaded Windows installer, or a shell script that waits for the app to close, puts the new version in place of the old (AppImage, archive folder or macOS app) and starts it; no network |
 | `lib/features/updates/update_service.dart` | `Process.run` | 1 | "Update now" on Linux; elsewhere only if a new download folder is not already private (`mkdtemp` makes it so) | `chmod` on the new AppImage or the download folder, or `pkexec apt-get`/`dnf`/`zypper` installing the downloaded package, which asks for the administrator's password; no network beyond what the package manager does for dependencies |

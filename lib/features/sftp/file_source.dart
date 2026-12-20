@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
@@ -139,7 +140,45 @@ class LocalFileSource implements FileSource {
 
   @override
   Future<void> rename(String from, String to) async {
-    if (await exists(to)) throw AppException(FailureKind.validation, '${p.basename(to)} already exists.');
+    if (!await exists(to)) return _move(from, to);
+    // Where the file system ignores letter case (Windows and macOS by
+    // default), "README.md" is found when "readme.md" is there: then it is
+    // the item being renamed, and only its spelling changes.
+    if (!await _isRespelling(from, to)) {
+      throw AppException(FailureKind.validation, '${p.basename(to)} already exists.');
+    }
+    // By way of a free name, so that no system takes the target for
+    // another item to replace.
+    final temp = p.join(p.dirname(from), '.${p.basename(from)}.renaming-${DateTime.now().microsecondsSinceEpoch}');
+    if (await exists(temp)) throw AppException(FailureKind.storage, 'Could not rename ${p.basename(from)}; try again.');
+    await _move(from, temp);
+    try {
+      await _move(temp, to);
+    } on Object {
+      // Back to the old name; the first error is the one to report.
+      try {
+        await _move(temp, from);
+      } on Object {
+        // Left under the temporary name, next to where it was.
+      }
+      rethrow;
+    }
+  }
+
+  /// Whether [to] is the item at [from] under another spelling: the same
+  /// item, while no entry in its folder is spelled exactly as [to]. Two
+  /// hard links are the same file too, but each is an entry of its own.
+  Future<bool> _isRespelling(String from, String to) async {
+    try {
+      if (!await sameEntry(from, to)) return false;
+      final name = p.basename(to);
+      return !await Directory(p.dirname(to)).list().any((e) => p.basename(e.path) == name);
+    } on FileSystemException {
+      return false;
+    }
+  }
+
+  Future<void> _move(String from, String to) async {
     final type = await FileSystemEntity.type(from, followLinks: false);
     await _wrap(
       'Renaming',
@@ -172,6 +211,11 @@ class LocalFileSource implements FileSource {
   @override
   Future<bool> exists(String path) async =>
       await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
+
+  /// Whether [a] and [b] name the same item, links not followed.
+  @protected
+  @visibleForTesting
+  Future<bool> sameEntry(String a, String b) => FileSystemEntity.identical(a, b);
 
   static Future<T> _wrap<T>(String action, Future<T> Function() body) async {
     try {

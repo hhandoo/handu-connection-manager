@@ -2,10 +2,10 @@
 Type=Application
 Name=handuLINK
 GenericName=SSH Client
-Comment=Manage SSH connections, terminals, SFTP and port forwards
+Comment=Private SSH client with terminals, SFTP, port forwarding and server monitor
 Exec=handu-link
 Icon=io.github.hhandoo.handu_connection_manager
 Terminal=false
-Categories=Network;RemoteAccess;
-Keywords=ssh;sftp;terminal;tunnel;server;
+Categories=Network;RemoteAccess;FileTransfer;
+Keywords=ssh;sftp;terminal;tunnel;port forwarding;socks;server;monitor;
 StartupWMClass=io.github.hhandoo.handu_connection_manager

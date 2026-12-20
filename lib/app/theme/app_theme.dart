@@ -11,7 +11,6 @@ class Space {
   static const md = 12.0;
   static const lg = 16.0;
   static const xl = 24.0;
-  static const xxl = 32.0;
 }
 
 /// Fixed chrome dimensions.
@@ -21,7 +20,6 @@ class Chrome {
   static const statusBarHeight = 26.0;
   static const sidebarWidth = 232.0;
   static const sidebarCompactWidth = 56.0;
-  static const tabHeight = 32.0;
 }
 
 /// Semantic status colours shared by indicators and badges.
@@ -42,6 +40,22 @@ class StatusColors {
   static const danger = error;
   static const neutral = offline;
   static const info = development;
+
+  /// [c] for text. The bright colours suit dots, tints and borders but fall
+  /// short of WCAG AA (4.5:1) as small text, most of all on white; these
+  /// shades reach at least 5:1 on a card and on a pill's tint.
+  static Color text(Color c, Brightness brightness) {
+    final dark = brightness == Brightness.dark;
+    // Same values as several names above (production is error), so compare
+    // by colour; any other colour is returned as it is.
+    if (c == online) return dark ? online : const Color(0xFF166534);
+    if (c == connecting) return dark ? connecting : const Color(0xFF92400E);
+    if (c == offline) return dark ? const Color(0xFFA1A1AA) : const Color(0xFF52525B);
+    if (c == error) return dark ? const Color(0xFFF87171) : const Color(0xFFB91C1C);
+    if (c == development) return dark ? const Color(0xFF60A5FA) : const Color(0xFF1D4ED8);
+    if (c == testing) return dark ? const Color(0xFFA78BFA) : const Color(0xFF6D28D9);
+    return c;
+  }
 }
 
 /// Monospace font for UI text (fingerprints, paths, addresses), bundled with

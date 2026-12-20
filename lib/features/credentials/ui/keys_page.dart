@@ -139,7 +139,21 @@ class _KeyCard extends ConsumerWidget {
                 IconAction(
                   icon: LucideIcons.lockOpen,
                   tooltip: 'Forget saved passphrase',
-                  onPressed: () => guarded(context, () => vault.forgetPassphrase(k)),
+                  onPressed: () async {
+                    // The saved copy may be the only one the user has.
+                    final ok = await confirmDialog(
+                      context,
+                      title: 'Forget the saved passphrase?',
+                      message:
+                          'It is removed from ${PlatformInfo.credentialStoreName} and asked for the next time this key '
+                          'is used. If you no longer know it, the key cannot be used.',
+                      confirmLabel: 'Forget',
+                      destructive: true,
+                    );
+                    if (!ok || !context.mounted) return;
+                    final done = await guarded(context, () => vault.forgetPassphrase(k));
+                    if (done != null && context.mounted) showSuccess(context, 'Passphrase forgotten');
+                  },
                 ),
               IconAction(
                 icon: LucideIcons.trash2,

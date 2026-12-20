@@ -91,7 +91,8 @@ void main() {
 
     final task = await run(TransferDirection.download, r('tree'), l('tree'), isDirectory: true);
     expect(task.status, TransferStatus.completed, reason: task.error);
-    expect(task.skipped.map(p.basename), unorderedEquals(['zero', 'pipe']));
+    expect(task.skipped.map((s) => p.basename(s.path)), unorderedEquals(['zero', 'pipe']));
+    expect(task.skipped.map((s) => s.reason), everyElement(TransferTask.notRegularFile));
     expect(task.skippedNote, 'skipped 2 special files');
     expect(task.filesTotal, 3);
     expect(task.filesDone, 3);
@@ -175,6 +176,169 @@ void main() {
     expect(mode & int.parse('111', radix: 8), 0, reason: 'new files get the umask default, not the server mode');
   });
 
+  group('a name this computer cannot take is skipped, not the whole folder', () {
+    test('on any system', () async {
+      // Shown as "notesexe.txt", but an .exe.
+      const disguised = 'notes\u202Etxt.exe';
+      Directory(r('tree/hidden\u202Edir')).createSync(recursive: true);
+      File(r('tree/hidden\u202Edir/in.txt')).writeAsStringSync('inside');
+      File(r('tree/ok.txt')).writeAsStringSync('fine');
+      File(r('tree/$disguised')).writeAsStringSync('MZ');
+
+      final task = await run(TransferDirection.download, r('tree'), l('tree'), isDirectory: true);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(File(l('tree/ok.txt')).readAsStringSync(), 'fine');
+      expect(Directory(l('tree')).listSync().map((e) => p.basename(e.path)), ['ok.txt']);
+      expect(task.skipped.map((s) => p.basename(s.path)), unorderedEquals([disguised, 'hidden\u202Edir']));
+      expect(task.skipped.map((s) => s.reason), everyElement(contains('text direction character')));
+      expect(task.skippedNote, 'skipped 2 items');
+      expect((task.filesTotal, task.filesDone), (1, 1));
+    });
+
+    test('with the rules of Windows', () async {
+      Directory(r('tree')).createSync();
+      for (final name in ['ok.txt', 'aux.c', 'con.txt', 'a:b', 'x.']) {
+        File(r('tree/$name')).writeAsStringSync(name);
+      }
+      final queue = TransferQueue(localContext: p.windows);
+      final task = await run(TransferDirection.download, r('tree'), l('tree'), isDirectory: true, queue: queue);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(task.skipped.map((s) => p.basename(s.path)), unorderedEquals(['aux.c', 'con.txt', 'a:b', 'x.']));
+      expect(task.skipped.firstWhere((s) => s.path.endsWith('aux.c')).reason, contains('reserved device name'));
+      expect(task.skippedDetails(limit: 1), matches(RegExp(r'^\S+: .+\nand 3 more$')));
+      // Joined the Windows way, which on this system is one odd name.
+      expect(File(p.windows.join(l('tree'), 'ok.txt')).readAsStringSync(), 'ok.txt');
+      expect(task.filesDone, 1);
+    });
+  });
+
+  group('two server names this computer takes for one', () {
+    void makeTree() {
+      Directory(r('tree/Src')).createSync(recursive: true);
+      File(r('tree/Makefile')).writeAsStringSync('upper');
+      File(r('tree/makefile')).writeAsStringSync('lower');
+      File(r('tree/Src/a.txt')).writeAsStringSync('in Src');
+      File(r('tree/src')).writeAsStringSync('a file named like the folder');
+    }
+
+    test('are both saved where names are told apart by case', () async {
+      makeTree();
+      final task = await run(TransferDirection.download, r('tree'), l('tree'), isDirectory: true);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(task.skipped, isEmpty);
+      expect(File(l('tree/Makefile')).readAsStringSync(), 'upper');
+      expect(File(l('tree/makefile')).readAsStringSync(), 'lower');
+      expect(File(l('tree/src')).existsSync(), isTrue);
+    });
+
+    test('keep the first and skip the other where they are not', () async {
+      makeTree();
+      final task = await run(
+        TransferDirection.download,
+        r('tree'),
+        l('tree'),
+        isDirectory: true,
+        queue: _CaseBlindQueue(),
+      );
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(File(l('tree/Makefile')).readAsStringSync(), 'upper', reason: 'never replaced by the other one');
+      expect(File(l('tree/makefile')).existsSync(), isFalse);
+      expect(File(l('tree/src')).existsSync(), isFalse, reason: 'the folder Src is there');
+      expect(File(l('tree/Src/a.txt')).readAsStringSync(), 'in Src');
+      expect(task.skipped.map((s) => p.basename(s.path)), unorderedEquals(['makefile', 'src']));
+      expect(task.skipped.first.reason, contains('same name'));
+      expect((task.filesTotal, task.filesDone), (2, 2));
+    });
+
+    test('still replace a file that was there before', () async {
+      makeTree();
+      Directory(l('tree')).createSync();
+      File(l('tree/Makefile')).writeAsStringSync('old');
+      final task = await run(TransferDirection.download, r('tree'), l('tree'), isDirectory: true);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(File(l('tree/Makefile')).readAsStringSync(), 'upper');
+    });
+  });
+
+  group('a file only its owner may read stays so', () {
+    late int usual;
+    setUp(() {
+      // What a new file gets here, and on the server, which runs as this
+      // user with the same umask.
+      final probe = File(l('probe'))..writeAsStringSync('');
+      usual = probe.statSync().mode & 0x1FF;
+      probe.deleteSync();
+      expect(usual & 0x3F, isNot(0), reason: 'needs a umask that lets others read new files');
+    });
+
+    int mode(String path) => File(path).statSync().mode & 0x1FF;
+    void chmod(String path, String mode) => expect(Process.runSync('chmod', [mode, path]).exitCode, 0);
+
+    test('when downloaded', () async {
+      File(r('id_ed25519')).writeAsStringSync('secret');
+      chmod(r('id_ed25519'), '600');
+      File(r('notes.txt')).writeAsStringSync('public');
+      chmod(r('notes.txt'), '640');
+      var task = await run(TransferDirection.download, r('id_ed25519'), l('id_ed25519'));
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(mode(l('id_ed25519')), int.parse('600', radix: 8));
+      task = await run(TransferDirection.download, r('notes.txt'), l('notes.txt'));
+      expect(mode(l('notes.txt')), usual, reason: 'readable by the group on the server: not made private');
+    });
+
+    test('when uploaded as a new file, and an existing file keeps its mode', () async {
+      File(l('.env')).writeAsStringSync('TOKEN=x');
+      chmod(l('.env'), '600');
+      var task = await run(TransferDirection.upload, r('.env'), l('.env'));
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(mode(r('.env')), int.parse('600', radix: 8));
+
+      File(r('shared.env')).writeAsStringSync('old');
+      chmod(r('shared.env'), '644');
+      task = await run(TransferDirection.upload, r('shared.env'), l('.env'));
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(File(r('shared.env')).readAsStringSync(), 'TOKEN=x');
+      expect(mode(r('shared.env')), int.parse('644', radix: 8), reason: 'only a file the upload creates');
+    });
+
+    test('in a folder, with one chmod for many files', () async {
+      Directory(r('home/.ssh')).createSync(recursive: true);
+      chmod(r('home/.ssh'), '700');
+      for (var i = 0; i < 20; i++) {
+        File(r('home/.ssh/key$i')).writeAsStringSync('$i');
+        chmod(r('home/.ssh/key$i'), '600');
+      }
+      File(r('home/.env')).writeAsStringSync('TOKEN=x');
+      chmod(r('home/.env'), '600');
+      File(r('home/readme')).writeAsStringSync('hello');
+      chmod(r('home/readme'), '644');
+      final queue = _CountingQueue();
+      final task = await run(TransferDirection.download, r('home'), l('home'), isDirectory: true, queue: queue);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(Directory(l('home/.ssh')).statSync().mode & 0x1FF, int.parse('700', radix: 8));
+      for (var i = 0; i < 20; i++) {
+        expect(mode(l('home/.ssh/key$i')), int.parse('600', radix: 8));
+      }
+      expect(mode(l('home/.env')), int.parse('600', radix: 8));
+      expect(mode(l('home/readme')), usual);
+      expect(queue.calls, lessThanOrEqualTo(3), reason: 'not one process per file');
+    });
+
+    test('and nothing is changed where modes mean nothing', () async {
+      File(r('secret')).writeAsStringSync('s');
+      chmod(r('secret'), '600');
+      File(l('up')).writeAsStringSync('u');
+      chmod(l('up'), '600');
+      final queue = TransferQueue(keepPrivateModes: false);
+      var task = await run(TransferDirection.download, r('secret'), l('secret'), queue: queue);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(mode(l('secret')), usual);
+      task = await run(TransferDirection.upload, r('up'), l('up'), queue: queue);
+      expect(task.status, TransferStatus.completed, reason: task.error);
+      expect(mode(r('up')), usual);
+    });
+  });
+
   group('folder transfers have limits', () {
     void nest(String root, int depth) {
       final dir = p.joinAll([root, for (var i = 1; i <= depth; i++) 'd$i']);
@@ -228,6 +392,29 @@ void main() {
       expect(Directory(r('many-up')).existsSync(), isFalse);
     });
   });
+}
+
+/// Sees the local file system as one that ignores letter case, as Windows
+/// and macOS do by default.
+class _CaseBlindQueue extends TransferQueue {
+  @override
+  Future<bool> localExists(String path) async {
+    final dir = Directory(p.dirname(path));
+    if (!dir.existsSync()) return false;
+    final name = p.basename(path).toLowerCase();
+    return dir.listSync().any((e) => p.basename(e.path).toLowerCase() == name);
+  }
+}
+
+/// Counts how often permissions are changed here.
+class _CountingQueue extends TransferQueue {
+  int calls = 0;
+
+  @override
+  Future<void> restrict(List<String> paths) {
+    calls++;
+    return super.restrict(paths);
+  }
 }
 
 Future<void> _waitFor(bool Function() condition, {Duration timeout = const Duration(seconds: 30)}) async {

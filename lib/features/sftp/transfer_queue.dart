@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
@@ -10,6 +11,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/path_guard.dart';
+import '../../core/security/private_files.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/activity_event.dart';
 import '../activity/activity_recorder.dart';
@@ -51,15 +53,29 @@ class TransferTask {
   String? currentFile;
   String? error;
 
-  /// Remote paths left out of a folder download because they are not
-  /// regular files (devices, pipes, sockets), shown with the result.
-  final skipped = <String>[];
+  /// Remote paths left out of a folder download, with why, shown with the
+  /// result: entries that are not regular files (devices, pipes, sockets),
+  /// names this computer cannot use, and names that this computer's file
+  /// system takes for one already saved by the same download.
+  final skipped = <({String path, String reason})>[];
 
-  /// "skipped 2 special files", or null when nothing was skipped.
+  /// The reason given for an entry that is not a regular file.
+  static const notRegularFile = 'not a regular file';
+
+  /// "skipped 2 special files", "skipped 3 items", or null when nothing was
+  /// skipped.
   String? get skippedNote {
     final n = skipped.length;
-    return n == 0 ? null : 'skipped $n special file${n == 1 ? '' : 's'}';
+    if (n == 0) return null;
+    final special = skipped.every((s) => s.reason == notRegularFile);
+    return 'skipped $n ${special ? 'special file' : 'item'}${n == 1 ? '' : 's'}';
   }
+
+  /// A line for each skipped entry, its name and why; the first [limit].
+  String skippedDetails({int limit = 12}) => [
+    for (final s in skipped.take(limit)) '${printable(posix.basename(s.path))}: ${s.reason}',
+    if (skipped.length > limit) 'and ${skipped.length - limit} more',
+  ].join('\n');
 
   DateTime? startedAt;
   DateTime? finishedAt;
@@ -100,8 +116,23 @@ class TransferTask {
 /// success, so a cancelled or failed download never leaves a truncated file
 /// under the real name.
 class TransferQueue extends ChangeNotifier {
-  TransferQueue({int maxConcurrent = 2, this.activity, this.maxDepth = 64, this.maxEntries = 100000})
-    : _maxConcurrent = maxConcurrent.clamp(1, 8);
+  TransferQueue({
+    int maxConcurrent = 2,
+    this.activity,
+    this.maxDepth = 64,
+    this.maxEntries = 100000,
+    p.Context? localContext,
+    bool? keepPrivateModes,
+  }) : _maxConcurrent = maxConcurrent.clamp(1, 8),
+       localContext = localContext ?? p.context,
+       keepPrivateModes = keepPrivateModes ?? PrivateFiles.applies;
+
+  /// The rules for file names on this computer; another system's in tests.
+  final p.Context localContext;
+
+  /// Whether a file only its owner may read stays so when copied. Only where
+  /// file modes mean something on this computer: Linux and macOS.
+  final bool keepPrivateModes;
 
   /// How deep a folder transfer may go below the folder being copied.
   final int maxDepth;
@@ -348,11 +379,23 @@ class TransferQueue extends ChangeNotifier {
 
   Future<void> _uploadFile(TransferTask task, SftpClient sftp, File local, String remote, int base) async {
     task.currentFile = p.basename(local.path);
+    final mode = (await local.stat()).mode;
+    // Only a file this upload creates: one that is there keeps its mode, as
+    // with OpenSSH. The server would make it readable by everyone else.
+    final private = keepPrivateModes && _isPrivate(mode) && !await _remoteExists(sftp, remote);
     final handle = await sftp.open(
       remote,
       mode: SftpFileOpenMode.create | SftpFileOpenMode.write | SftpFileOpenMode.truncate,
     );
     try {
+      if (private) {
+        try {
+          // Before any data is written. Owner bits only: never more access.
+          await handle.setStat(SftpFileAttrs(mode: SftpFileMode.value(mode & 0x1C0)));
+        } on Object catch (e) {
+          _log.warn('Could not keep a file private', error: '$e', context: {'name': posix.basename(remote)});
+        }
+      }
       final writer = handle.write(
         local.openRead().map((c) => c is Uint8List ? c : Uint8List.fromList(c)),
         onProgress: (sent) {
@@ -395,53 +438,132 @@ class TransferQueue extends ChangeNotifier {
       }
       task.totalBytes = st.size ?? 0;
       task.filesTotal = 1;
-      await _downloadFile(task, sftp, task.remotePath, task.localPath, 0, st);
+      final private = keepPrivateModes && _isPrivate(st.mode?.value);
+      await _downloadFile(task, sftp, task.remotePath, task.localPath, 0, st, restrictNow: private);
       task.filesDone = 1;
       return;
     }
-    final files = <(String, String, int)>[];
+    final files = <({String remote, String local, int listed, bool existed, bool inPrivateDir})>[];
+    // Folders this download makes for folders only their owner may open on
+    // the server. Nobody else can read what arrives in them, so the files
+    // inside are made private together at the end: chmod is a process of
+    // its own, too slow to run for each of thousands of files.
+    final privateDirs = <String>[];
     var count = 0;
-    Future<void> walk(String remoteDir, String localDir, int depth) async {
+    Future<void> walk(String remoteDir, String localDir, int depth, {required bool existed, int? mode}) async {
       if (depth > maxDepth) throw _tooDeep();
       await _refuseLink(localDir);
       await Directory(localDir).create(recursive: true);
+      final private = keepPrivateModes && !existed && _isPrivate(mode);
+      if (private) privateDirs.add(localDir);
       final entries = await fs.list(remoteDir);
       count += entries.length;
       if (count > maxEntries) throw _tooMany();
+      final children = <(RemoteEntry, String, bool)>[];
       for (final e in entries) {
         if (task._cancelRequested) return;
-        // Names come from the server: never let one leave the target folder.
-        final local = PathGuard.child(localDir, e.name);
+        final String local;
+        try {
+          // Names come from the server: never let one leave the target folder.
+          local = PathGuard.child(localDir, e.name, context: localContext);
+        } on AppException catch (err) {
+          // A name this computer cannot take, such as "aux.c" on Windows:
+          // left out, and the rest of the folder still comes.
+          _skip(task, e.path, PathGuard.entryNameError(e.name, context: localContext) ?? err.message);
+          continue;
+        }
+        // Asked before anything is made here, so that a name landing on
+        // something this download made under another name is noticed. In a
+        // folder that was not there before, nothing was.
+        children.add((e, local, existed && await localExists(local)));
+      }
+      for (final (e, local, was) in children) {
+        if (task._cancelRequested) return;
         if (e.isDirectory && !e.isSymlink) {
-          await walk(e.path, local, depth + 1);
+          await walk(e.path, local, depth + 1, existed: was, mode: e.mode);
         } else if (!e.isDirectory) {
-          files.add((e.path, local, e.size ?? 0));
+          files.add((remote: e.path, local: local, listed: e.size ?? 0, existed: was, inPrivateDir: private));
         }
       }
     }
 
-    await walk(task.remotePath, task.localPath, 0);
+    final rootMode = keepPrivateModes ? (await sftp.stat(task.remotePath)).mode?.value : null;
+    await walk(task.remotePath, task.localPath, 0, existed: await localExists(task.localPath), mode: rootMode);
+    // Before any file arrives in them.
+    await _restrictAll(privateDirs);
     task.filesTotal = files.length;
-    task.totalBytes = files.fold(0, (s, f) => s + f.$3);
+    task.totalBytes = files.fold(0, (s, f) => s + f.listed);
     var base = 0;
-    for (final (remote, local, listed) in files) {
-      if (task._cancelRequested) return;
-      // Links are followed, so this is what would be read.
-      final st = await sftp.stat(remote);
-      if (!_isRegularFile(st)) {
-        // A device, pipe or socket: reading one may never end or never start.
-        task.skipped.add(remote);
-        task.filesTotal--;
-        task.totalBytes -= listed;
-        _log.warn('Skipped an entry that is not a regular file', context: {'name': posix.basename(remote)});
-        continue;
+    final restrictLater = <String>[];
+    try {
+      for (final f in files) {
+        if (task._cancelRequested) return;
+        // Links are followed, so this is what would be read.
+        final st = await sftp.stat(f.remote);
+        if (!_isRegularFile(st)) {
+          // A device, pipe or socket: reading one may never end or never start.
+          task.skipped.add((path: f.remote, reason: TransferTask.notRegularFile));
+          task.filesTotal--;
+          task.totalBytes -= f.listed;
+          _log.warn('Skipped an entry that is not a regular file', context: {'name': posix.basename(f.remote)});
+          continue;
+        }
+        if (!f.existed && await localExists(f.local)) {
+          // Nothing was there when the folder was listed: another name from
+          // this download was saved there, as this computer's file system
+          // does not tell the two apart (letter case, or accents written
+          // another way). Never replaced without a word.
+          _skip(task, f.remote, 'another file of this download has the same name on this computer');
+          task.filesTotal--;
+          task.totalBytes -= f.listed;
+          continue;
+        }
+        // A link is listed with its own size, not its target's.
+        final size = st.size ?? 0;
+        task.totalBytes += size - f.listed;
+        final private = keepPrivateModes && _isPrivate(st.mode?.value);
+        final saved = await _downloadFile(
+          task,
+          sftp,
+          f.remote,
+          f.local,
+          base,
+          st,
+          restrictNow: private && !f.inPrivateDir,
+        );
+        if (saved && private && f.inPrivateDir) restrictLater.add(f.local);
+        base += size;
+        task.filesDone++;
       }
-      // A link is listed with its own size, not its target's.
-      final size = st.size ?? 0;
-      task.totalBytes += size - listed;
-      await _downloadFile(task, sftp, remote, local, base, st);
-      base += size;
-      task.filesDone++;
+    } finally {
+      await _restrictAll(restrictLater);
+    }
+  }
+
+  void _skip(TransferTask task, String remote, String reason) {
+    task.skipped.add((path: remote, reason: reason));
+    _log.warn('Skipped an entry', context: {'name': printable(posix.basename(remote)), 'reason': reason});
+  }
+
+  /// Makes [paths] private with a few processes, not one each; each is
+  /// given a bounded number of paths so its command line stays short.
+  Future<void> _restrictAll(List<String> paths) async {
+    for (var i = 0; i < paths.length; i += 200) {
+      await restrict(paths.sublist(i, min(i + 200, paths.length)));
+    }
+  }
+
+  /// Whether a mode gives nothing to the group or to others.
+  static bool _isPrivate(int? mode) => mode != null && mode & 0x3F == 0;
+
+  /// Whether [path] is on the server; when that cannot be told, taken as
+  /// yes, so that its mode is left alone.
+  static Future<bool> _remoteExists(SftpClient sftp, String path) async {
+    try {
+      await sftp.stat(path);
+      return true;
+    } on Object catch (e) {
+      return e is! SftpStatusError || e.code != SftpStatusCode.noSuchFile;
     }
   }
 
@@ -478,15 +600,17 @@ class TransferQueue extends ChangeNotifier {
 
   /// Downloads the regular file [remote], whose stat (links followed) is
   /// [attrs]. Reads no more than the stat'd size, so a file that never ends
-  /// cannot fill the disk.
-  Future<void> _downloadFile(
+  /// cannot fill the disk. With [restrictNow], the file is made private
+  /// before any data is written. Returns whether the file was saved.
+  Future<bool> _downloadFile(
     TransferTask task,
     SftpClient sftp,
     String remote,
     String local,
     int base,
-    SftpFileAttrs attrs,
-  ) async {
+    SftpFileAttrs attrs, {
+    required bool restrictNow,
+  }) async {
     task.currentFile = posix.basename(remote);
     final size = attrs.size;
     if (size == null) {
@@ -503,6 +627,7 @@ class TransferQueue extends ChangeNotifier {
     // Exclusive: fails on anything that appeared there since the checks
     // above, a link included, rather than writing through it.
     await partial.create(exclusive: true);
+    if (restrictNow) await restrict([partial.path]);
     final sink = partial.openWrite();
     SftpFile? handle;
     final done = Completer<void>();
@@ -551,7 +676,19 @@ class TransferQueue extends ChangeNotifier {
         await partial.delete();
       }
     }
+    return ok;
   }
+
+  /// Whether anything is at [path] on this computer, links not followed.
+  @protected
+  @visibleForTesting
+  Future<bool> localExists(String path) async =>
+      await FileSystemEntity.type(path, followLinks: false) != FileSystemEntityType.notFound;
+
+  /// Makes [paths] on this computer readable by the user alone.
+  @protected
+  @visibleForTesting
+  Future<void> restrict(List<String> paths) => PrivateFiles.restrict(paths);
 
   @override
   void dispose() {

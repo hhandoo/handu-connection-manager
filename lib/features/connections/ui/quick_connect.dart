@@ -9,6 +9,7 @@ import '../../../core/platform/platform_info.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
+import '../../../shared/widgets/common.dart';
 import '../../terminal/workspace_controller.dart';
 
 /// Parses "user@host:port" (IPv6 as "[::1]:22").
@@ -157,10 +158,12 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
       label: (a) => a.label,
       onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
     );
-    final save = Checkbox(
-      state: _save ? CheckboxState.checked : CheckboxState.unchecked,
-      onChanged: (s) => setState(() => _save = s == CheckboxState.checked),
-      trailing: const Text('Save as connection').small(),
+    final save = ToggleSemantics(
+      child: Checkbox(
+        state: _save ? CheckboxState.checked : CheckboxState.unchecked,
+        onChanged: (s) => setState(() => _save = s == CheckboxState.checked),
+        trailing: const Text('Save as connection').small(),
+      ),
     );
     final name = TextField(controller: _name, placeholder: const Text('Name (optional)'));
     final connect = PrimaryButton(

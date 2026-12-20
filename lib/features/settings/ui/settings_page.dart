@@ -1,6 +1,6 @@
 import 'dart:io';
 
-import 'package:flutter/foundation.dart' show LicenseEntry, LicenseRegistry;
+import 'package:flutter/foundation.dart' show LicenseEntry, LicenseEntryWithLineBreaks, LicenseRegistry;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -1108,11 +1108,16 @@ class _Data extends ConsumerWidget {
     if (!context.mounted) return;
     final problem = DatabaseOpener.validateBackup(path);
     if (problem != null) return showError(context, AppException(FailureKind.validation, 'Cannot restore: $problem'));
+    // Unlike an import, a restore checks nothing the backup holds, so it is
+    // for the user's own backups only.
     final ok = await confirmDialog(
       context,
       title: 'Restore this backup?',
       message:
-          'After restarting, all connections, groups, snippets, rules and known hosts are replaced by the backup. '
+          'Restore only a backup you made. After restarting, all connections, groups, snippets, rules and '
+          'known hosts are replaced by the backup, and its settings and the host keys it trusts come with it, '
+          'unchecked: forwarding rules set to start automatically do so, and the app may reopen its last '
+          'workspace and connect at start. '
           'The current database is kept next to it as a .before-restore file. '
           'Passwords and keys stay in ${PlatformInfo.credentialStoreName}; ones deleted since the backup will be missing.',
       confirmLabel: 'Restore on restart',
@@ -1347,7 +1352,17 @@ class _About extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _title(AppIdentity.name, 'Version ${info.version} (${info.buildNumber})'),
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.lg),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(AppIdentity.name).large().semiBold(),
+              Text('Version ${info.version} (${info.buildNumber})').small().muted(),
+              const Text('Licensed under the ${AppIdentity.licenseName}').small().muted(),
+            ],
+          ),
+        ),
         const SectionCard(
           title: 'Developed by ${AppIdentity.developerName}',
           child: Column(
@@ -1369,6 +1384,7 @@ class _About extends ConsumerWidget {
           child: Column(
             children: [
               _LinkRow(icon: LucideIcons.code, label: 'Source code', url: AppIdentity.repositoryUrl),
+              _LinkRow(icon: LucideIcons.scale, label: 'Licence', url: AppIdentity.licenseUrl),
               _LinkRow(icon: LucideIcons.download, label: 'Downloads and new versions', url: AppIdentity.releasesUrl),
               _LinkRow(icon: LucideIcons.bug, label: 'Report a problem', url: AppIdentity.issuesUrl),
             ],
@@ -1466,7 +1482,28 @@ class _LicensesDialog extends StatefulWidget {
 }
 
 class _LicensesDialogState extends State<_LicensesDialog> {
-  late final Future<List<LicenseEntry>> _entries = LicenseRegistry.licenses.toList();
+  // The app's own licence first, then the bundled packages and fonts.
+  late final Future<List<LicenseEntry>> _entries = LicenseRegistry.licenses.toList().then(
+    (entries) => [_ownLicence, ...entries],
+  );
+
+  static const _ownLicence = LicenseEntryWithLineBreaks(
+    [AppIdentity.name],
+    '''
+Copyright ${AppIdentity.developerName}
+
+Licensed under the Apache License, Version 2.0 (the "License");
+you may not use this file except in compliance with the License.
+You may obtain a copy of the License at
+
+    www.apache.org/licenses/LICENSE-2.0
+
+Unless required by applicable law or agreed to in writing, software
+distributed under the License is distributed on an "AS IS" BASIS,
+WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+See the License for the specific language governing permissions and
+limitations under the License.''',
+  );
 
   @override
   Widget build(BuildContext context) {

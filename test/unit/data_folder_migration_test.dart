@@ -55,6 +55,70 @@ void main() {
     expect(read(aside, 'flutter_secure_storage.dat'), 'new secrets');
   });
 
+  Map<String, String> contents(Directory d) => {
+    if (d.existsSync())
+      for (final f in d.listSync(recursive: true).whereType<File>())
+        p.relative(f.path, from: d.path): f.readAsStringSync(),
+  };
+
+  void writeEarlierRelease() {
+    write(earlier, AppIdentity.databaseFileName, 'old db');
+    write(earlier, '${AppIdentity.databaseFileName}-wal', 'wal');
+    write(earlier, '${AppIdentity.databaseFileName}-shm', 'shm');
+    write(earlier, 'flutter_secure_storage.dat', 'secrets');
+    write(earlier, p.join('logs', 'a.log'), 'log');
+  }
+
+  /// Renames as the real thing does, but fails on the [failAt]th call.
+  Future<FileSystemEntity> Function(FileSystemEntity, String) failingRename(int failAt, List<String> calls) =>
+      (entity, to) async {
+        calls.add(p.basename(entity.path));
+        if (calls.length == failAt) throw const FileSystemException('Locked by another program');
+        return entity.rename(to);
+      };
+
+  test('the database moves last, so it marks the earlier folder until everything else has moved', () async {
+    writeEarlierRelease();
+    final calls = <String>[];
+    expect(await moveEarlierDataFolder(earlier: earlier, current: current, rename: failingRename(0, calls)), isTrue);
+    final db = AppIdentity.databaseFileName;
+    expect(calls.last, db);
+    expect(calls.sublist(calls.length - 3, calls.length - 1), unorderedEquals(['$db-wal', '$db-shm']));
+  });
+
+  for (final failAt in [1, 2, 3, 4, 5]) {
+    test('a move that fails at entry $failAt puts everything back, and the next start finishes it', () async {
+      writeEarlierRelease();
+      final before = contents(earlier);
+      await expectLater(
+        moveEarlierDataFolder(earlier: earlier, current: current, rename: failingRename(failAt, [])),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(contents(earlier), before, reason: 'nothing is left behind in the new folder');
+      expect(contents(current), isEmpty);
+
+      expect(await moveEarlierDataFolder(earlier: earlier, current: current), isTrue);
+      expect(contents(current), before, reason: 'the secrets sit next to the database');
+      expect(earlier.existsSync(), isFalse);
+    });
+  }
+
+  test('a failed move puts aside files back too', () async {
+    writeEarlierRelease();
+    write(current, AppIdentity.databaseFileName, 'empty db');
+    write(current, 'flutter_secure_storage.dat', 'new secrets');
+    final earlierBefore = contents(earlier);
+    final currentBefore = contents(current);
+    await expectLater(
+      // The two entries of the current folder are set aside first.
+      moveEarlierDataFolder(earlier: earlier, current: current, rename: failingRename(4, [])),
+      throwsA(isA<FileSystemException>()),
+    );
+    expect(contents(earlier), earlierBefore);
+    expect(contents(current), currentBefore);
+    expect(current.listSync().where((e) => p.basename(e.path).startsWith('set-aside-')), isEmpty);
+  });
+
   test('does nothing without an earlier database, and only once', () async {
     expect(await moveEarlierDataFolder(earlier: earlier, current: current), isFalse);
     write(current, AppIdentity.databaseFileName, 'db');

@@ -191,10 +191,12 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                 features: const [InputFeature.passwordToggle()],
               ),
             ),
-            Checkbox(
-              state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
-              onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
-              trailing: Flexible(child: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small()),
+            ToggleSemantics(
+              child: Checkbox(
+                state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
+                onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
+                trailing: Flexible(child: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small()),
+              ),
             ),
           ],
           if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],
@@ -343,10 +345,12 @@ class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
             'A passphrase encrypts the private key (bcrypt KDF, aes256-ctr) so a copied key file is useless without it.',
           ).xSmall().muted(),
           const SizedBox(height: Space.sm),
-          Checkbox(
-            state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
-            onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
-            trailing: Flexible(child: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small()),
+          ToggleSemantics(
+            child: Checkbox(
+              state: _remember ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _remember = s == CheckboxState.checked),
+              trailing: Flexible(child: Text('Remember passphrase in ${PlatformInfo.credentialStoreName}').small()),
+            ),
           ),
           if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],
         ],
