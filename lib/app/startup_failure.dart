@@ -16,6 +16,9 @@ class StartupFailureApp extends StatelessWidget {
   /// The log file the failure was written to, if there is one.
   final String? logPath;
 
+  /// The credential store, not the data, is what failed.
+  bool get _keyring => error is AppException && (error as AppException).kind == FailureKind.secureStorageUnavailable;
+
   String get _message => switch (error) {
     final AppException e => e.message,
     final StateError e => redact(e.message),
@@ -51,8 +54,12 @@ class StartupFailureApp extends StatelessWidget {
                 const SizedBox(height: Space.md),
                 SelectableText(_message).small(),
                 const SizedBox(height: Space.md),
-                const Text(
-                  'Your data has not been changed. If you recently went back to an older version of the app, install the newer version again.',
+                Text(
+                  [
+                    'Your data has not been changed.',
+                    if (!_keyring)
+                      'If you recently went back to an older version of the app, install the newer version again.',
+                  ].join(' '),
                 ).small().muted(),
                 if (logPath case final path?) ...[
                   const SizedBox(height: Space.md),

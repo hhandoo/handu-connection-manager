@@ -1,3 +1,6 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
@@ -107,6 +110,74 @@ class SecureSecretStore implements SecretStore {
   }
 }
 
+/// Runs a program and returns its result; [Process.run] in the app.
+typedef ProcessRunner = Future<ProcessResult> Function(String executable, List<String> arguments);
+
+/// Linux only: whether a Secret Service (GNOME Keyring, KWallet, KeePassXC)
+/// is running on the session bus, or can be started by it.
+///
+/// Asked before the credential store is first used. When libsecret fails,
+/// flutter_secure_storage_linux throws a C++ exception that the Flutter
+/// engine's own unwinder cannot deliver to the plugin's handler, so the
+/// process aborts instead of reporting an error.
+///
+/// Null when this cannot be told (neither `dbus-send` nor `gdbus` is
+/// installed): the store is then used as before.
+Future<bool?> linuxSecretServiceAvailable({ProcessRunner? run, Map<String, String>? environment}) async {
+  run ??= Process.run;
+  final env = environment ?? Platform.environment;
+  // As the plugin decides: libsecret may use its file backend instead, when
+  // told to or inside a Flatpak or Snap sandbox.
+  final backend = env['SECRET_BACKEND'];
+  if (backend == 'file') return true;
+  final sandboxed =
+      (env['SNAP_NAME'] ?? '').isNotEmpty || env.containsKey('FLATPAK_ID') || File('/.flatpak-info').existsSync();
+  if (sandboxed && backend != 'service') return true;
+
+  const name = 'org.freedesktop.secrets';
+  final tools = <String, List<List<String>>>{
+    'dbus-send': [
+      for (final call in ['NameHasOwner', 'ListActivatableNames'])
+        [
+          '--session',
+          '--print-reply',
+          '--reply-timeout=3000',
+          '--dest=org.freedesktop.DBus',
+          '/org/freedesktop/DBus',
+          'org.freedesktop.DBus.$call',
+          if (call == 'NameHasOwner') 'string:$name',
+        ],
+    ],
+    'gdbus': [
+      for (final call in ['NameHasOwner', 'ListActivatableNames'])
+        [
+          'call',
+          '--session',
+          '--timeout=3',
+          '--dest=org.freedesktop.DBus',
+          '--object-path=/org/freedesktop/DBus',
+          '--method=org.freedesktop.DBus.$call',
+          if (call == 'NameHasOwner') name,
+        ],
+    ],
+  };
+  for (final MapEntry(key: tool, value: calls) in tools.entries) {
+    try {
+      final owner = await run(tool, calls[0]).timeout(const Duration(seconds: 10));
+      // No session bus: libsecret cannot reach a keyring either.
+      if (owner.exitCode != 0) return false;
+      if (RegExp(r'\btrue\b').hasMatch('${owner.stdout}')) return true;
+      final activatable = await run(tool, calls[1]).timeout(const Duration(seconds: 10));
+      return activatable.exitCode == 0 && RegExp('[\'"]${RegExp.escape(name)}[\'"]').hasMatch('${activatable.stdout}');
+    } on ProcessException {
+      continue; // not installed
+    } on TimeoutException {
+      return null;
+    }
+  }
+  return null;
+}
+
 /// Process-memory store used by tests, and by the app only for values that
 /// must not outlive the session (e.g. a passphrase entered with "don't
 /// remember"). Never persisted.
@@ -124,6 +195,9 @@ class MemorySecretStore implements SecretStore {
 
   @override
   Future<void> write(String key, String value) async => _values[key] = value;
+
+  /// Forgets every value.
+  void clear() => _values.clear();
 
   Map<String, String> get debugValues => Map.unmodifiable(_values);
 }

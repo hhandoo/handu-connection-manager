@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/theme/app_theme.dart';
@@ -187,6 +188,10 @@ Future<String?> promptText(
             controller: controller,
             autofocus: true,
             obscureText: obscure,
+            // Keyboards must not learn or suggest secrets.
+            autocorrect: !obscure,
+            enableSuggestions: !obscure,
+            enableIMEPersonalizedLearning: !obscure,
             onSubmitted: (_) => submit(),
             features: [if (obscure) const InputFeature.passwordToggle()],
           ),
@@ -199,6 +204,17 @@ Future<String?> promptText(
 
 // ------------------------------------------------------------------ toasts
 
+/// Holds toasts back while [held] is true. The app lock sets it, since toasts
+/// are drawn above the lock screen: toasts already showing are hidden, and
+/// new ones wait until it is released.
+class ToastHold extends InheritedWidget {
+  const ToastHold({super.key, required this.held, required super.child});
+  final ValueListenable<bool> held;
+
+  @override
+  bool updateShouldNotify(ToastHold oldWidget) => held != oldWidget.held;
+}
+
 void showSuccess(BuildContext context, String message) => _toast(context, message, LucideIcons.circleCheck, null);
 
 void showInfo(BuildContext context, String message) => _toast(context, message, LucideIcons.info, null);
@@ -210,13 +226,25 @@ void showError(BuildContext context, Object error, {String? title}) {
 
 void _toast(BuildContext context, String message, IconData icon, String? detail, {bool isError = false}) {
   if (!context.mounted) return;
+  final held = context.getInheritedWidgetOfExactType<ToastHold>()?.held;
+  if (held != null && held.value) {
+    // Shown on release, if what asked for it is still there.
+    void release() {
+      if (held.value) return;
+      held.removeListener(release);
+      _toast(context, message, icon, detail, isError: isError);
+    }
+
+    held.addListener(release);
+    return;
+  }
   showToast(
     context: context,
     location: Layout.isPhone(context) ? ToastLocation.topCenter : ToastLocation.bottomRight,
     showDuration: Duration(seconds: isError ? 7 : 4),
     builder: (ctx, overlay) {
       final theme = Theme.of(ctx);
-      return ConstrainedBox(
+      final toast = ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: SurfaceCard(
           padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
@@ -240,6 +268,12 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
             ],
           ),
         ),
+      );
+      if (held == null) return toast;
+      return ValueListenableBuilder<bool>(
+        valueListenable: held,
+        builder: (_, hidden, child) => hidden ? const SizedBox.shrink() : child!,
+        child: toast,
       );
     },
   );
