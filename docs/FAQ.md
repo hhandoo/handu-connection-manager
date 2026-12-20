@@ -87,7 +87,7 @@ commands. Settings → Terminal turns this off.
 
 ## Linux
 
-**"No credential store" / passwords aren't saved**
+**"No system keyring is available" at start-up / passwords aren't saved**
 The app needs a Secret Service keyring: GNOME Keyring, KWallet or KeePassXC.
 Install one, make sure it's unlocked, and restart the app. The app never falls
 back to saving secrets in a plain file.

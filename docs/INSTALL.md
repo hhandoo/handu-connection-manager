@@ -80,8 +80,8 @@ Then run `handu_link` from the extracted folder.
 
 - **A keyring** for saving passwords and keys: GNOME Keyring, KWallet or
   KeePassXC (any Secret Service provider). Most desktops have one. Without
-  it the app can't save passwords or keys (it never falls back to a plain
-  file), but you can still type a password each time you connect.
+  one the app shows a message at start-up instead of opening: it never falls
+  back to keeping passwords or keys in a plain file.
 - **glibc 2.38 or newer** (Ubuntu 24.04, Debian 13, Fedora 39 and later). On
   older systems the app won't start; build it from source on that system
   instead (see [DEVELOPMENT.md](../DEVELOPMENT.md)).
