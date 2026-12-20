@@ -1,0 +1,2 @@
+# Licence texts are shown in the app exactly as written: no CRLF on Windows checkouts.
+assets/licenses/** text eol=lf
