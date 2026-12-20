@@ -167,7 +167,7 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
 
   Future<void> _saveReport() async {
     final report = await _report();
-    final saved = await saveTextAs(fileName: 'handu-connection-manager-diagnostics.txt', content: report);
+    final saved = await saveTextAs(fileName: 'handu-link-diagnostics.txt', content: report);
     if (saved != null && mounted) showSuccess(context, 'Saved $saved');
   }
 

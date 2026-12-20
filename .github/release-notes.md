@@ -1,8 +1,8 @@
 **A fast, private SSH client for Windows, macOS, Linux and Android.** Terminals, file transfer, port forwarding and a live server monitor in one app. No account, no cloud, no telemetry.
 
-<img src="https://raw.githubusercontent.com/hhandoo/handuLINK/main/docs/screenshots/terminal.png" alt="Two terminal panes on one SSH connection" width="800">
+<img src="https://raw.githubusercontent.com/hhandoo/handu-link/main/docs/screenshots/terminal.png" alt="Two terminal panes on one SSH connection" width="800">
 
-Already installed? The app offers this version on its own (Settings → About → Check now).
+Already installed? From 0.3.2 on, the app offers new versions on its own (Settings → About → Check now). With 0.3.1 or earlier, download the file below and install it over your copy once: your saved connections stay.
 
 ## Download
 

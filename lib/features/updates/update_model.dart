@@ -30,7 +30,33 @@ class AppVersion implements Comparable<AppVersion> {
     if (suffix == o.suffix) return 0;
     if (suffix.isEmpty) return 1;
     if (o.suffix.isEmpty) return -1;
-    return suffix.compareTo(o.suffix);
+    return _comparePreReleases(suffix, o.suffix);
+  }
+
+  /// The order of Semantic Versioning: the dot-separated parts one by one,
+  /// numbers by their value and before words, words in ASCII order, and with
+  /// the same first parts, fewer parts first (`beta` < `beta.2` < `beta.10`).
+  static int _comparePreReleases(String a, String b) {
+    final (x, y) = (a.split('.'), b.split('.'));
+    for (var i = 0; i < x.length && i < y.length; i++) {
+      final c = _compareParts(x[i], y[i]);
+      if (c != 0) return c;
+    }
+    if (x.length != y.length) return x.length.compareTo(y.length);
+    // Equal but for leading zeros, which Semantic Versioning does not allow:
+    // still told apart, so that versions equal only when their text is.
+    return a.compareTo(b);
+  }
+
+  static final _number = RegExp(r'^\d+$');
+
+  static int _compareParts(String a, String b) {
+    final (an, bn) = (_number.hasMatch(a), _number.hasMatch(b));
+    if (an != bn) return an ? -1 : 1;
+    if (!an) return a.compareTo(b);
+    // By value, without limits on the size of the number.
+    final (x, y) = (a.replaceFirst(RegExp(r'^0+(?=\d)'), ''), b.replaceFirst(RegExp(r'^0+(?=\d)'), ''));
+    return x.length != y.length ? x.length.compareTo(y.length) : x.compareTo(y);
   }
 
   bool operator >(AppVersion o) => compareTo(o) > 0;
@@ -138,11 +164,16 @@ enum InstallKind {
 }
 
 /// The file of [release] for [kind], or null when it has none.
+///
+/// Its name must carry the release's own version
+/// (`handu-link-<version>-…`), so that a release cannot hand out the file of
+/// an older version.
 ReleaseAsset? assetFor(ReleaseInfo release, InstallKind kind, {String arch = 'x64'}) {
   if (!kind.canInstall) return null;
   final linux = {InstallKind.appImage, InstallKind.deb, InstallKind.rpm, InstallKind.tarball}.contains(kind);
+  final prefix = 'handu-link-${release.version}-';
   return release.assets
-      .where((a) => a.name.startsWith('handu-connection-manager-') && a.name.endsWith(kind.suffix))
+      .where((a) => a.name.startsWith(prefix) && a.name.endsWith(kind.suffix))
       .where((a) => !linux || a.name.contains('-linux-$arch'))
       .firstOrNull;
 }

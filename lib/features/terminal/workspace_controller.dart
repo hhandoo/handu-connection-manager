@@ -61,6 +61,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       interaction: ref.read(sshInteractionProvider),
       scrollback: profile.scrollback,
       autoReconnectAttempts: settings.autoReconnect ? settings.autoReconnectAttempts : 0,
+      // Read at each request, so turning the setting off applies at once.
+      programsCanSetClipboard: () => ref.read(settingsProvider).programsCanSetClipboard,
     );
     _sessions[s.id] = s;
     return s;

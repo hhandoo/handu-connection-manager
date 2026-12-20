@@ -10,19 +10,22 @@ final _log = Logger('retention');
 
 /// What one pruning pass removed.
 class RetentionResult {
-  const RetentionResult({required this.activity, required this.jobs, required this.metrics});
+  const RetentionResult({required this.activity, required this.history, required this.jobs, required this.metrics});
   final int activity;
+  final int history;
   final int jobs;
   final int metrics;
 }
 
-/// Keeps local history bounded: activity events, finished jobs with their
-/// logs, and monitoring samples older than the periods in the settings are
-/// deleted. Runs some seconds after start-up and then once a day; it only
-/// touches the local database.
+/// Keeps local history bounded: activity events, connection (session)
+/// history, finished jobs with their logs, and monitoring samples older than
+/// the periods in the settings are deleted. Connection history is kept as
+/// long as activity. Runs some seconds after start-up and then once a day; it
+/// only touches the local database.
 class RetentionService {
   RetentionService({
     required this.activity,
+    required this.history,
     required this.jobs,
     required this.metrics,
     required this.settings,
@@ -30,6 +33,7 @@ class RetentionService {
   }) : _clock = clock ?? DateTime.now;
 
   final ActivityRepository activity;
+  final SessionHistoryRepository history;
   final JobRepository jobs;
   final MetricRepository metrics;
   final AppSettings Function() settings;
@@ -40,13 +44,20 @@ class RetentionService {
   Future<RetentionResult> prune() async {
     final s = settings();
     final now = _clock();
+    final activityCutoff = now.subtract(Duration(days: s.activityRetentionDays));
     final result = RetentionResult(
-      activity: await activity.deleteBefore(now.subtract(Duration(days: s.activityRetentionDays))),
+      activity: await activity.deleteBefore(activityCutoff),
+      history: await history.deleteBefore(activityCutoff),
       jobs: await jobs.deleteFinishedBefore(now.subtract(Duration(days: s.jobRetentionDays))),
       metrics: await metrics.deleteBefore(now.subtract(Duration(days: s.metricRetentionDays))),
     );
-    if (result.activity + result.jobs + result.metrics > 0) {
-      _log.event('Pruned local history', {'activity': result.activity, 'jobs': result.jobs, 'metrics': result.metrics});
+    if (result.activity + result.history + result.jobs + result.metrics > 0) {
+      _log.event('Pruned local history', {
+        'activity': result.activity,
+        'history': result.history,
+        'jobs': result.jobs,
+        'metrics': result.metrics,
+      });
     }
     return result;
   }

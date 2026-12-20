@@ -55,6 +55,11 @@ jobs:
             IFS=. read -r major minor patch <<< "$latest"
             version="$major.$minor.$((patch + 1))"
           fi
+          # The version ends up in file names, a sed script and the tag.
+          if ! [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$ ]]; then
+            echo "::error::The version in pubspec.yaml must look like 1.2.3 or 1.2.3-beta.1"
+            exit 1
+          fi
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
             echo "::error::v$version already exists"
             exit 1
@@ -90,7 +95,10 @@ jobs:
     permissions:
       contents: write
     steps:
+      # gh gets the token from GH_TOKEN; it is not left in .git/config for
+      # the other steps.
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: actions/download-artifact@v8
         with: { pattern: '{linux,windows,macos,android}', path: dist, merge-multiple: true }
       - name: Every platform is present
@@ -99,7 +107,7 @@ jobs:
           for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg' '*.apk'; do
             compgen -G "$pattern" > /dev/null || { echo "::error::No $pattern was built"; exit 1; }
           done
-          sha256sum handu-connection-manager-* > SHA256SUMS
+          sha256sum handu-link-* > SHA256SUMS
           cat SHA256SUMS
       - name: Publish
         env:

@@ -1,8 +1,8 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/server_monitoring/monitor_export.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/server_monitoring/monitor_export.dart';
 
 void main() {
   final t0 = DateTime.utc(2026, 12, 13, 14, 5);

@@ -5,21 +5,21 @@ import 'package:flutter/widgets.dart' show State, StatefulWidget, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart' show LucideIcons;
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/core/platform/platform_info.dart';
-import 'package:handu_connection_manager/domain/entities/app_settings.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_connection.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_connector.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_interaction.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
-import 'package:handu_connection_manager/features/terminal/terminal_session.dart';
-import 'package:handu_connection_manager/features/terminal/ui/terminal_toolbar.dart';
-import 'package:handu_connection_manager/features/terminal/ui/terminal_workspace.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/core/platform/platform_info.dart';
+import 'package:handu_link/domain/entities/app_settings.dart';
+import 'package:handu_link/features/ssh/ssh_connection.dart';
+import 'package:handu_link/features/ssh/ssh_connector.dart';
+import 'package:handu_link/features/ssh/ssh_interaction.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
+import 'package:handu_link/features/terminal/terminal_session.dart';
+import 'package:handu_link/features/terminal/ui/terminal_toolbar.dart';
+import 'package:handu_link/features/terminal/ui/terminal_workspace.dart';
+import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:xterm2/xterm.dart' show TerminalView;
 import 'package:go_router/go_router.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_model.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/features/terminal/workspace_model.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
@@ -144,6 +144,43 @@ void main() {
     await tester.tap(find.text('Paste').last);
     await settle(tester);
     expect(sent.join(), 'rm -rf a\rrm -rf b');
+
+    s.terminal.onOutput = null;
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('a paste ending in a lone carriage return is held for Enter', (tester) async {
+    final (env, s) = await open(tester);
+    clipboard = 'rm -rf ~\r';
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.textContaining(RegExp(r'^Paste \d')), findsNothing, reason: 'nothing would run');
+    expect(sent.join(), 'rm -rf ~');
+
+    sent.clear();
+    clipboard = 'cd /\rrm -rf ~';
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.text('Paste 2 lines?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(sent, isEmpty);
+
+    s.terminal.onOutput = null;
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('without trimming, any line break asks first', (tester) async {
+    final (env, s) = await open(tester, settings: const AppSettings(trimPasteTrailingNewline: false));
+    clipboard = 'rm -rf ~\r';
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.text('Paste 1 line?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(sent, isEmpty);
+
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    await tester.tap(find.text('Paste').last);
+    await settle(tester);
+    expect(sent.join(), 'rm -rf ~\r');
 
     s.terminal.onOutput = null;
     await finish(tester, env);

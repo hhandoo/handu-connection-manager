@@ -8,12 +8,12 @@
 Terminals, file transfer, port forwarding and a live server monitor in one app.
 No account, no cloud, no telemetry: everything stays on your device.
 
-[![Latest release](https://img.shields.io/github/v/release/hhandoo/handuLINK?label=download&color=2563eb)](https://github.com/hhandoo/handuLINK/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/hhandoo/handuLINK/total?color=10b981)](https://github.com/hhandoo/handuLINK/releases)
-[![Release build](https://github.com/hhandoo/handuLINK/actions/workflows/release.yml/badge.svg)](https://github.com/hhandoo/handuLINK/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/hhandoo/handu-link?label=download&color=2563eb)](https://github.com/hhandoo/handu-link/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/hhandoo/handu-link/total?color=10b981)](https://github.com/hhandoo/handu-link/releases)
+[![Release build](https://github.com/hhandoo/handu-link/actions/workflows/release.yml/badge.svg)](https://github.com/hhandoo/handu-link/actions/workflows/release.yml)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280)
 
-[**Download**](#download) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Install help](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Report a bug](https://github.com/hhandoo/handuLINK/issues/new/choose)
+[**Download**](#download) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Install help](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Report a bug](https://github.com/hhandoo/handu-link/issues/new/choose)
 
 <img src="docs/screenshots/terminal.png" alt="Two terminal panes on one SSH connection: a shell on the left, htop on the right" width="900">
 
@@ -141,7 +141,7 @@ More in [SECURITY.md](SECURITY.md).
 ## Download
 
 Get the latest version from the
-[**releases page**](https://github.com/hhandoo/handuLINK/releases/latest).
+[**releases page**](https://github.com/hhandoo/handu-link/releases/latest).
 
 | Your system | Download |
 | --- | --- |
@@ -196,8 +196,8 @@ call in the code.
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later.
 
 ```bash
-git clone https://github.com/hhandoo/handuLINK.git
-cd handuLINK
+git clone https://github.com/hhandoo/handu-link.git
+cd handu-link
 flutter pub get
 flutter run -d linux   # or macos, windows, or a connected Android device
 ```

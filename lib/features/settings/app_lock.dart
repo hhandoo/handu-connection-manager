@@ -1,21 +1,35 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io' show Platform;
 import 'dart:isolate';
 import 'dart:math';
 
 import 'package:cryptography/cryptography.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:logging/logging.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/configuration/app_identity.dart';
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/logging/app_logger.dart';
+import '../../core/platform/app_window.dart';
+import '../../core/platform/platform_info.dart';
 import '../../domain/interfaces/secret_store.dart';
+import '../../shared/dialogs/app_dialogs.dart';
+import '../../shared/shell/window_frame.dart';
+import '../terminal/workspace_controller.dart';
+
+final _log = Logger('app_lock');
 
 /// Verifier for the application lock passphrase, stored in the OS
 /// credential store as an Argon2id hash with a random salt.
+///
+/// The verifier is read once, at startup or when the passphrase is set, and
+/// then kept in memory: removing or replacing the stored copy while the app
+/// runs changes nothing. Without a verifier no passphrase opens the lock.
 ///
 /// Scope: the lock hides the UI and blocks interaction. It does not
 /// encrypt the database (which holds no secrets) and running sessions
@@ -25,27 +39,50 @@ class AppLockVault {
   final SecretStore _secrets;
   static const _key = 'app.lock.verifier';
 
-  Future<bool> hasPassphrase() async => await _secrets.read(_key) != null;
+  _Verifier? _verifier;
+  bool _loaded = false;
+
+  /// Reads the verifier into memory unless that was done already, and tells
+  /// whether there is a usable one. Throws when the credential store cannot
+  /// be read; the next call tries again.
+  Future<bool> load() async {
+    if (!_loaded) {
+      final raw = await _secrets.read(_key);
+      // A passphrase set meanwhile wins over what was read before it.
+      if (!_loaded) {
+        _verifier = _Verifier.parse(raw);
+        _loaded = true;
+      }
+    }
+    return _verifier != null;
+  }
+
+  Future<bool> hasPassphrase() => load();
 
   Future<void> setPassphrase(String passphrase) async {
     if (passphrase.length < 6) throw AppException(FailureKind.validation, 'Use at least 6 characters.');
     final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
     final hash = await _hash(passphrase, salt);
     await _secrets.write(_key, jsonEncode({'v': 1, 'salt': base64.encode(salt), 'hash': base64.encode(hash)}));
+    _verifier = _Verifier(salt, hash);
+    _loaded = true;
   }
 
-  Future<void> clear() => _secrets.delete(_key);
+  Future<void> clear() async {
+    await _secrets.delete(_key);
+    _verifier = null;
+    _loaded = true;
+  }
 
+  /// Fails closed: false when there is no verifier.
   Future<bool> verify(String passphrase) async {
-    final raw = await _secrets.read(_key);
-    if (raw == null) return true;
-    final json = jsonDecode(raw) as Map<String, Object?>;
-    final expected = base64.decode(json['hash']! as String);
-    final actual = await _hash(passphrase, base64.decode(json['salt']! as String));
-    if (actual.length != expected.length) return false;
+    if (!await load()) return false;
+    final v = _verifier!;
+    final actual = await _hash(passphrase, v.salt);
+    if (actual.length != v.hash.length) return false;
     var diff = 0;
     for (var i = 0; i < actual.length; i++) {
-      diff |= actual[i] ^ expected[i];
+      diff |= actual[i] ^ v.hash[i];
     }
     return diff == 0;
   }
@@ -61,36 +98,109 @@ class AppLockVault {
   });
 }
 
+class _Verifier {
+  const _Verifier(this.salt, this.hash);
+  final List<int> salt;
+  final List<int> hash;
+
+  /// Null when [raw] is missing or damaged.
+  static _Verifier? parse(String? raw) {
+    if (raw == null) return null;
+    try {
+      final json = jsonDecode(raw) as Map<String, Object?>;
+      final salt = base64.decode(json['salt']! as String);
+      final hash = base64.decode(json['hash']! as String);
+      return salt.isEmpty || hash.isEmpty ? null : _Verifier(salt, hash);
+    } on Object {
+      return null;
+    }
+  }
+}
+
 final appLockVaultProvider = Provider<AppLockVault>((ref) => AppLockVault(ref.watch(secretStoreProvider)));
 
 class AppLockState {
-  const AppLockState({this.locked = false});
+  const AppLockState({this.locked = false, this.passphraseMissing = false});
   final bool locked;
+
+  /// The lock is on but its passphrase is not in the credential store.
+  /// Nothing unlocks the app then; the lock screen offers to quit or to turn
+  /// the lock off.
+  final bool passphraseMissing;
 }
 
 class AppLockController extends Notifier<AppLockState> {
+  /// Counts locks, so that an unlock that was checking while the app locked
+  /// again (sent to the background) does not open it.
+  int _locks = 0;
+
   @override
   AppLockState build() {
     // Locked at startup when the lock is enabled.
     final enabled = ref.read(settingsProvider).appLockEnabled;
+    if (enabled) unawaited(_loadPassphrase());
     return AppLockState(locked: enabled);
   }
 
-  void lock() {
-    if (ref.read(settingsProvider).appLockEnabled) state = const AppLockState(locked: true);
+  Future<void> _loadPassphrase() async {
+    try {
+      if (!await ref.read(appLockVaultProvider).load()) _missing();
+    } on Object catch (e) {
+      // Reported on the lock screen at the first unlock attempt.
+      _log.warn('Could not read the app passphrase', error: e);
+    }
   }
 
+  void _missing() {
+    if (ref.read(settingsProvider).appLockEnabled) state = const AppLockState(locked: true, passphraseMissing: true);
+  }
+
+  void lock() {
+    if (!ref.read(settingsProvider).appLockEnabled) return;
+    // Passwords typed with "don't remember" are asked for again.
+    ref.read(sessionSecretStoreProvider).clear();
+    _locks++;
+    state = AppLockState(locked: true, passphraseMissing: state.passphraseMissing);
+  }
+
+  /// Throws when the credential store cannot be read.
   Future<bool> unlock(String passphrase) async {
-    final ok = await ref.read(appLockVaultProvider).verify(passphrase);
-    if (ok) state = const AppLockState();
+    final locks = _locks;
+    final vault = ref.read(appLockVaultProvider);
+    if (!await vault.load()) {
+      _missing();
+      return false;
+    }
+    final ok = await vault.verify(passphrase);
+    if (ok && locks == _locks) state = const AppLockState();
     return ok;
+  }
+
+  /// Whether anything is open that only the passphrase may show again:
+  /// connections (terminals, SFTP, forwards) or terminal tabs.
+  bool get sessionsOpen =>
+      ref.read(connectionManagerProvider).active.isNotEmpty || ref.read(workspaceProvider).tabs.isNotEmpty;
+
+  /// Turns the lock off when its passphrase is missing. Never while
+  /// sessions are open: those stay behind the real passphrase.
+  Future<void> turnOffWithoutPassphrase() async {
+    if (!state.passphraseMissing) return;
+    if (sessionsOpen) throw AppException(FailureKind.notAllowed, 'Sessions are open. Quit the app first.');
+    await ref.read(settingsProvider.notifier).update((s) => s.copyWith(appLockEnabled: false));
+    try {
+      await ref.read(appLockVaultProvider).clear();
+    } on Object catch (e) {
+      _log.warn('Could not remove the app passphrase', error: e);
+    }
+    state = const AppLockState();
   }
 }
 
 final appLockProvider = NotifierProvider<AppLockController, AppLockState>(AppLockController.new);
 
 /// Wraps the app: shows the lock screen when locked and locks after the
-/// configured period without keyboard or pointer input.
+/// configured period without keyboard or pointer input, and on phones as
+/// soon as the app leaves the screen.
 class AppLockGate extends ConsumerStatefulWidget {
   const AppLockGate({super.key, required this.child});
   final Widget child;
@@ -100,24 +210,41 @@ class AppLockGate extends ConsumerStatefulWidget {
 
 class _AppLockGateState extends ConsumerState<AppLockGate> {
   Timer? _idle;
+  late final AppLifecycleListener _lifecycle;
+
+  /// Toasts are drawn above this gate, so they are held back while locked.
+  late final _toastsHeld = ValueNotifier<bool>(ref.read(appLockProvider).locked);
 
   @override
   void initState() {
     super.initState();
     HardwareKeyboard.instance.addHandler(_onKey);
+    _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
+    ref.listenManual(appLockProvider.select((s) => s.locked), (_, locked) => _toastsHeld.value = locked);
     _reset();
   }
 
   @override
   void dispose() {
     HardwareKeyboard.instance.removeHandler(_onKey);
+    _lifecycle.dispose();
     _idle?.cancel();
+    _toastsHeld.dispose();
     super.dispose();
   }
 
   bool _onKey(KeyEvent _) {
     _reset();
     return false;
+  }
+
+  /// Phones lock when the app goes to the background. Desktops do not lock
+  /// on minimize; the inactivity timer covers them.
+  void _onLifecycle(AppLifecycleState state) {
+    if (!(PlatformInfo.isAndroid || Platform.isIOS)) return;
+    if (state == AppLifecycleState.hidden || state == AppLifecycleState.paused) {
+      ref.read(appLockProvider.notifier).lock();
+    }
   }
 
   void _reset() {
@@ -141,7 +268,10 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
           // Excluded from focus and semantics while locked.
           ExcludeFocus(
             excluding: locked,
-            child: ExcludeSemantics(excluding: locked, child: widget.child),
+            child: ExcludeSemantics(
+              excluding: locked,
+              child: ToastHold(held: _toastsHeld, child: widget.child),
+            ),
           ),
           // The gate sits above the app's navigator, so the passphrase field
           // needs an overlay of its own (selection handles, context menu).
@@ -164,6 +294,9 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
   bool _busy = false;
   int _failures = 0;
 
+  /// Asking whether to turn the lock off (passphrase missing).
+  bool _confirmOff = false;
+
   @override
   void dispose() {
     _pass.clear();
@@ -177,63 +310,148 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
       _busy = true;
       _error = null;
     });
-    final ok = await ref.read(appLockProvider.notifier).unlock(_pass.text);
-    if (!mounted) return;
-    if (!ok) {
-      _failures++;
-      // Slow down guessing after repeated failures.
-      if (_failures >= 3) await Future<void>.delayed(Duration(seconds: min(30, 1 << (_failures - 2))));
-      _pass.clear();
+    String? error;
+    try {
+      final ok = await ref.read(appLockProvider.notifier).unlock(_pass.text);
+      // A missing passphrase has a screen of its own.
+      if (!ok && mounted && !ref.read(appLockProvider).passphraseMissing) {
+        _failures++;
+        error = 'Incorrect passphrase.';
+        // Slow down guessing after repeated failures.
+        if (_failures >= 3) await Future<void>.delayed(Duration(seconds: min(30, 1 << (_failures - 2))));
+        if (mounted) _pass.clear();
+      }
+    } on Object catch (e) {
+      _log.warn('App unlock failed', error: e);
+      error = 'Could not read the credential store. Try again.';
     }
     if (mounted) {
       setState(() {
         _busy = false;
-        _error = ok ? null : 'Incorrect passphrase.';
+        _error = error;
       });
     }
+  }
+
+  Future<void> _quit() => PlatformInfo.isAndroid ? SystemNavigator.pop() : AppWindow.close();
+
+  Future<void> _turnOff() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    try {
+      await ref.read(appLockProvider.notifier).turnOffWithoutPassphrase();
+    } on Object catch (e) {
+      _log.warn('Turning the app lock off failed', error: e);
+      error = e is AppException ? e.message : 'Could not turn the lock off.';
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _confirmOff = false;
+        _error = error;
+      });
+    }
+  }
+
+  List<Widget> _passphraseForm() => [
+    const Text('Enter your app passphrase to continue.').small().muted(),
+    const SizedBox(height: Space.lg),
+    TextField(
+      controller: _pass,
+      autofocus: true,
+      obscureText: true,
+      autocorrect: false,
+      enableSuggestions: false,
+      enableIMEPersonalizedLearning: false,
+      enabled: !_busy,
+      placeholder: const Text('Passphrase'),
+      onSubmitted: (_) => _unlock(),
+    ),
+    const SizedBox(height: Space.md),
+    SizedBox(
+      width: double.infinity,
+      child: PrimaryButton(onPressed: _busy ? null : _unlock, child: Text(_busy ? 'Checking…' : 'Unlock')),
+    ),
+  ];
+
+  /// No passphrase can open the lock: quit, or turn the lock off when no
+  /// sessions are open.
+  List<Widget> _missingPassphrase() {
+    ref.watch(activeConnectionsProvider);
+    ref.watch(workspaceProvider.select((s) => s.tabs.length));
+    final canTurnOff = !ref.read(appLockProvider.notifier).sessionsOpen;
+    Widget actions(List<Widget> buttons) =>
+        Row(mainAxisAlignment: MainAxisAlignment.center, spacing: Space.sm, children: buttons);
+    if (_confirmOff) {
+      return [
+        const Text(
+          'Turn the app lock off? Anyone using this device can then open the app.',
+          textAlign: TextAlign.center,
+        ).small().muted(),
+        const SizedBox(height: Space.lg),
+        actions([
+          OutlineButton(
+            onPressed: _busy ? null : () => setState(() => _confirmOff = false),
+            child: const Text('Cancel'),
+          ),
+          DestructiveButton(onPressed: _busy ? null : _turnOff, child: const Text('Turn off')),
+        ]),
+      ];
+    }
+    return [
+      Text(
+        canTurnOff
+            ? 'The app passphrase is missing from the credential store. Quit, or turn the app lock off.'
+            : 'The app passphrase is missing from the credential store. Quit to close the open sessions.',
+        textAlign: TextAlign.center,
+      ).small().muted(),
+      const SizedBox(height: Space.lg),
+      actions([
+        OutlineButton(onPressed: _quit, child: const Text('Quit')),
+        if (canTurnOff)
+          OutlineButton(
+            onPressed: _busy ? null : () => setState(() => _confirmOff = true),
+            child: const Text('Turn off lock'),
+          ),
+      ]),
+    ];
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ColoredBox(
-      color: theme.colorScheme.background,
-      child: Center(
-        child: SizedBox(
-          width: 340,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.lock, size: 28, color: theme.colorScheme.primary),
-              const SizedBox(height: Space.lg),
-              const Text('${AppIdentity.name} is locked').semiBold(),
-              const SizedBox(height: Space.xs),
-              const Text('Enter your app passphrase to continue.').small().muted(),
-              const SizedBox(height: Space.lg),
-              TextField(
-                controller: _pass,
-                autofocus: true,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                enabled: !_busy,
-                placeholder: const Text('Passphrase'),
-                onSubmitted: (_) => _unlock(),
+    final missing = ref.watch(appLockProvider.select((s) => s.passphraseMissing));
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: theme.colorScheme.background,
+          child: Center(
+            child: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.lock, size: 28, color: theme.colorScheme.primary),
+                  const SizedBox(height: Space.lg),
+                  const Text('${AppIdentity.name} is locked').semiBold(),
+                  const SizedBox(height: Space.xs),
+                  ...missing ? _missingPassphrase() : _passphraseForm(),
+                  if (_error != null) ...[
+                    const SizedBox(height: Space.sm),
+                    Text(_error!, style: TextStyle(color: theme.colorScheme.destructive, fontSize: 12)),
+                  ],
+                ],
               ),
-              const SizedBox(height: Space.md),
-              SizedBox(
-                width: double.infinity,
-                child: PrimaryButton(onPressed: _busy ? null : _unlock, child: Text(_busy ? 'Checking…' : 'Unlock')),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: Space.sm),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.destructive, fontSize: 12)),
-              ],
-            ],
+            ),
           ),
         ),
-      ),
+        // The lock covers the title bar; the window still moves from here.
+        const Positioned(top: 0, left: 0, right: 0, height: Chrome.topBarHeight, child: WindowDragArea()),
+      ],
     );
   }
 }

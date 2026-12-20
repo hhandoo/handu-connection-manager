@@ -56,6 +56,7 @@ class AppSettings {
     this.themePreference = ThemePreference.dark,
     this.accent = AccentColor.blue,
     this.sidebarDensity = SidebarDensity.comfortable,
+    this.systemTitleBar = false,
     this.collapsedNavSections = const {},
     this.startupBehavior = StartupBehavior.dashboard,
     this.autoReconnect = true,
@@ -67,6 +68,7 @@ class AppSettings {
     this.confirmMultilinePaste = true,
     this.ctrlVPastes = true,
     this.trimPasteTrailingNewline = true,
+    this.programsCanSetClipboard = false,
     this.sftpConflictPolicy = TransferConflictPolicy.ask,
     this.sftpPreserveTimestamps = true,
     this.sftpShowHiddenFiles = false,
@@ -104,6 +106,10 @@ class AppSettings {
   final AccentColor accent;
   final SidebarDensity sidebarDensity;
 
+  /// Desktop: the operating system's own title bar and window buttons
+  /// instead of the app's.
+  final bool systemTitleBar;
+
   /// Names of the sidebar sections the user folded away. Names this version
   /// does not know are ignored.
   final Set<String> collapsedNavSections;
@@ -128,6 +134,11 @@ class AppSettings {
   /// A paste that ends in a line break would run the line at once; drop the
   /// break so the command waits for Enter.
   final bool trimPasteTrailingNewline;
+
+  /// Programs in a terminal may set the local clipboard (OSC 52). Off by
+  /// default: any output can ask, a file shown with cat included, and a
+  /// replaced clipboard can run a command when pasted into a local shell.
+  final bool programsCanSetClipboard;
 
   /// What to do when a transfer would replace a file, for new SFTP
   /// connections and for browsing over an SSH connection.
@@ -188,6 +199,7 @@ class AppSettings {
     ThemePreference? themePreference,
     AccentColor? accent,
     SidebarDensity? sidebarDensity,
+    bool? systemTitleBar,
     Set<String>? collapsedNavSections,
     StartupBehavior? startupBehavior,
     bool? autoReconnect,
@@ -199,6 +211,7 @@ class AppSettings {
     bool? confirmMultilinePaste,
     bool? ctrlVPastes,
     bool? trimPasteTrailingNewline,
+    bool? programsCanSetClipboard,
     TransferConflictPolicy? sftpConflictPolicy,
     bool? sftpPreserveTimestamps,
     bool? sftpShowHiddenFiles,
@@ -227,6 +240,7 @@ class AppSettings {
     themePreference: themePreference ?? this.themePreference,
     accent: accent ?? this.accent,
     sidebarDensity: sidebarDensity ?? this.sidebarDensity,
+    systemTitleBar: systemTitleBar ?? this.systemTitleBar,
     collapsedNavSections: collapsedNavSections ?? this.collapsedNavSections,
     startupBehavior: startupBehavior ?? this.startupBehavior,
     autoReconnect: autoReconnect ?? this.autoReconnect,
@@ -238,6 +252,7 @@ class AppSettings {
     confirmMultilinePaste: confirmMultilinePaste ?? this.confirmMultilinePaste,
     ctrlVPastes: ctrlVPastes ?? this.ctrlVPastes,
     trimPasteTrailingNewline: trimPasteTrailingNewline ?? this.trimPasteTrailingNewline,
+    programsCanSetClipboard: programsCanSetClipboard ?? this.programsCanSetClipboard,
     sftpConflictPolicy: sftpConflictPolicy ?? this.sftpConflictPolicy,
     sftpPreserveTimestamps: sftpPreserveTimestamps ?? this.sftpPreserveTimestamps,
     sftpShowHiddenFiles: sftpShowHiddenFiles ?? this.sftpShowHiddenFiles,
@@ -268,6 +283,7 @@ class AppSettings {
     'themePreference': themePreference.name,
     'accent': accent.name,
     'sidebarDensity': sidebarDensity.name,
+    'systemTitleBar': systemTitleBar,
     'collapsedNavSections': collapsedNavSections.toList()..sort(),
     'startupBehavior': startupBehavior.name,
     'autoReconnect': autoReconnect,
@@ -281,6 +297,7 @@ class AppSettings {
     'confirmMultilinePaste': confirmMultilinePaste,
     'ctrlVPastes': ctrlVPastes,
     'trimPasteTrailingNewline': trimPasteTrailingNewline,
+    'programsCanSetClipboard': programsCanSetClipboard,
     'sftpConflictPolicy': sftpConflictPolicy.name,
     'sftpPreserveTimestamps': sftpPreserveTimestamps,
     'sftpShowHiddenFiles': sftpShowHiddenFiles,
@@ -316,6 +333,7 @@ class AppSettings {
       themePreference: _enum(ThemePreference.values, j['themePreference'], d.themePreference),
       accent: _enum(AccentColor.values, j['accent'], d.accent),
       sidebarDensity: _enum(SidebarDensity.values, j['sidebarDensity'], d.sidebarDensity),
+      systemTitleBar: b('systemTitleBar', d.systemTitleBar),
       collapsedNavSections: switch (j['collapsedNavSections']) {
         final List<Object?> names => names.whereType<String>().toSet(),
         _ => d.collapsedNavSections,
@@ -332,6 +350,7 @@ class AppSettings {
       confirmMultilinePaste: b('confirmMultilinePaste', d.confirmMultilinePaste),
       ctrlVPastes: b('ctrlVPastes', d.ctrlVPastes),
       trimPasteTrailingNewline: b('trimPasteTrailingNewline', d.trimPasteTrailingNewline),
+      programsCanSetClipboard: b('programsCanSetClipboard', d.programsCanSetClipboard),
       sftpConflictPolicy: _enum(TransferConflictPolicy.values, j['sftpConflictPolicy'], d.sftpConflictPolicy),
       sftpPreserveTimestamps: b('sftpPreserveTimestamps', d.sftpPreserveTimestamps),
       sftpShowHiddenFiles: b('sftpShowHiddenFiles', d.sftpShowHiddenFiles),

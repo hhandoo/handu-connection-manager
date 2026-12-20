@@ -11,6 +11,7 @@ import 'package:xterm2/xterm.dart' show TerminalView, Terminal;
 
 import '../../../app/configuration/app_identity.dart';
 import '../../../app/providers.dart';
+import '../../../core/platform/app_window.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/errors/app_exception.dart';
@@ -332,6 +333,20 @@ class _Appearance extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (AppWindow.hasDesktopWindow)
+                SettingRow(
+                  title: 'Title bar',
+                  description: 'The app\'s own title bar and window buttons, or the ones your system draws.',
+                  control: SizedBox(
+                    width: 160,
+                    child: AppSelect<bool>(
+                      value: s.systemTitleBar,
+                      options: const [false, true],
+                      label: (v) => v ? 'System' : AppIdentity.name,
+                      onChanged: (v) => update((x) => x.copyWith(systemTitleBar: v)),
+                    ),
+                  ),
+                ),
               SettingRow(
                 title: 'Accent colour',
                 control: Wrap(
@@ -636,6 +651,14 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
                 control: Switch(
                   value: s.trimPasteTrailingNewline,
                   onChanged: (v) => update((x) => x.copyWith(trimPasteTrailingNewline: v)),
+                ),
+              ),
+              SettingRow(
+                title: 'Let programs set the clipboard',
+                description: 'Lets tmux, vim and other remote programs copy to your clipboard. They can never read it.',
+                control: Switch(
+                  value: s.programsCanSetClipboard,
+                  onChanged: (v) => update((x) => x.copyWith(programsCanSetClipboard: v)),
                 ),
               ),
             ],
@@ -1055,7 +1078,7 @@ class _Data extends ConsumerWidget {
     final saved = await guarded(
       context,
       () => saveFileAs(
-        fileName: 'handu-connection-manager-$stamp.sqlite',
+        fileName: 'handu-link-$stamp.sqlite',
         directoryTitle: 'Choose a folder for the database backup',
         write: (path) => ref.read(databaseProvider).backupTo(path),
       ),

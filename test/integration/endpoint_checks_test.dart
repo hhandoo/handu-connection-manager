@@ -7,11 +7,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/utilities/cancellation.dart';
-import 'package:handu_connection_manager/domain/protocols/check_result.dart';
-import 'package:handu_connection_manager/features/protocols/http_check.dart';
-import 'package:handu_connection_manager/features/protocols/ssh_check.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/utilities/cancellation.dart';
+import 'package:handu_link/domain/protocols/check_result.dart';
+import 'package:handu_link/features/protocols/http_check.dart';
+import 'package:handu_link/features/protocols/ssh_check.dart';
 
 import '../support/test_sshd.dart';
 
@@ -305,6 +305,25 @@ void main() {
       // https → http is a downgrade worth pointing out.
       expect(result.outcome, CheckOutcome.warning);
       expect(result.notes, contains(contains('unencrypted')));
+    }, skip: skip);
+
+    test('a pin is a constraint: a different certificate is refused even when the system trusts it', () async {
+      final web = await serve(tls: tlsContext('chain.pem', 'leaf.key'));
+      final trusted = SecurityContext()..setTrustedCertificates(p.join(dir.path, 'ca.pem'));
+      final result = await HttpCheck(context: trusted)
+          .run(Uri.parse('https://localhost:${web.server.port}/'), pinned: fingerprintOf('self.pem'));
+      expect(result.outcome, CheckOutcome.failed);
+      expect(result.failure!.kind, FailureKind.certificate);
+      expect(result.summary, 'Certificate changed');
+      expect(result.certificate!.trust, CertificateTrust.changed);
+      expect(result.certificate!.sha256, fingerprintOf('leaf.pem'));
+      expect(web.requests, isEmpty, reason: 'nothing is sent before the pin is checked');
+
+      final same = await HttpCheck(context: trusted)
+          .run(Uri.parse('https://localhost:${web.server.port}/'), pinned: fingerprintOf('leaf.pem'));
+      expect(same.outcome, CheckOutcome.ok);
+      expect(same.certificate!.trust, CertificateTrust.pinned);
+      expect(web.requests, hasLength(1));
     }, skip: skip);
 
     test('a trusted authority\'s certificate for another name is refused', () async {

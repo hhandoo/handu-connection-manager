@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Copies a finished `flutter build apk --release` to
-# dist/handu-connection-manager-<version>-android.apk and checks its signature.
+# dist/handu-link-<version>-android.apk and checks its signature.
 #
 #   REQUIRE_RELEASE_KEY=1  fail if the app has only the debug key
 set -euo pipefail
@@ -21,5 +21,5 @@ if grep -q 'CN=Android Debug' <<< "$certificate"; then
 fi
 
 mkdir -p dist
-cp "$apk" "dist/handu-connection-manager-$version-android.apk"
-echo "dist/handu-connection-manager-$version-android.apk"
+cp "$apk" "dist/handu-link-$version-android.apk"
+echo "dist/handu-link-$version-android.apk"

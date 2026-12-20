@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 
+import '../../core/security/validators.dart';
+
 /// A forwarding directive from ssh_config.
 class SshConfigForward {
   const SshConfigForward(this.kind, this.bindHost, this.bindPort, this.targetHost, this.targetPort);
@@ -48,8 +50,22 @@ class SshConfigParseResult {
 
 /// Abstraction over the filesystem so the parser is testable.
 abstract interface class SshConfigFileSystem {
+  /// The file's text, or null when it cannot be read. Throws
+  /// [SshConfigFileTooLarge] instead of reading more than
+  /// [SshConfigParser.maxFileBytes].
   String? read(String path);
   List<String> glob(String pattern);
+}
+
+/// A config file is larger than [SshConfigParser.maxFileBytes].
+class SshConfigFileTooLarge implements Exception {
+  const SshConfigFileTooLarge();
+}
+
+/// How many files the parse may still read through `Include`.
+class _Budget {
+  int includedFiles = 0;
+  bool exhausted = false;
 }
 
 class _Line {
@@ -85,6 +101,19 @@ class SshConfigParser {
   final p.Context _paths;
 
   static const _maxIncludeDepth = 16;
+
+  /// Bounds on what a config may make the parser read: the size of one
+  /// file and the number of files reached through `Include`.
+  static const maxFileBytes = 1 << 20;
+  static const maxIncludedFiles = 256;
+
+  /// A Windows network path (`\\server\share`, or `//server/share`).
+  /// Opening one makes Windows sign in to that server, which hands it a
+  /// hash of the user's password, so a config never gets to name one.
+  static bool isNetworkPath(String path) {
+    final t = path.trim();
+    return t.startsWith(r'\\') || t.startsWith('//');
+  }
 
   static const _unsupportedImportant = {
     'proxycommand': 'ProxyCommand is not supported; use ProxyJump instead. This host will connect directly.',
@@ -147,11 +176,16 @@ class SshConfigParser {
     final blocks = <_Block>[
       _Block(const ['*']),
     ];
-    final text = fs.read(path);
+    final String? text;
+    try {
+      text = _read(path);
+    } on SshConfigFileTooLarge {
+      return SshConfigParseResult(const [], ['$path is larger than 1 MiB and was not read.']);
+    }
     if (text == null) {
       return SshConfigParseResult(const [], ['Could not read $path']);
     }
-    _parseInto(text, path, blocks, warnings, 0);
+    _parseInto(text, path, blocks, warnings, 0, _Budget());
     return _resolve(blocks, warnings);
   }
 
@@ -160,11 +194,19 @@ class SshConfigParser {
     final blocks = <_Block>[
       _Block(const ['*']),
     ];
-    _parseInto(content, sourceName, blocks, warnings, 0);
+    _parseInto(content, sourceName, blocks, warnings, 0, _Budget());
     return _resolve(blocks, warnings);
   }
 
-  void _parseInto(String text, String source, List<_Block> blocks, List<String> warnings, int depth) {
+  /// [SshConfigFileSystem.read], also enforcing the size limit on file
+  /// systems that do not.
+  String? _read(String path) {
+    final text = fs.read(path);
+    if (text != null && text.length > maxFileBytes) throw const SshConfigFileTooLarge();
+    return text;
+  }
+
+  void _parseInto(String text, String source, List<_Block> blocks, List<String> warnings, int depth, _Budget budget) {
     final lines = const LineSplitter().convert(text);
     for (var i = 0; i < lines.length; i++) {
       final where = '${_paths.basename(source)}:${i + 1}';
@@ -197,18 +239,35 @@ class SshConfigParser {
           continue;
         }
         for (final pattern in args) {
+          if (budget.exhausted) break;
           final resolved = _resolveIncludePath(pattern);
+          if (isNetworkPath(pattern) || isNetworkPath(resolved)) {
+            warnings.add('$where: included file $pattern is on a network share and was not read.');
+            continue;
+          }
           final files = fs.glob(resolved)..sort();
           if (files.isEmpty && !resolved.contains('*') && !resolved.contains('?')) {
             warnings.add('$where: included file $pattern was not found.');
           }
           for (final f in files) {
-            final content = fs.read(f);
+            if (budget.exhausted) break;
+            if (++budget.includedFiles > maxIncludedFiles) {
+              budget.exhausted = true;
+              warnings.add('$where: more than $maxIncludedFiles included files; stopped.');
+              break;
+            }
+            final String? content;
+            try {
+              content = _read(f);
+            } on SshConfigFileTooLarge {
+              warnings.add('$where: included file $f is larger than 1 MiB and was not read.');
+              continue;
+            }
             if (content == null) {
               warnings.add('$where: could not read included file $f.');
               continue;
             }
-            _parseInto(content, f, blocks, warnings, depth + 1);
+            _parseInto(content, f, blocks, warnings, depth + 1, budget);
           }
         }
       } else {
@@ -253,7 +312,30 @@ class SshConfigParser {
           _apply(host, line, seen);
         }
       }
-      final identities = [for (final f in host.identityFiles) _expand(f, host)];
+      // A host that is not a plain name or address could end up as a
+      // pattern in Known Hosts that matches other hosts.
+      if (Validators.sshHost(host.effectiveHost) != null) {
+        warnings.add('Host $alias: "${host.effectiveHost}" is not a valid host name or address; not imported.');
+        continue;
+      }
+      final jump = host.proxyJump;
+      if (jump != null) {
+        try {
+          JumpHop.parseList(jump);
+        } on FormatException {
+          warnings.add('Host $alias: ProxyJump "$jump" is not valid; not imported.');
+          continue;
+        }
+      }
+      final identities = <String>[];
+      for (final f in host.identityFiles) {
+        final path = _expand(f, host);
+        if (isNetworkPath(f) || isNetworkPath(path)) {
+          host.warnings.add('IdentityFile $f is on a network share and was not used.');
+        } else {
+          identities.add(path);
+        }
+      }
       host.identityFiles
         ..clear()
         ..addAll(identities);
@@ -333,20 +415,22 @@ class SshConfigParser {
       case 'preferredauthentications':
         if (first()) h.preferredAuthentications = value;
       case 'localforward' || 'remoteforward':
+        final name = key == 'localforward' ? 'LocalForward' : 'RemoteForward';
         final fwd = _parseForward(key == 'localforward' ? 'L' : 'R', args);
         if (fwd == null) {
-          h.warnings.add(
-            '${line.source}: could not parse ${key == 'localforward' ? 'LocalForward' : 'RemoteForward'} "${args.join(' ')}".',
-          );
+          h.warnings.add('${line.source}: could not parse $name "${args.join(' ')}".');
         } else {
           h.forwards.add(fwd);
+          _warnIfOpen(h, line, name, fwd);
         }
       case 'dynamicforward':
         final bind = _parseBind(value);
         if (bind == null) {
           h.warnings.add('${line.source}: could not parse DynamicForward "$value".');
         } else {
-          h.forwards.add(SshConfigForward('D', bind.$1, bind.$2, '', 0));
+          final fwd = SshConfigForward('D', bind.$1, bind.$2, '', 0);
+          h.forwards.add(fwd);
+          _warnIfOpen(h, line, 'DynamicForward', fwd);
         }
       default:
         final message = _unsupportedImportant[key];
@@ -362,6 +446,19 @@ class SshConfigParser {
           h.warnings.add('${line.source}: directive "$key" is not supported and was ignored.');
         }
     }
+  }
+
+  /// A forward that listens beyond loopback can be used by other machines
+  /// (a SOCKS proxy for anyone on the network, for `DynamicForward *:1080`).
+  /// The rule editor says so; an import must too. A remote forward listens
+  /// on the server, where only all interfaces are worth a word.
+  static void _warnIfOpen(SshConfigHost h, _Line line, String name, SshConfigForward fwd) {
+    final all = Validators.bindsAllInterfaces(fwd.bindHost);
+    if (fwd.kind == 'R' ? !all : Validators.isLoopback(fwd.bindHost)) return;
+    final where = all ? 'all interfaces${fwd.kind == 'R' ? ' of the server' : ''}' : fwd.bindHost;
+    h.warnings.add(
+      '${line.source}: $name on port ${fwd.bindPort} listens on $where, so other machines can connect to it.',
+    );
   }
 
   /// Expands `~` and the common `%` tokens.
@@ -460,7 +557,11 @@ class JumpHop {
   final int port;
   final String? user;
 
-  static List<JumpHop> parseList(String spec) {
+  /// The hops of a ProxyJump value. Each host must be a literal host name or
+  /// address, since it ends up in Known Hosts; [isSavedName] lets through a
+  /// hop that names a saved connection instead (the app resolves those, and a
+  /// name may contain spaces).
+  static List<JumpHop> parseList(String spec, {bool Function(String host)? isSavedName}) {
     final hops = <JumpHop>[];
     for (final raw in spec.split(',')) {
       final s = raw.trim();
@@ -488,7 +589,11 @@ class JumpHop {
           host = rest;
         }
       }
-      if (host.isEmpty) throw FormatException('Invalid jump host "$s"');
+      // Validated like any host: a hop's name ends up in Known Hosts.
+      final named = isSavedName != null && isSavedName(host);
+      if ((!named && Validators.sshHost(host) != null) || port < 1 || port > 65535) {
+        throw FormatException('Invalid jump host "$s"');
+      }
       hops.add(JumpHop(host, port, user));
     }
     return hops;

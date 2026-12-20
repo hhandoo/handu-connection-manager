@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/features/terminal/terminal_clipboard.dart';
+import 'package:handu_link/features/terminal/terminal_clipboard.dart';
 import 'package:xterm2/xterm.dart';
 
 KeyDownEvent _down(LogicalKeyboardKey key) =>
@@ -113,9 +113,30 @@ void main() {
       expect(TerminalClipboardText.forPaste('a\nb\n\n', trimTrailingNewline: true), 'a\rb');
     });
 
+    test('a lone carriage return is a line break too', () {
+      // It is Enter to the shell: held back like any other trailing break.
+      expect(TerminalClipboardText.forPaste('rm -rf ~\r', trimTrailingNewline: true), 'rm -rf ~');
+      expect(TerminalClipboardText.forPaste('a\rb\r\n', trimTrailingNewline: false), 'a\rb\r');
+      expect(TerminalClipboardText.forPaste('a\r\rb', trimTrailingNewline: true), 'a\r\rb');
+    });
+
+    test('a paste needs confirming whenever a line break is left to send', () {
+      String prepared(String raw, {bool trim = true}) => TerminalClipboardText.forPaste(raw, trimTrailingNewline: trim);
+      expect(TerminalClipboardText.hasLineBreak(prepared('ls\n')), isFalse);
+      expect(TerminalClipboardText.hasLineBreak(prepared('ls\r')), isFalse);
+      expect(TerminalClipboardText.hasLineBreak(prepared('ls')), isFalse);
+      expect(TerminalClipboardText.hasLineBreak(prepared('a\rb')), isTrue);
+      expect(TerminalClipboardText.hasLineBreak(prepared('a\r\nb')), isTrue);
+      // Without trimming, the break at the end runs the line.
+      expect(TerminalClipboardText.hasLineBreak(prepared('ls\r', trim: false)), isTrue);
+      expect(TerminalClipboardText.hasLineBreak(prepared('ls\n', trim: false)), isTrue);
+    });
+
     test('line count ignores a trailing break', () {
       expect(TerminalClipboardText.lineCount('ls\n'), 1);
+      expect(TerminalClipboardText.lineCount('ls\r'), 1);
       expect(TerminalClipboardText.lineCount('a\r\nb\r\nc'), 3);
+      expect(TerminalClipboardText.lineCount('a\rb'), 2);
       expect(TerminalClipboardText.lineCount(''), 0);
     });
 

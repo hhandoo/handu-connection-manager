@@ -10,7 +10,7 @@ final _log = Logger('android');
 class AndroidBridge {
   const AndroidBridge._();
 
-  static const channel = MethodChannel('handu_connection_manager/android');
+  static const channel = MethodChannel('handu_link/android');
 
   /// Runs [onDisconnectAll] when the user taps "Disconnect all" in the
   /// notification.

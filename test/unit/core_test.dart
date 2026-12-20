@@ -1,13 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:logging/logging.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/logging/app_logger.dart';
-import 'package:handu_connection_manager/core/security/redaction.dart';
-import 'package:handu_connection_manager/core/utilities/format.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/services/snippet_template.dart';
-import 'package:handu_connection_manager/features/connections/ui/quick_connect.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_model.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/logging/app_logger.dart';
+import 'package:handu_link/core/security/redaction.dart';
+import 'package:handu_link/core/utilities/format.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/services/snippet_template.dart';
+import 'package:handu_link/features/connections/ui/quick_connect.dart';
+import 'package:handu_link/features/terminal/workspace_model.dart';
 
 void main() {
   group('redaction', () {

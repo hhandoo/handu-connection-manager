@@ -9,11 +9,13 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../core/errors/app_exception.dart';
 import '../core/logging/app_logger.dart';
 import '../core/logging/log_file.dart';
 import '../core/platform/app_window.dart';
 import '../core/platform/platform_info.dart';
 import '../data/database/database_opener.dart';
+import '../data/migrations/data_folder_migration.dart';
 import '../data/repositories/drift_repositories.dart';
 import '../data/secure/secure_secret_store.dart';
 import '../domain/entities/app_settings.dart';
@@ -61,6 +63,16 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
 
 Future<void> _start(Directory? dataDirectory) async {
   final dataDir = dataDirectory ?? await getApplicationSupportDirectory();
+  if (dataDirectory == null && PlatformInfo.isWindows) {
+    try {
+      if (await moveEarlierDataFolder(earlier: earlierWindowsDataFolder(dataDir), current: dataDir)) {
+        _log.info('Moved the data of an earlier release into ${dataDir.path}');
+      }
+    } on Object catch (e) {
+      // Nothing is deleted on failure; the earlier folder stays where it was.
+      _log.warn('Could not move the data of an earlier release', error: e);
+    }
+  }
   final logFile = LogFile(Directory(p.join(dataDir.path, LogFile.folderName)));
   final AppSettings settings;
   final DatabaseOpenResult opened;
@@ -80,7 +92,16 @@ Future<void> _start(Directory? dataDirectory) async {
     rethrow;
   }
   if (settings.keepLogFile) await AppLogging.attachFile(logFile, includeEarlier: true);
+  // The window opened with the app's title bar; some people prefer the system's.
+  if (settings.systemTitleBar) await AppWindow.setCustomFrame(false);
 
+  // Without a keyring the Linux store aborts the process at its first use.
+  if (PlatformInfo.isLinux && await linuxSecretServiceAvailable() == false) {
+    throw AppException(
+      FailureKind.secureStorageUnavailable,
+      'No system keyring is available. Install and start GNOME Keyring or KWallet.',
+    );
+  }
   final secrets = SecureSecretStore();
   final status = await secrets.probe();
   if (!status.isAvailable) _log.warn('Credential store unavailable', context: {'detail': status.detail});
@@ -115,7 +136,7 @@ Future<void> _start(Directory? dataDirectory) async {
           ),
         ),
       ],
-      child: HanduConnectionManagerApp(
+      child: HanduLinkApp(
         initialLocation: opened.recoveredFrom != null ? '/settings?section=data' : '/dashboard',
         restoreWorkspace: settings.startupBehavior == StartupBehavior.restoreWorkspace,
       ),

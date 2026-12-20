@@ -83,11 +83,12 @@ version that failed is used by the next release.
 
 ## In-app updates
 
-Installed copies check `https://api.github.com/repos/hhandoo/handuLINK/releases/latest`
+Installed copies check `https://api.github.com/repos/hhandoo/handu-link/releases/latest`
 about once a day and offer the new version. For that to keep working:
 
 - Keep the file names the release workflow produces
-  (`handu-connection-manager-<version>-…`): the app picks its file by them.
+  (`handu-link-<version>-…`): the app picks its file by them, and takes only
+  a file named with the version of the release's tag.
 - Keep `SHA256SUMS` in every release. Without it the app refuses to install
   the release and sends the user to the release page.
 - Tag versions as `vMAJOR.MINOR.PATCH`. Pre-releases are not offered.

@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
+import '../../../core/security/validators.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -185,6 +186,12 @@ class _RuleRow extends ConsumerWidget {
             StatusDot(color: color, size: 8, pulse: starting),
             const SizedBox(width: Space.md),
             Pill(label: '-${rule.type.flag}'),
+            // Other machines can connect to it: an import can set this up
+            // without the rule editor's warning ever being shown.
+            if (Validators.bindsAllInterfaces(rule.bindHost)) ...[
+              const SizedBox(width: Space.sm),
+              const Pill(label: 'all interfaces', color: StatusColors.warning),
+            ],
             const SizedBox(width: Space.md),
             Expanded(
               child: Column(

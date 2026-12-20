@@ -2,11 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/port_forwarding/forwarding_service.dart';
-import 'package:handu_connection_manager/shared/shell/app_shell.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/port_forwarding/forwarding_service.dart';
+import 'package:handu_link/shared/shell/app_shell.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';

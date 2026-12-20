@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Builds dist/handu-connection-manager-<version>-macos.dmg from a finished
+# Builds dist/handu-link-<version>-macos.dmg from a finished
 # `flutter build macos --release`.
 #
 # Optional signing and notarisation (see docs/PACKAGING.md):
@@ -9,7 +9,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 version=$(sed -n 's/^version: *\([^+ ]*\).*/\1/p' pubspec.yaml)
-app=build/macos/Build/Products/Release/handu_connection_manager.app
+app=build/macos/Build/Products/Release/handu_link.app
 [ -d "$app" ] || { echo "Run 'flutter build macos --release' first." >&2; exit 1; }
 
 work=$(mktemp -d)
@@ -27,7 +27,7 @@ if [ -n "${MACOS_SIGN_IDENTITY:-}" ]; then
 fi
 
 mkdir -p dist
-dmg=dist/handu-connection-manager-$version-macos.dmg
+dmg=dist/handu-link-$version-macos.dmg
 hdiutil create -volname "handuLINK" -srcfolder "$work" -ov -format UDZO "$dmg"
 if [ -n "${MACOS_SIGN_IDENTITY:-}" ] && [ -n "${MACOS_NOTARY_PROFILE:-}" ]; then
   xcrun notarytool submit "$dmg" --keychain-profile "$MACOS_NOTARY_PROFILE" --wait

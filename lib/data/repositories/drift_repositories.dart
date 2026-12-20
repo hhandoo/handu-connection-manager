@@ -410,6 +410,10 @@ class DriftSessionHistoryRepository implements SessionHistoryRepository {
           .toList();
 
   @override
+  Future<int> deleteBefore(DateTime cutoff) =>
+      (_db.delete(_db.sessionHistory)..where((t) => t.startedAt.isSmallerThanValue(cutoff))).go();
+
+  @override
   Future<void> clear() => _db.delete(_db.sessionHistory).go();
 }
 

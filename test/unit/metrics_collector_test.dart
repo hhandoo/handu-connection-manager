@@ -2,14 +2,14 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/utilities/cancellation.dart';
-import 'package:handu_connection_manager/domain/entities/execution_policy.dart';
-import 'package:handu_connection_manager/domain/entities/server_metrics.dart';
-import 'package:handu_connection_manager/domain/services/server_readings.dart';
-import 'package:handu_connection_manager/features/remote/command_runner.dart';
-import 'package:handu_connection_manager/features/remote/local_process_runner.dart';
-import 'package:handu_connection_manager/features/server_monitoring/metrics_collector.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/utilities/cancellation.dart';
+import 'package:handu_link/domain/entities/execution_policy.dart';
+import 'package:handu_link/domain/entities/server_metrics.dart';
+import 'package:handu_link/domain/services/server_readings.dart';
+import 'package:handu_link/features/remote/command_runner.dart';
+import 'package:handu_link/features/remote/local_process_runner.dart';
+import 'package:handu_link/features/server_monitoring/metrics_collector.dart';
 
 /// Answers with whatever [reply] returns for the script it was given.
 class _ScriptedRunner implements CommandRunner {

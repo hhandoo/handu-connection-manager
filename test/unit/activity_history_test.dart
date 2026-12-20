@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/data/database/app_database.dart';
-import 'package:handu_connection_manager/data/repositories/drift_repositories.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/interfaces/repositories.dart';
-import 'package:handu_connection_manager/features/activity/activity_recorder.dart';
-import 'package:handu_connection_manager/features/activity/retention.dart';
+import 'package:handu_link/data/database/app_database.dart';
+import 'package:handu_link/data/repositories/drift_repositories.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/interfaces/repositories.dart';
+import 'package:handu_link/features/activity/activity_recorder.dart';
+import 'package:handu_link/features/activity/retention.dart';
 
 /// Holds deletes until the test opens [gate].
 class _GatedActivity implements ActivityRepository {
@@ -42,6 +42,7 @@ void main() {
   late DriftJobRepository jobs;
   late DriftMetricRepository metrics;
   late DriftConnectionRepository connections;
+  late DriftSessionHistoryRepository history;
 
   setUp(() async {
     driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
@@ -50,6 +51,7 @@ void main() {
     jobs = DriftJobRepository(db);
     metrics = DriftMetricRepository(db);
     connections = DriftConnectionRepository(db);
+    history = DriftSessionHistoryRepository(db);
     final now = DateTime(2026, 1, 1);
     await connections.upsert(
       ConnectionProfile(
@@ -160,9 +162,20 @@ void main() {
   });
 
   group('retention', () {
-    test('removes old activity, finished jobs with their logs, and old samples', () async {
+    test('removes old activity and connection history, finished jobs with their logs, and old samples', () async {
       final now = DateTime(2026, 6, 1);
       for (final at in [now.subtract(const Duration(days: 100)), now.subtract(const Duration(days: 10))]) {
+        await history.add(
+          SessionHistoryEntry(
+            id: 'h$at',
+            connectionId: 'srv',
+            host: 'web-1.lan',
+            port: 22,
+            username: 'deploy',
+            startedAt: at,
+            outcome: SessionOutcome.connected,
+          ),
+        );
         await activity.add(
           ActivityEvent(
             at: at,
@@ -192,14 +205,16 @@ void main() {
 
       final service = RetentionService(
         activity: activity,
+        history: history,
         jobs: jobs,
         metrics: metrics,
         settings: () => const AppSettings(),
         clock: () => now,
       );
       final r = await service.prune();
-      expect((r.activity, r.jobs, r.metrics), (1, 1, 1));
+      expect((r.activity, r.history, r.jobs, r.metrics), (1, 1, 1, 1));
       expect(await activity.count(), 1);
+      expect((await history.forConnection('srv')).single.startedAt, now.subtract(const Duration(days: 10)));
       expect(await jobs.get('old-done'), isNull);
       expect(await jobs.log('old-done'), isEmpty, reason: 'logs go with their job');
       expect(await jobs.get('old-queued'), isNotNull, reason: 'unfinished jobs are kept');
@@ -208,18 +223,22 @@ void main() {
 
       final short = RetentionService(
         activity: activity,
+        history: history,
         jobs: jobs,
         metrics: metrics,
         settings: () => const AppSettings(activityRetentionDays: 5),
         clock: () => now,
       );
-      expect((await short.prune()).activity, 1);
+      final again = await short.prune();
+      expect((again.activity, again.history), (1, 1), reason: 'connection history is kept as long as activity');
+      expect(await history.forConnection('srv'), isEmpty);
     });
 
     test('stopping while a pass runs leaves no timer behind', () async {
       final gated = _GatedActivity(activity);
       final service = RetentionService(
         activity: gated,
+        history: history,
         jobs: jobs,
         metrics: metrics,
         settings: () => const AppSettings(),

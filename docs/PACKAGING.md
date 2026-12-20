@@ -9,7 +9,7 @@ publishes the results as a release; see [RELEASING.md](RELEASING.md).
 | Linux | `flutter build linux --release`, then `tool/package_linux.sh` | `.tar.gz`, `.deb`, `.rpm`, `.AppImage` |
 | macOS | `flutter build macos --release`, then `tool/package_macos.sh` | `.dmg` |
 | Android | `tool/build_android.sh` (repeats the build when a download fails), then `tool/package_android.sh` | `.apk` |
-| Windows | `flutter build windows --release`, then `iscc /DAppVersion=0.1.0 packaging\windows\handu_connection_manager.iss` | setup `.exe` |
+| Windows | `flutter build windows --release`, then `iscc /DAppVersion=0.1.0 packaging\windows\handu_link.iss` | setup `.exe` |
 
 The Linux script builds the `.rpm` and `.AppImage` only if `rpmbuild` and
 `appimagetool` are installed (`appimagetool` also needs `desktop-file-utils`). A build only runs on systems whose
@@ -37,7 +37,7 @@ export MACOS_NOTARY_PROFILE=your-notarytool-profile
 tool/package_macos.sh
 ```
 
-**Windows**: sign `handu_connection_manager.exe` before running `iscc`, and the installer
+**Windows**: sign `handu_link.exe` before running `iscc`, and the installer
 afterwards, with `signtool sign /fd SHA256 /tr <timestamp-url> /td SHA256`.
 
 Keep certificates in the CI secret store, never in the repository.

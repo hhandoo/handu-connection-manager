@@ -2,12 +2,12 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/app/app.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/domain/entities/app_settings.dart';
-import 'package:handu_connection_manager/features/updates/update_model.dart';
-import 'package:handu_connection_manager/features/updates/update_providers.dart';
-import 'package:handu_connection_manager/features/updates/update_service.dart';
+import 'package:handu_link/app/app.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/domain/entities/app_settings.dart';
+import 'package:handu_link/features/updates/update_model.dart';
+import 'package:handu_link/features/updates/update_providers.dart';
+import 'package:handu_link/features/updates/update_service.dart';
 
 import '../support/app_harness.dart';
 
@@ -18,13 +18,14 @@ class _Newer implements ReleaseSource {
     checks++;
     return ReleaseInfo.fromJson({
       'tag_name': 'v9.0.0',
-      'html_url': 'https://github.com/hhandoo/handuLINK/releases/tag/v9.0.0',
+      'html_url': 'https://github.com/hhandoo/handu-link/releases/tag/v9.0.0',
       'assets': <Object?>[],
     });
   }
 
   @override
-  Future<void> download(Uri url, File file, {void Function(int received)? onProgress}) => throw UnimplementedError();
+  Future<void> download(Uri url, File file, {required int limit, void Function(int received)? onProgress}) =>
+      throw UnimplementedError();
   @override
   Future<String> text(Uri url) => throw UnimplementedError();
 }
@@ -37,7 +38,7 @@ void main() {
     expect(find.textContaining('is available'), findsNothing);
 
     await tester.runAsync(() async {
-      final c = ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)));
+      final c = ProviderScope.containerOf(tester.element(find.byType(HanduLinkApp)));
       await c.read(updateProvider.notifier).check(manual: false);
     });
     await settle(tester);
@@ -71,11 +72,9 @@ void main() {
     await settle(tester);
     expect(source.checks, 1);
     expect(find.text('Version 9.0.0 is available.'), findsWidgets);
-    expect(find.byType(HanduConnectionManagerApp), findsOneWidget);
+    expect(find.byType(HanduLinkApp), findsOneWidget);
     expect(
-      ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)))
-          .read(settingsProvider)
-          .lastUpdateCheckMs,
+      ProviderScope.containerOf(tester.element(find.byType(HanduLinkApp))).read(settingsProvider).lastUpdateCheckMs,
       greaterThan(0),
     );
     await finish(tester, env);

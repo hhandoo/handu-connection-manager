@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
+import '../security/private_files.dart';
 import '../security/redaction.dart';
 import 'app_logger.dart';
 
@@ -38,13 +39,16 @@ class LogTail {
 /// Writing never throws: the first failure closes the file, is kept in
 /// [failure] and is reported once through [onFailure]. Records are written
 /// in order through one queue, without blocking the caller.
+///
+/// On Linux and macOS the folder and each file it starts are made readable by
+/// the user alone.
 class LogFile {
   LogFile(this.directory, {this.maxFileBytes = 1024 * 1024, this.keptFiles = 3, this.level = Level.INFO})
     : assert(maxFileBytes >= 1024, 'a log file must hold at least a few records'),
       assert(keptFiles >= 1);
 
   static const folderName = 'logs';
-  static const fileName = 'handu-connection-manager.log';
+  static const fileName = 'handu-link.log';
 
   final Directory directory;
   final int maxFileBytes;
@@ -200,6 +204,7 @@ class LogFile {
     try {
       await directory.create(recursive: true);
       final f = await File(path).open(mode: FileMode.writeOnlyAppend);
+      await PrivateFiles.restrict([directory.path, path]);
       _size = await f.length();
       _file = f;
       _failure = null;
@@ -246,6 +251,7 @@ class LogFile {
       }
     }
     _file = await File(path).open(mode: FileMode.writeOnlyAppend);
+    await PrivateFiles.restrict([path]);
     _size = 0;
   }
 

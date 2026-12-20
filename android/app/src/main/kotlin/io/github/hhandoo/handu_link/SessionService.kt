@@ -1,4 +1,4 @@
-package io.github.hhandoo.handu_connection_manager
+package io.github.hhandoo.handu_link
 
 import android.app.Notification
 import android.app.NotificationChannel

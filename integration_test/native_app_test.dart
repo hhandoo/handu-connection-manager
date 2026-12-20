@@ -5,15 +5,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:handu_connection_manager/app/app.dart';
-import 'package:handu_connection_manager/app/bootstrap.dart';
-import 'package:handu_connection_manager/app/configuration/app_identity.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/core/platform/app_window.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/terminal/terminal_session.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
+import 'package:handu_link/app/app.dart';
+import 'package:handu_link/app/bootstrap.dart';
+import 'package:handu_link/app/configuration/app_identity.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/core/platform/app_window.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/terminal/terminal_session.dart';
+import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:window_manager/window_manager.dart';
 
 import '../test/support/test_sshd.dart';
@@ -47,8 +47,8 @@ void main() {
     Future<ProviderContainer> launch() async {
       await bootstrap(dataDirectory: data);
       FlutterError.onError = testErrorHandler;
-      await until(() => find.byType(HanduConnectionManagerApp).evaluate().isNotEmpty, 'the app');
-      return ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)));
+      await until(() => find.byType(HanduLinkApp).evaluate().isNotEmpty, 'the app');
+      return ProviderScope.containerOf(tester.element(find.byType(HanduLinkApp)));
     }
 
     Future<void> quit(ProviderContainer container) async {

@@ -1,4 +1,6 @@
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -15,13 +17,29 @@ import '../credentials/credential_vault.dart';
 class IoSshConfigFileSystem implements SshConfigFileSystem {
   const IoSshConfigFileSystem();
 
+  /// Reads at most [SshConfigParser.maxFileBytes], so an `Include` of a
+  /// huge file or of a device such as /dev/zero cannot exhaust memory.
   @override
   String? read(String path) {
     try {
       final f = File(path);
       if (!f.existsSync()) return null;
-      return f.readAsStringSync();
+      final file = f.openSync();
+      try {
+        final bytes = BytesBuilder(copy: false);
+        while (bytes.length <= SshConfigParser.maxFileBytes) {
+          final chunk = file.readSync(SshConfigParser.maxFileBytes + 1 - bytes.length);
+          if (chunk.isEmpty) break;
+          bytes.add(chunk);
+        }
+        if (bytes.length > SshConfigParser.maxFileBytes) throw const SshConfigFileTooLarge();
+        return utf8.decode(bytes.takeBytes());
+      } finally {
+        file.closeSync();
+      }
     } on FileSystemException {
+      return null;
+    } on FormatException {
       return null;
     }
   }
@@ -111,6 +129,10 @@ class SshConfigImporter {
       String? keyId;
       if (importIdentityFiles) {
         for (final file in h.identityFiles) {
+          if (SshConfigParser.isNetworkPath(file)) {
+            result.warnings.add('${h.alias}: identity file $file is on a network share and was not read.');
+            continue;
+          }
           final f = File(file);
           if (!f.existsSync()) {
             result.warnings.add('${h.alias}: identity file $file not found.');

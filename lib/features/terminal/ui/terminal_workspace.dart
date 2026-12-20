@@ -201,12 +201,13 @@ class _SplitViewState extends State<_SplitView> {
   }
 }
 
-/// Pastes the clipboard, asking first when it holds several lines.
+/// Pastes the clipboard, asking first when it would send a line break.
 ///
-/// Line endings become carriage returns, as typed Enter keys; a trailing
-/// line break is dropped when the setting says so, so a pasted command
-/// waits for Enter. Bracketed paste is used when the remote program asked
-/// for it, so editors and shells that support it never run pasted lines.
+/// Line endings, a lone carriage return included, become carriage returns,
+/// as typed Enter keys; the breaks at the end are dropped when the setting
+/// says so, so a pasted command waits for Enter. Any break left may run a
+/// command. Bracketed paste is used when the remote program asked for it, so
+/// editors and shells that support it never run pasted lines.
 Future<void> pasteIntoTerminal(BuildContext context, WidgetRef ref, TerminalSession session) async {
   final data = await Clipboard.getData(Clipboard.kTextPlain);
   final raw = data?.text;
@@ -214,14 +215,16 @@ Future<void> pasteIntoTerminal(BuildContext context, WidgetRef ref, TerminalSess
   final settings = ref.read(settingsProvider);
   final text = TerminalClipboardText.forPaste(raw, trimTrailingNewline: settings.trimPasteTrailingNewline);
   if (text.isEmpty) return;
-  final lines = TerminalClipboardText.lineCount(raw);
-  if (settings.confirmMultilinePaste && lines > 1) {
-    final preview = raw.length > 600 ? '${raw.substring(0, 600)}…' : raw;
+  if (settings.confirmMultilinePaste && TerminalClipboardText.hasLineBreak(text)) {
+    final lines = TerminalClipboardText.lineCount(text);
+    final shown = text.replaceAll('\r', '\n');
+    final preview = shown.length > 600 ? '${shown.substring(0, 600)}…' : shown;
     final ok = await confirmDialog(
       context,
-      title: 'Paste $lines lines?',
+      title: lines == 1 ? 'Paste 1 line?' : 'Paste $lines lines?',
       message:
-          'The clipboard contains $lines lines. Each line may run as a command in the remote shell.\n\n'
+          '${lines == 1 ? 'The clipboard ends with a line break, so it' : 'The clipboard contains $lines lines. Each line'} '
+          'may run as a command in the remote shell.\n\n'
           '$preview',
       confirmLabel: 'Paste',
     );
@@ -295,6 +298,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     s.attachView();
     s.onBell = _onBell;
     _focusNode.addListener(() {
+      s.hasFocus = _focusNode.hasFocus;
       if (_focusNode.hasFocus) ref.read(workspaceProvider.notifier).focus(s.id);
     });
     if (widget.focused) _requestFocus();
@@ -316,6 +320,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     _copyOnSelectTimer?.cancel();
     if (_terminalViews[s.id] == _viewKey) _terminalViews.remove(s.id);
     if (s.onBell == _onBell) s.onBell = null;
+    if (_focusNode.hasFocus) s.hasFocus = false;
     try {
       s.controller.removeListener(_copyOnSelect);
     } on Object {

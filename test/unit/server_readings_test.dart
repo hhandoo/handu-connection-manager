@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/domain/entities/server_metrics.dart';
-import 'package:handu_connection_manager/domain/services/server_readings.dart';
+import 'package:handu_link/domain/entities/server_metrics.dart';
+import 'package:handu_link/domain/services/server_readings.dart';
 
 CpuTimes times(int busy, int idle, {int iowait = 0, int steal = 0}) =>
     CpuTimes(user: busy, nice: 0, system: 0, idle: idle, iowait: iowait, steal: steal);

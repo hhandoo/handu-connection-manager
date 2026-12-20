@@ -1,13 +1,14 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/security/command_policy.dart';
-import 'package:handu_connection_manager/core/security/network_policy.dart';
-import 'package:handu_connection_manager/core/security/path_guard.dart';
-import 'package:handu_connection_manager/core/security/redaction.dart';
-import 'package:handu_connection_manager/core/security/shell.dart';
-import 'package:handu_connection_manager/core/security/validators.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/security/command_policy.dart';
+import 'package:handu_link/core/security/network_policy.dart';
+import 'package:handu_link/core/security/path_guard.dart';
+import 'package:handu_link/core/security/redaction.dart';
+import 'package:handu_link/core/security/shell.dart';
+import 'package:handu_link/core/security/validators.dart';
 import 'package:path/path.dart' as p;
 
 void main() {
@@ -53,6 +54,71 @@ void main() {
         expect(r.stdout, value);
       }, skip: Platform.isWindows ? 'needs /bin/sh' : null);
     }
+  });
+
+  group('login shell command line', () {
+    // What SshCommandRunner sends: a marker, then the quoted command in sh.
+    String wire(String command) => loginShellCommand('echo m\$\$ >&2; exec sh -c ${shellQuote(command)}');
+
+    test('the outer quotes hold no backslash, quote or newline, and the script round-trips', () {
+      const script = "printf '%s\\n' 'it'\\''s' \"\$HOME\" `id`\nsecond line";
+      final line = loginShellCommand(script);
+      final m = RegExp(r"^sh -c '([^']*)'$").firstMatch(line);
+      expect(m, isNotNull, reason: line);
+      final inner = m!.group(1)!;
+      expect(inner, isNot(contains(r'\')));
+      expect(inner, isNot(contains('\n')));
+      expect(inner, isNot(contains('!')), reason: 'csh history expansion');
+      final encoded = RegExp(r'b=([A-Za-z0-9+/=]+);').firstMatch(inner)!.group(1)!;
+      expect(utf8.decode(base64.decode(encoded)), script);
+      expect(() => loginShellCommand('a\u0000b'), throwsArgumentError);
+    });
+
+    // Every login shell found here must hand the command to sh unchanged.
+    // fish reads \' and \\ inside single quotes as escapes, which broke
+    // nested shellQuote output.
+    final shells = [
+      for (final s in ['sh', 'bash', 'dash', 'zsh', 'fish'])
+        if (!Platform.isWindows && Process.runSync('sh', ['-c', 'command -v $s']).exitCode == 0) s,
+    ];
+    for (final shell in shells) {
+      test('$shell passes quoted values through intact', () async {
+        final dir = await Directory.systemTemp.createTemp('login-shell-');
+        addTearDown(() => dir.delete(recursive: true));
+        for (final value in [
+          "/a';touch PWNED;#",
+          r"a\';touch PWNED;#",
+          r'a\\b \n $(touch PWNED) `touch PWNED`',
+          'line1\nline2',
+          "'",
+          r'\',
+          '',
+        ]) {
+          final r = await Process.run(shell, [
+            '-c',
+            wire("printf '%s' ${shellQuote(value)}"),
+          ], workingDirectory: dir.path);
+          expect(r.exitCode, 0, reason: '$shell: ${r.stderr}');
+          expect(r.stdout, value, reason: shell);
+          expect(r.stderr, matches(RegExp(r'^m\d+\n$')), reason: shell);
+        }
+        expect(dir.listSync(), isEmpty, reason: 'nothing may run but printf');
+      });
+    }
+
+    test('without base64 on the server nothing runs and sh fails', () async {
+      final bin = await Directory.systemTemp.createTemp('no-base64-');
+      addTearDown(() => bin.delete(recursive: true));
+      Link(p.join(bin.path, 'sh')).createSync('/bin/sh');
+      final r = await Process.run(
+        '/bin/sh',
+        ['-c', loginShellCommand('touch ${p.join(bin.path, 'ran')}')],
+        environment: {'PATH': bin.path},
+        includeParentEnvironment: false,
+      );
+      expect(r.exitCode, isNot(0));
+      expect(File(p.join(bin.path, 'ran')).existsSync(), isFalse);
+    }, skip: Platform.isWindows ? 'needs /bin/sh' : null);
   });
 
   group('validators', () {
@@ -129,6 +195,55 @@ void main() {
       expect(Validators.isIpAddress('example.com'), isFalse);
     });
 
+    test('SSH hosts: names people use, never a pattern', () {
+      for (final ok in [
+        'example.com',
+        'my_box',
+        'web-1.internal',
+        '10.0.0.1',
+        '::1',
+        'fe80::1%eth0',
+        'bücher.de',
+        'h.',
+      ]) {
+        expect(Validators.sshHost(ok), isNull, reason: ok);
+      }
+      for (final bad in [
+        '',
+        '*',
+        '*,x.attacker.tld',
+        'a,b',
+        'x?',
+        '!x',
+        '[::1]',
+        '[h]:2222',
+        'a b',
+        'a\tb',
+        '-oProxyCommand=x',
+        'a..b',
+        'user@host',
+        'a/b',
+        'line\nProxyCommand x',
+      ]) {
+        expect(Validators.sshHost(bad), isNotNull, reason: bad);
+      }
+    });
+
+    test('bind addresses', () {
+      for (final any in ['0.0.0.0', '*', '', '::', '[::]', '0:0:0:0:0:0:0:0']) {
+        expect(Validators.bindsAllInterfaces(any), isTrue, reason: any);
+      }
+      for (final one in ['127.0.0.1', 'localhost', '::1', '192.168.1.5', '::ffff:0.0.0.0']) {
+        expect(Validators.bindsAllInterfaces(one), isFalse, reason: one);
+      }
+      for (final loop in ['127.0.0.1', '127.1.2.3', 'LOCALHOST', '::1', '[::1]']) {
+        expect(Validators.isLoopback(loop), isTrue, reason: loop);
+      }
+      for (final open in ['0.0.0.0', '192.168.1.5', '::', 'example.com']) {
+        expect(Validators.isLoopback(open), isFalse, reason: open);
+      }
+    });
+
     test('remote paths', () {
       expect(Validators.remotePath('/var/log'), isNull);
       expect(Validators.remotePath('var/log'), isNotNull);
@@ -164,6 +279,69 @@ void main() {
       }
       for (final bad in [r'..\x', r'C:\x', 'C:x', 'a:stream', 'CON', 'nul.txt', 'a|b']) {
         expect(() => PathGuard.child(r'C:\Users\me', bad, context: windows), throwsA(isA<AppException>()), reason: bad);
+      }
+    });
+
+    test('names Windows would change or treat as a device are refused there', () {
+      for (final bad in [
+        'a.txt.',
+        'a.txt ',
+        'folder.',
+        r'CONIN$',
+        r'conout$.txt',
+        'COM0',
+        'COM¹',
+        'com².log',
+        'LPT³',
+        'lpt¹ .txt',
+      ]) {
+        expect(
+          () => PathGuard.child(r'C:\Users\me', bad, context: windows),
+          throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
+          reason: bad,
+        );
+        expect(PathGuard.child('/home/me/dl', bad, context: posix), '/home/me/dl/$bad', reason: 'fine off Windows');
+      }
+      for (final good in ['COM10', 'CONSOLE', 'LPT', 'a.b.c', '.profile', 'COM¹x']) {
+        expect(PathGuard.entryNameError(good, context: windows), isNull, reason: good);
+      }
+    });
+
+    test('names with text direction characters are refused everywhere and never shown as they are', () {
+      for (final bad in ['photo\u202Egpj.exe', 'a\u202Ab', 'a\u2066b\u2069', 'a\u200Eb', 'a\u200Fb', 'a\u061Cb']) {
+        for (final (dir, ctx) in [('/home/me/dl', posix), (r'C:\Users\me', windows)]) {
+          expect(
+            () => PathGuard.child(dir, bad, context: ctx),
+            throwsA(
+              isA<AppException>()
+                  .having((e) => e.kind, 'kind', FailureKind.validation)
+                  .having(
+                    (e) => e.message,
+                    'message',
+                    isNot(matches(RegExp('[\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]'))),
+                  ),
+            ),
+            reason: bad,
+          );
+        }
+      }
+      expect(PathGuard.entryNameError('تقرير.pdf', context: posix), isNull, reason: 'right-to-left text is fine');
+    });
+
+    test('network paths are told apart from local ones', () {
+      for (final network in [
+        r'\\attacker\share',
+        '//attacker/share',
+        r'\/attacker\share',
+        r'/\attacker\share',
+        r'\\?\UNC\attacker\share',
+        r'\\.\pipe\x',
+        r'\??\UNC\attacker\share',
+      ]) {
+        expect(PathGuard.isNetworkPath(network), isTrue, reason: network);
+      }
+      for (final local in [r'C:\Users\me', 'C:/Users/me', '/home/me', r'\Users\me', 'relative', '~/x', '']) {
+        expect(PathGuard.isNetworkPath(local), isFalse, reason: local);
       }
     });
 
@@ -337,6 +515,41 @@ void main() {
       r'root:$6$saltsalt$hashhashhashhash:19000:0:99999:7:::': 'hashhashhash',
       r'admin:$y$j9T$abc$def:1:::': r'$def',
       '"client_secret": "s3cr3t-value"': 's3cr3t-value',
+      'mysql -uroot -pS3cr3tPw mydb': 'S3cr3tPw',
+      'mysqldump -u root -p"two words" mydb': 'two words',
+      'sshpass -p hunter22 ssh u@h': 'hunter22',
+      "sshpass -p'hunter 22' ssh u@h": 'hunter 22',
+      'restic --password hunter22 backup': 'hunter22',
+      'restic --password=hunter22 backup': 'hunter22',
+      'Password for deploy@web.example: hunter22': 'hunter22',
+      '[sudo] password for alice: hunter22': 'hunter22',
+      'Cookie: session=abc123def; theme=dark': 'abc123def',
+      'set-cookie: sid=abc123def; Path=/; HttpOnly': 'abc123def',
+      'redis://:hunter22@cache.lan:6379': 'hunter22',
+      'https://deploy:pa/ss@git.example.com/repo': 'pa/ss',
+      // Split so secret scanners don't take these examples for real keys.
+      'key sk_'
+              'live_4eC39HqLyjWDarjtT1zdp7dc':
+          '4eC39HqLyjWDarjtT1zdp7dc',
+      'key sk_'
+              'test_4eC39HqLyjWDarjtT1zdp7dc':
+          '4eC39HqLyjWDarjtT1zdp7dc',
+      'key rk_'
+              'live_4eC39HqLyjWDarjtT1zdp7dc':
+          '4eC39HqLyjWDarjtT1zdp7dc',
+      '//registry.npmjs.org/:_authToken npm_'
+              'abcdefghijklmnopqrstuvwxyz0123456789':
+          'abcdefghijklmnopqrstuvwxyz',
+      'VAULT hvs.'
+              'CAESIJlU9JMYEhOPYv4KMseLRDkbTN6Oq0gqhbo':
+          'CAESIJlU9JMYEhOPYv4KMseLRDkbTN6Oq0gqhbo',
+      'PuTTY-User-Key-File-3: ssh-ed25519\nEncryption: none\nPublic-Lines: 2\nAAAAC3NzaC1lZDI1NTE5\nAAAAIOHX\n'
+              'Private-Lines: 1\nAAAAIGVkMjU1MTkAAAAgSECRETLINE\nPrivate-MAC: ab12':
+          'SECRETLINE',
+      '-----BEGIN PGP PRIVATE KEY BLOCK-----\n\nlQOYBGSECRETLINE\n-----END PGP PRIVATE KEY BLOCK-----': 'SECRETLINE',
+      '---- BEGIN SSH2 ENCRYPTED PRIVATE KEY ----\nP2/56wAAAiSECRETLINE\n---- END SSH2 ENCRYPTED PRIVATE KEY ----':
+          'SECRETLINE',
+      'cut off: -----BEGIN ENCRYPTED PRIVATE KEY-----\nMIIFHzBJBgkqSECRETLINE': 'SECRETLINE',
     };
     cases.forEach((input, secret) {
       test('hides ${input.split(' ').first}', () {
@@ -352,9 +565,31 @@ void main() {
         'passive mode enabled',
         'Filesystem Size Used Avail Use% Mounted on',
         'tcp LISTEN 0 511 0.0.0.0:80',
+        'mysql -u root -p mydb',
+        'mysql -P3306 -h db.lan -p mydb',
+        'ssh -p 2222 deploy@web.example',
+        'mkdir -p /srv/app && cp -pr a b',
+        'sshpass -f ~/.pw ssh u@h',
+        'restic --password-file /etc/restic.pw backup',
+        'The password for this account is managed elsewhere.',
+        "Enter passphrase for key '/home/u/.ssh/id_ed25519':",
+        'cookies are disabled in this browser',
+        'redis://cache.lan:6379/0',
+        'https://example.com:8443/path?x=1',
+        'ssh://git@github.com:22/org/repo.git',
+        'skip_live_tests disk_live_x npm_config_cache=/tmp hvs.example.com',
+        '-----BEGIN PUBLIC KEY-----\nMFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAE\n-----END PUBLIC KEY-----',
+        'Public-Lines: 2',
       ]) {
         expect(redact(text), text);
       }
+    });
+
+    test('a private key block ends at its end marker', () {
+      final out = redact(
+        'before\n-----BEGIN PGP PRIVATE KEY BLOCK-----\nx\n-----END PGP PRIVATE KEY BLOCK-----\nafter',
+      );
+      expect(out, 'before\n$redactedMarker(private key)\nafter');
     });
   });
 

@@ -1,4 +1,4 @@
-package io.github.hhandoo.handu_connection_manager
+package io.github.hhandoo.handu_link
 
 import android.Manifest
 import android.content.ActivityNotFoundException
@@ -154,7 +154,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private companion object {
-        const val CHANNEL = "handu_connection_manager/android"
+        const val CHANNEL = "handu_link/android"
         const val ASKED_NOTIFICATIONS = "asked_notifications"
         const val REQUEST_NOTIFICATIONS = 4101
         const val REQUEST_SAVE = 4102

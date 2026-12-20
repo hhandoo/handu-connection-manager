@@ -23,7 +23,7 @@ fun versionCodeOf(name: String): Int {
 }
 
 android {
-    namespace = "io.github.hhandoo.handu_connection_manager"
+    namespace = "io.github.hhandoo.handu_link"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion
 

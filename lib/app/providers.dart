@@ -35,8 +35,8 @@ final databaseProvider = Provider<AppDatabase>((ref) => throw UnimplementedError
 final secretStoreProvider = Provider<SecretStore>((ref) => throw UnimplementedError('overridden in bootstrap'));
 
 /// Secrets that must not outlive the process (passwords typed with
-/// "don't remember").
-final sessionSecretStoreProvider = Provider<SecretStore>((ref) => MemorySecretStore());
+/// "don't remember"). Emptied whenever the app locks.
+final sessionSecretStoreProvider = Provider<MemorySecretStore>((ref) => MemorySecretStore());
 
 final secretStoreStatusProvider = Provider<SecretStoreStatus>(
   (ref) => const SecretStoreStatus(SecretStoreState.available),
@@ -182,6 +182,7 @@ final activityRecorderProvider = Provider<ActivityRecorder>(
 final retentionServiceProvider = Provider<RetentionService>((ref) {
   final service = RetentionService(
     activity: ref.watch(activityRepositoryProvider),
+    history: ref.watch(historyRepositoryProvider),
     jobs: ref.watch(jobRepositoryProvider),
     metrics: ref.watch(metricRepositoryProvider),
     settings: () => ref.read(settingsProvider),

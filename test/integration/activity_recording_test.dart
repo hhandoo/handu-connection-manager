@@ -4,12 +4,12 @@ library;
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/activity/activity_recorder.dart';
-import 'package:handu_connection_manager/features/port_forwarding/forwarding_service.dart';
-import 'package:handu_connection_manager/features/sftp/transfer_queue.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/activity/activity_recorder.dart';
+import 'package:handu_link/features/port_forwarding/forwarding_service.dart';
+import 'package:handu_link/features/sftp/transfer_queue.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
 import 'package:path/path.dart' as p;
 
 import '../support/test_env.dart';

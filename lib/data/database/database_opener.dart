@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:io';
 
+import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
@@ -7,6 +9,7 @@ import 'package:sqlite3/sqlite3.dart';
 
 import '../../app/configuration/app_identity.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/security/private_files.dart';
 import '../migrations/migrations.dart';
 import 'app_database.dart';
 
@@ -40,16 +43,26 @@ class DatabaseOpenResult {
 /// migrated), a consistent copy is written next to it as
 /// `<name>.pre-v<new version>-<timestamp>`; the [keptUpgradeCopies] newest
 /// are kept. Migrations are forward-only, so going back to an older release
-/// means restoring that copy.
+/// means restoring that copy. Of the `.corrupt-` and `.before-restore-`
+/// copies, the [keptAsideCopies] newest of each are kept.
+///
+/// A backup is restored only if it holds the app's own tables and indexes and
+/// nothing else (no triggers or views, which would run inside the app), and
+/// databases are opened with `trusted_schema` off.
+///
+/// On Linux and macOS the data folder and its files are made readable by the
+/// user alone each time it is opened.
 class DatabaseOpener {
   const DatabaseOpener._();
 
   static const keptUpgradeCopies = 3;
+  static const keptAsideCopies = 3;
 
   static String pendingRestorePath(String dbPath) => '$dbPath.restore-pending';
 
   static Future<DatabaseOpenResult> open(Directory dataDirectory) async {
     await dataDirectory.create(recursive: true);
+    await PrivateFiles.restrict([dataDirectory.path], recursive: true);
     final file = File(p.join(dataDirectory.path, AppIdentity.databaseFileName));
 
     await _applyPendingRestore(file);
@@ -69,11 +82,17 @@ class DatabaseOpener {
         recoveredFrom = aside;
       }
     }
+    for (final marker in ['.corrupt-', '.before-restore-']) {
+      await _pruneAsideCopies(file, marker);
+    }
     final upgradeCopy = recoveredFrom == null ? await _copyBeforeUpgrade(file) : null;
 
     final executor = NativeDatabase.createInBackground(
       file,
       setup: (db) {
+        // Code in the schema (defaults, CHECK constraints, indexes) may only
+        // call functions without side effects.
+        db.execute('PRAGMA trusted_schema = OFF');
         db.execute('PRAGMA journal_mode = WAL');
         db.execute('PRAGMA foreign_keys = ON');
         db.execute('PRAGMA busy_timeout = 5000');
@@ -89,7 +108,7 @@ class DatabaseOpener {
   static Future<String?> _copyBeforeUpgrade(File file) async {
     if (!await file.exists()) return null;
     try {
-      final db = sqlite3.open(file.path, mode: OpenMode.readOnly);
+      final db = _openReadOnly(file.path);
       String? copy;
       try {
         final version = db.select('PRAGMA user_version').first.values.first as int;
@@ -101,6 +120,7 @@ class DatabaseOpener {
       } finally {
         db.close();
       }
+      await PrivateFiles.restrict([copy]);
       await _pruneUpgradeCopies(file);
       return copy;
     } on Object catch (e) {
@@ -122,10 +142,34 @@ class DatabaseOpener {
     }
   }
 
+  /// Removes all but the newest [keptAsideCopies] copies named
+  /// `<database><marker><time>`, with their `-wal` and `-shm` files. The time
+  /// is UTC in ISO form, so names sort by age.
+  static Future<void> _pruneAsideCopies(File file, String marker) async {
+    try {
+      final prefix = '${p.basename(file.path)}$marker';
+      final byCopy = <String, List<File>>{};
+      await for (final entry in file.parent.list(followLinks: false)) {
+        final name = p.basename(entry.path);
+        if (entry is! File || !name.startsWith(prefix)) continue;
+        final base = name.endsWith('-wal') || name.endsWith('-shm') ? name.substring(0, name.length - 4) : name;
+        byCopy.putIfAbsent(base, () => []).add(entry);
+      }
+      final names = byCopy.keys.toList()..sort();
+      for (final old in names.take(names.length - keptAsideCopies)) {
+        for (final f in byCopy[old]!) {
+          await f.delete();
+        }
+      }
+    } on Object catch (e) {
+      _log.warn('Could not remove old copies of the database', error: e);
+    }
+  }
+
   static Future<void> _applyPendingRestore(File file) async {
     final pending = File(pendingRestorePath(file.path));
     if (!await pending.exists()) return;
-    final problem = _check(pending.path);
+    final problem = validateBackup(pending.path);
     if (problem != null) {
       _log.warn('Pending restore file is not a valid database; ignoring', context: {'problem': problem});
       await pending.rename('${pending.path}.invalid');
@@ -144,10 +188,21 @@ class DatabaseOpener {
     _log.event('Restored database from backup');
   }
 
+  static Database _openReadOnly(String path) {
+    final db = sqlite3.open(path, mode: OpenMode.readOnly);
+    try {
+      db.execute('PRAGMA trusted_schema = OFF');
+    } on Object {
+      db.close();
+      rethrow;
+    }
+    return db;
+  }
+
   /// Returns null when the file is a healthy SQLite database.
   static String? _check(String path) {
     try {
-      final db = sqlite3.open(path, mode: OpenMode.readOnly);
+      final db = _openReadOnly(path);
       try {
         final result = db.select('PRAGMA quick_check');
         final value = result.isEmpty ? 'no result' : result.first.values.first.toString();
@@ -160,23 +215,58 @@ class DatabaseOpener {
     }
   }
 
-  /// Validates a backup file before it is scheduled for restore.
+  /// The tables and indexes this version's schema creates, by name. Every
+  /// earlier schema has a subset of them.
+  static final Set<String> schemaNames = () {
+    // A throwaway instance, never opened, only to list the schema. Drift
+    // would warn about a second instance of the database class.
+    final quiet = driftRuntimeOptions.dontWarnAboutMultipleDatabases;
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = true;
+    final db = AppDatabase(NativeDatabase.memory());
+    driftRuntimeOptions.dontWarnAboutMultipleDatabases = quiet;
+    try {
+      return {for (final entity in db.allSchemaEntities) entity.entityName};
+    } finally {
+      unawaited(db.close());
+    }
+  }();
+
+  /// Tables SQLite itself may add (AUTOINCREMENT, ANALYZE / PRAGMA optimize).
+  static final _sqliteTable = RegExp(r'^sqlite_(sequence|stat[1-4])$');
+
+  /// Validates a backup file before it is scheduled for restore, and again
+  /// before it replaces the database. Returns the problem, or null.
   static String? validateBackup(String path) {
     final problem = _check(path);
     if (problem != null) return problem;
     try {
-      final db = sqlite3.open(path, mode: OpenMode.readOnly);
+      final db = _openReadOnly(path);
       try {
         final version = db.select('PRAGMA user_version').first.values.first as int;
-        final tables = db
-            .select("SELECT name FROM sqlite_master WHERE type = 'table'")
-            .map((r) => r['name'] as String)
-            .toSet();
-        if (!tables.contains('connections') || !tables.contains('known_hosts')) {
-          return 'Not a handuLINK database';
+        final entries = db.select('SELECT type, name, tbl_name FROM sqlite_master');
+        final tables = {
+          for (final r in entries)
+            if (r['type'] == 'table') r['name'] as String,
+        };
+        if (version < 1 || !tables.contains('connections') || !tables.contains('known_hosts')) {
+          return 'Not a ${AppIdentity.name} database';
         }
         if (version > AppMigrations.currentVersion) {
           return 'Backup was made by a newer version (schema v$version)';
+        }
+        for (final r in entries) {
+          final type = r['type'] as String?;
+          final name = r['name'] as String? ?? '';
+          final table = r['tbl_name'] as String? ?? '';
+          final known = switch (type) {
+            'table' => schemaNames.contains(name) || _sqliteTable.hasMatch(name),
+            // Indexes SQLite makes for UNIQUE and PRIMARY KEY constraints.
+            'index' =>
+              schemaNames.contains(name) ||
+                  (schemaNames.contains(table) && name.startsWith('sqlite_autoindex_${table}_')),
+            _ => false, // triggers and views
+          };
+          if (!known) return 'The backup contains a $type "$name" that ${AppIdentity.name} does not create';
         }
         return null;
       } finally {

@@ -1,7 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/features/remote/marker_filter.dart';
+import 'package:handu_link/features/remote/marker_filter.dart';
 
 void main() {
   const pid = 'handu-pid-1f2e:';

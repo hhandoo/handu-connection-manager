@@ -1,3 +1,6 @@
+import 'dart:ui' show AppExitType;
+
+import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:logging/logging.dart';
 import 'package:window_manager/window_manager.dart';
@@ -15,8 +18,19 @@ final _log = Logger('window');
 class AppWindow {
   const AppWindow._();
 
-  static Future<void> configure({required String title, Size minimumSize = const Size(960, 600)}) async {
-    if (PlatformInfo.isAndroid) return; // Android has no window to manage.
+  /// True while the app draws the title bar and the window buttons itself
+  /// (desktop only). Widgets that draw them listen to it.
+  static final customFrame = ValueNotifier<bool>(false);
+
+  /// Whether this platform has a window whose frame the app can replace.
+  static bool get hasDesktopWindow => PlatformInfo.isWindows || PlatformInfo.isLinux || PlatformInfo.isMacOS;
+
+  static Future<void> configure({
+    required String title,
+    Size minimumSize = const Size(960, 600),
+    bool customFrame = true,
+  }) async {
+    if (!hasDesktopWindow) return; // Android has no window to manage.
     try {
       await windowManager.ensureInitialized();
       final options = WindowOptions(
@@ -25,22 +39,79 @@ class AppWindow {
         center: true,
         title: title,
         backgroundColor: const Color(0xFF0C0C0E),
+        // Set before the window is first shown, so the system title bar
+        // never flashes up.
+        titleBarStyle: customFrame ? TitleBarStyle.hidden : TitleBarStyle.normal,
+        windowButtonVisibility: !customFrame,
       );
       await windowManager.waitUntilReadyToShow(options, () async {
         await windowManager.show();
         await windowManager.focus();
       });
+      AppWindow.customFrame.value = customFrame;
     } on Object catch (e) {
+      // The system frame stays: the window can still be moved and closed.
+      AppWindow.customFrame.value = false;
       _log.warn('Window setup failed', error: e);
     }
   }
 
+  /// Switches between the app's title bar and the system's.
+  static Future<void> setCustomFrame(bool on) async {
+    if (!hasDesktopWindow || customFrame.value == on) return;
+    try {
+      await windowManager.setTitleBarStyle(
+        on ? TitleBarStyle.hidden : TitleBarStyle.normal,
+        windowButtonVisibility: !on,
+      );
+      customFrame.value = on;
+    } on Object catch (e) {
+      _log.warn('Could not change the title bar', error: e);
+    }
+  }
+
   static Future<void> toggleFullScreen() async {
-    if (PlatformInfo.isAndroid) return;
+    if (!hasDesktopWindow) return;
     try {
       await windowManager.setFullScreen(!await windowManager.isFullScreen());
     } on Object catch (e) {
       _log.warn('Full screen not supported', error: e);
+    }
+  }
+
+  static Future<void> minimize() => _guard('minimize', windowManager.minimize);
+
+  /// Maximizes, or restores a maximized or full-screen window.
+  static Future<void> toggleMaximize() => _guard('maximize', () async {
+    if (await windowManager.isFullScreen()) {
+      await windowManager.setFullScreen(false);
+    } else if (await windowManager.isMaximized()) {
+      await windowManager.unmaximize();
+    } else {
+      await windowManager.maximize();
+    }
+  });
+
+  /// Closes the app the way the system close button does: running work is
+  /// stopped and connections are closed first (see the app's exit handler).
+  static Future<void> close() =>
+      _guard('close', () => ServicesBinding.instance.exitApplication(AppExitType.cancelable));
+
+  static Future<void> startDragging() => _guard('drag', windowManager.startDragging);
+
+  static Future<bool> isMaximized() async {
+    try {
+      return await windowManager.isMaximized() || await windowManager.isFullScreen();
+    } on Object {
+      return false;
+    }
+  }
+
+  static Future<void> _guard(String what, Future<void> Function() action) async {
+    try {
+      await action();
+    } on Object catch (e) {
+      _log.warn('Window $what failed', error: e);
     }
   }
 }

@@ -12,6 +12,8 @@ import '../core/logging/app_logger.dart';
 import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
 import '../features/settings/app_lock.dart';
+import '../core/platform/app_window.dart';
+import '../shared/shell/window_frame.dart';
 import '../features/ssh/ssh_connection.dart';
 import '../features/terminal/background_sessions.dart';
 import '../features/terminal/workspace_controller.dart';
@@ -22,16 +24,16 @@ import 'theme/app_theme.dart';
 
 final _log = Logger('app');
 
-class HanduConnectionManagerApp extends ConsumerStatefulWidget {
-  const HanduConnectionManagerApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
+class HanduLinkApp extends ConsumerStatefulWidget {
+  const HanduLinkApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
   final String initialLocation;
   final bool restoreWorkspace;
 
   @override
-  ConsumerState<HanduConnectionManagerApp> createState() => _HanduConnectionManagerAppState();
+  ConsumerState<HanduLinkApp> createState() => _HanduLinkAppState();
 }
 
-class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManagerApp> {
+class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
   late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation);
   final _autoStarted = <String>{};
   late final AppLifecycleListener _lifecycle;
@@ -110,6 +112,10 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
       settingsProvider.select((s) => s.keepLogFile),
       (_, keep) => unawaited(AppLogging.useFile(ref.read(logFileProvider), enabled: keep)),
     );
+    ref.listen<bool>(
+      settingsProvider.select((s) => s.systemTitleBar),
+      (_, system) => unawaited(AppWindow.setCustomFrame(!system)),
+    );
     final settings = ref.watch(settingsProvider);
     final mode = switch (settings.themePreference) {
       ThemePreference.system => ThemeMode.system,
@@ -126,7 +132,7 @@ class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManag
       // The library enlarges everything by a quarter on phones. Less is
       // enough here and leaves room for host names and the terminal.
       scaling: PlatformInfo.isAndroid ? const AdaptiveScaling(1.1) : AdaptiveScaling.desktop,
-      builder: (context, child) => AppLockGate(child: child ?? const SizedBox.shrink()),
+      builder: (context, child) => WindowFrame(child: AppLockGate(child: child ?? const SizedBox.shrink())),
     );
   }
 }

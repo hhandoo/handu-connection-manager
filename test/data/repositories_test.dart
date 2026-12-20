@@ -2,13 +2,13 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/data/secure/secure_secret_store.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/services/ssh_key_codec.dart';
-import 'package:handu_connection_manager/features/settings/app_lock.dart';
-import 'package:handu_connection_manager/features/settings/backup_service.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/data/secure/secure_secret_store.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/services/ssh_key_codec.dart';
+import 'package:handu_link/features/settings/app_lock.dart';
+import 'package:handu_link/features/settings/backup_service.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
 
 import '../support/test_env.dart';
 
@@ -211,6 +211,14 @@ void main() {
       expect((chain.last.username, chain.last.port), ('me', 2200));
     });
 
+    test('ProxyJump may name a saved connection, spaces and all, but not an invalid host', () async {
+      await env.connections.upsert(profile('outer').copyWith(name: 'Office bastion'));
+      await env.connections.upsert(profile('web', proxyJump: 'Office bastion'));
+      expect((await resolve('web')).jumpChain.map((t) => t.host), ['outer.example']);
+      await env.connections.upsert(profile('bad', proxyJump: '*,evil.example'));
+      await expectLater(resolve('bad'), throwsA(isA<AppException>()));
+    });
+
     test('loops are reported, not followed', () async {
       await env.connections.upsert(profile('a'));
       await env.connections.upsert(profile('b', jump: 'a'));
@@ -252,7 +260,7 @@ void main() {
       expect(text, isNot(contains('S3cret-Passw0rd')));
       final other = TestEnv();
       addTearDown(other.dispose);
-      final s = await backup(other).import(text);
+      final s = await backup(other).import(text, importKnownHosts: true);
       expect((s.connections, s.groups, s.forwards, s.snippets, s.knownHosts, s.credentials), (2, 2, 1, 1, 1, 0));
       expect(s.warnings.single, contains('password'));
       final web = (await other.connections.getById('web'))!;
@@ -309,7 +317,7 @@ void main() {
       final other = TestEnv();
       addTearDown(other.dispose);
       await other.connections.upsert(profile('web').copyWith(executionPolicy: ExecutionPolicy.readOnly));
-      final s = await backup(other).import(jsonEncode(doc));
+      final s = await backup(other).import(jsonEncode(doc), replaceExisting: true);
       expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.readOnly);
       expect((await other.connections.getById('bastion'))!.executionPolicy, ExecutionPolicy.approval);
       expect(s.warnings, contains(contains('"web": kept "Read-only" for commands from the app')));
@@ -317,13 +325,13 @@ void main() {
 
       // A stricter file is applied, and says nothing.
       web['executionPolicy'] = 'off';
-      final again = await backup(other).import(jsonEncode(doc));
+      final again = await backup(other).import(jsonEncode(doc), replaceExisting: true);
       expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.off);
       expect(again.warnings.where((w) => w.contains('commands from the app')), isEmpty);
 
       // A value this version does not know reads as the strictest.
       web['executionPolicy'] = 'from-the-future';
-      await backup(other).import(jsonEncode(doc));
+      await backup(other).import(jsonEncode(doc), replaceExisting: true);
       expect((await other.connections.getById('web'))!.executionPolicy, ExecutionPolicy.off);
     });
 
@@ -380,8 +388,8 @@ void main() {
         'not json',
         '[]',
         '{}',
-        '{"format":"handu-connection-manager-export","version":99,"data":{}}',
-        '{"format":"handu-connection-manager-export","version":1}',
+        '{"format":"handu-link-export","version":99,"data":{}}',
+        '{"format":"handu-link-export","version":1}',
       ]) {
         await expectLater(backup(env).import(bad), throwsA(isA<AppException>()), reason: bad);
       }

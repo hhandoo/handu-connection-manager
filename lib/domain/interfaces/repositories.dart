@@ -54,6 +54,9 @@ abstract interface class SessionHistoryRepository {
   Future<void> finish(String id, DateTime endedAt);
   Stream<List<SessionHistoryEntry>> watchRecent({int limit = 50});
   Future<List<SessionHistoryEntry>> forConnection(String connectionId, {int limit = 50});
+
+  /// Deletes sessions that started before [cutoff]; returns how many.
+  Future<int> deleteBefore(DateTime cutoff);
   Future<void> clear();
 }
 

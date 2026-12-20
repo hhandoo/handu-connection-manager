@@ -1,8 +1,8 @@
 blank_issues_enabled: true
 contact_links:
   - name: Report a security vulnerability
-    url: https://github.com/hhandoo/handuLINK/security/advisories/new
+    url: https://github.com/hhandoo/handu-link/security/advisories/new
     about: Please report security problems privately, not as a public issue.
   - name: Installation help and FAQ
-    url: https://github.com/hhandoo/handuLINK/blob/main/docs/FAQ.md
+    url: https://github.com/hhandoo/handu-link/blob/main/docs/FAQ.md
     about: Answers to common questions and problems.

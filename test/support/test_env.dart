@@ -1,16 +1,16 @@
 import 'package:dartssh2/dartssh2.dart';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
-import 'package:handu_connection_manager/data/database/app_database.dart';
-import 'package:handu_connection_manager/data/repositories/drift_repositories.dart';
-import 'package:handu_connection_manager/data/secure/secure_secret_store.dart';
-import 'package:handu_connection_manager/domain/entities/app_settings.dart';
-import 'package:handu_connection_manager/features/activity/activity_recorder.dart';
-import 'package:handu_connection_manager/features/credentials/credential_vault.dart';
-import 'package:handu_connection_manager/features/ssh/connection_manager.dart';
-import 'package:handu_connection_manager/features/ssh/host_key_verifier.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_connector.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_interaction.dart';
+import 'package:handu_link/data/database/app_database.dart';
+import 'package:handu_link/data/repositories/drift_repositories.dart';
+import 'package:handu_link/data/secure/secure_secret_store.dart';
+import 'package:handu_link/domain/entities/app_settings.dart';
+import 'package:handu_link/features/activity/activity_recorder.dart';
+import 'package:handu_link/features/credentials/credential_vault.dart';
+import 'package:handu_link/features/ssh/connection_manager.dart';
+import 'package:handu_link/features/ssh/host_key_verifier.dart';
+import 'package:handu_link/features/ssh/ssh_connector.dart';
+import 'package:handu_link/features/ssh/ssh_interaction.dart';
 
 /// Real repositories over an in-memory SQLite database plus an in-memory
 /// secret store: everything except the OS keychain is the production code.

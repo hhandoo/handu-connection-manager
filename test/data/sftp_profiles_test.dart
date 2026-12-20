@@ -1,9 +1,9 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/settings/backup_service.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/settings/backup_service.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
 
 import '../support/test_env.dart';
 
@@ -132,6 +132,7 @@ void main() {
   });
 
   test('a file from before SFTP servers imports as before', () async {
+    // Written by 0.3.1 or earlier, under the format name of that time.
     const old = '{"format":"handu-connection-manager-export","version":1,"data":{"connections":[],"groups":[]}}';
     final summary = await backup().import(old);
     expect(summary.sftpServers, 0);

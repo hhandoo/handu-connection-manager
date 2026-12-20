@@ -7,7 +7,7 @@
 | Linux | `APPLICATION_ID` and `BINARY_NAME` in `linux/CMakeLists.txt`, the title in `linux/runner/my_application.cc`, the `.desktop` file (its name and `StartupWMClass` must match the application id), `tool/package_linux.sh` |
 | macOS | `macos/Runner/Configs/AppInfo.xcconfig`, the names in `macos/Runner/Info.plist`, `tool/package_macos.sh` |
 | Android | `app_name` in `android/app/src/main/res/values/strings.xml`, `applicationId` in `android/app/build.gradle.kts`, `tool/package_android.sh` |
-| Windows | `windows/runner/Runner.rc`, the title in `windows/runner/main.cpp`, `packaging/windows/handu_connection_manager.iss` |
+| Windows | `windows/runner/Runner.rc`, the title in `windows/runner/main.cpp`, `packaging/windows/handu_link.iss` |
 
 After the first release, do not change:
 
@@ -19,18 +19,22 @@ After the first release, do not change:
   app, or not at all.
 - `AppId` in the Inno Setup script: upgrades would install a second copy.
 
-## The handuLINK rename
+## Names that stay as they are
 
-The app was called Handu Connection Manager until 0.3.x. Only the name people
-see changed: the window titles, launcher entries, installer and disk image
-names, the text in the app and the repository (now `hhandoo/handuLINK`;
-GitHub redirects the old address, so earlier versions still find updates).
-These keep the old name on purpose, so that upgrades find the existing data,
-saved passwords and installation:
+The app is handuLINK, the repository `hhandoo/handu-link`, the Dart package
+`handu_link` and the program `handu_link`. A few stored identifiers predate
+that and stay unchanged, because changing them would lose people's data or
+break upgrades:
 
-- the Dart package `handu_connection_manager` and the executable name;
-- the application id, bundle id, Android `applicationId` and Inno Setup `AppId`;
-- `secretNamespace`, the database file name and the log file name;
-- the release asset names (`handu-connection-manager-<version>-…`), which
-  earlier versions look for when they update, and the Linux package name;
-- the export format names inside backup files.
+- the application id `io.github.hhandoo.handu_connection_manager` (Linux
+  data folder and launcher, Android `applicationId`, `secretNamespace` for
+  saved passwords and keys) and the macOS bundle id;
+- the database file name;
+- the alias of the Android signing key in CI;
+- the Inno Setup `AppId`.
+
+The Windows data folder follows the product name. Releases up to 0.3.0 used
+another one; `lib/data/migrations/data_folder_migration.dart` moves that
+folder's data across once. The Linux packages replace the earlier package
+name, the Windows installer removes the earlier program file, and exports
+from earlier releases still import.

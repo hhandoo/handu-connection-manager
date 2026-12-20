@@ -6,6 +6,8 @@
 /// Building commands by string interpolation without them is a bug.
 library;
 
+import 'dart:convert';
+
 final _plain = RegExp(r'^[A-Za-z0-9_@%+=:,./-]+$');
 
 /// Quotes [value] for a POSIX shell (sh, bash, zsh, dash).
@@ -23,6 +25,24 @@ String shellQuote(String value) {
 
 /// Quotes and joins [args] into one POSIX shell command line.
 String shellJoin(Iterable<String> args) => args.map(shellQuote).join(' ');
+
+/// A command line that runs the POSIX sh [script] whatever the login shell
+/// of the account is.
+///
+/// sshd hands an exec request to the user's login shell, which parses it
+/// before `sh` sees anything. fish reads `\'` and `\\` inside single quotes
+/// as escapes, so text made with [shellQuote] does not survive it intact.
+/// Here the script travels base64-encoded inside single quotes that hold no
+/// backslash, no quote and no newline, which sh, bash, zsh, fish and csh all
+/// read the same way. `sh` decodes it (`base64 -d`, or `-D` on older macOS)
+/// and runs it; if it cannot be decoded, nothing runs and sh exits non-zero.
+String loginShellCommand(String script) {
+  _rejectNul(script);
+  final encoded = base64.encode(utf8.encode(script));
+  return "sh -c 'b=$encoded; "
+      r's=$(echo "$b" | base64 -d 2>/dev/null || echo "$b" | base64 -D) && eval "$s"'
+      "'";
+}
 
 /// Quotes [value] as a PowerShell single-quoted string.
 ///

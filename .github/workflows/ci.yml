@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - uses: subosito/flutter-action@v2
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
@@ -75,6 +76,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - name: Set the release version
         if: inputs.version != ''
         shell: bash
@@ -107,6 +109,7 @@ jobs:
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - name: Set the release version
         if: inputs.version != ''
         shell: bash
@@ -135,7 +138,7 @@ jobs:
           $version = (Select-String -Path pubspec.yaml -Pattern '^version: *([^+ ]+)').Matches[0].Groups[1].Value
           $iscc = Get-Item "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
           if (-not $iscc) { throw 'Inno Setup was not found' }
-          & $iscc.FullName "/DAppVersion=$version" packaging\windows\handu_connection_manager.iss
+          & $iscc.FullName "/DAppVersion=$version" packaging\windows\handu_link.iss
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       # Only a release (from main) keeps its installers; other runs just check
       # that they build.
@@ -148,6 +151,7 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - name: Set the release version
         if: inputs.version != ''
         shell: bash
@@ -162,7 +166,7 @@ jobs:
       - run: flutter test --exclude-tags integration
       - run: flutter build macos --release
       - name: Check that the app runs on Intel and Apple Silicon
-        run: lipo build/macos/Build/Products/Release/handu_connection_manager.app/Contents/MacOS/handu_connection_manager -verify_arch x86_64 arm64
+        run: lipo build/macos/Build/Products/Release/handu_link.app/Contents/MacOS/handu_link -verify_arch x86_64 arm64
       - run: tool/package_macos.sh
       # Only a release (from main) keeps its installers; other runs just check
       # that they build.
@@ -175,6 +179,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
+        with: { persist-credentials: false }
       - name: Set the release version
         if: inputs.version != ''
         shell: bash
