@@ -75,10 +75,19 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
   /// closed, for at most
   /// a few seconds. The exit itself is never refused.
   Future<AppExitResponse> _onExitRequested() async {
+    final took = Stopwatch()..start();
+    final manager = ref.read(connectionManagerProvider);
+    _log.event('Closing', {'connections': manager.active.length});
     try {
-      await ref.read(connectionManagerProvider).disconnectAll().timeout(const Duration(seconds: 4));
+      await manager.disconnectAll().timeout(const Duration(seconds: 4));
     } on Object catch (e) {
       _log.warn('Shutting down did not finish', error: e);
+    }
+    _log.event('Closed', {'ms': took.elapsedMilliseconds});
+    try {
+      await AppLogging.file?.flush().timeout(const Duration(milliseconds: 300));
+    } on Object {
+      // The log is not worth waiting for.
     }
     return AppExitResponse.exit;
   }

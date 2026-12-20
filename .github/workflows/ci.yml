@@ -131,6 +131,9 @@ jobs:
           foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
             if (-not (Test-Path "build\windows\x64\runner\Release\$dll")) { throw "$dll is missing; the app would not start on a clean Windows" }
           }
+      - name: Check that the app starts and closes quickly
+        shell: pwsh
+        run: tool/check_close_time.ps1 -LimitMs 3000
       - name: Build installer
         shell: pwsh
         run: |
