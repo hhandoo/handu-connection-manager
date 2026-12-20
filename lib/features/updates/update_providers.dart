@@ -22,6 +22,14 @@ final releaseSourceProvider = Provider<ReleaseSource>((ref) => GitHubReleaseSour
 final installKindProvider = Provider<InstallKind>((ref) => detectInstallKind());
 final updateInstallerProvider = Provider<UpdateInstaller>((ref) => const UpdateInstaller());
 
+/// The folder in which each download gets a new folder of its own: the
+/// system's folder for temporary files, or on Android the cache's `updates`
+/// folder, the only one shared with the system installer (update_paths.xml).
+final updateStagingRootProvider = Provider<Future<Directory> Function()>((ref) => _stagingRoot);
+
+Future<Directory> _stagingRoot() async =>
+    Platform.isAndroid ? Directory(p.join((await getTemporaryDirectory()).path, 'updates')) : Directory.systemTemp;
+
 enum UpdatePhase { idle, checking, upToDate, available, downloading, installing, failed }
 
 class UpdateState {
@@ -130,6 +138,18 @@ class UpdateController extends Notifier<UpdateState> {
   Future<InstallOutcome?> install() async {
     final release = state.release;
     if (release == null) return null;
+    // Checked again: only a version newer than the running one is installed.
+    final mine = current;
+    if (mine == null || !(release.version > mine)) {
+      state = state.copyWith(
+        phase: UpdatePhase.failed,
+        error: AppException(
+          FailureKind.unsupported,
+          'Version ${release.version} is not newer than this one, so it is not installed.',
+        ),
+      );
+      return null;
+    }
     final kind = installKind;
     final asset = assetFor(release, kind);
     if (asset == null) {
@@ -145,18 +165,15 @@ class UpdateController extends Notifier<UpdateState> {
     }
     state = state.copyWith(phase: UpdatePhase.downloading, progress: 0);
     try {
-      final downloader = UpdateDownloader(
-        ref.read(releaseSourceProvider),
-        directory: () async => Directory(p.join((await getTemporaryDirectory()).path, 'updates')),
-      );
-      final file = await downloader.fetch(
+      final downloader = UpdateDownloader(ref.read(releaseSourceProvider), root: ref.read(updateStagingRootProvider));
+      final staged = await downloader.fetch(
         release,
         asset,
         onProgress: (f) => state = state.copyWith(phase: UpdatePhase.downloading, progress: f),
       );
       state = state.copyWith(phase: UpdatePhase.installing, progress: 1);
       _log.event('Installing update', {'version': '${release.version}', 'kind': kind.name});
-      final outcome = await ref.read(updateInstallerProvider).install(kind, file);
+      final outcome = await ref.read(updateInstallerProvider).install(kind, staged);
       state = state.copyWith(phase: UpdatePhase.available);
       return outcome;
     } on Object catch (e) {
