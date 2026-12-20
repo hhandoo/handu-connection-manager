@@ -1,7 +1,7 @@
 # Packaging
 
 Each desktop platform must be built on that platform; Android builds on any of
-them. CI does all four, and every push to `main`
+them. The release workflow builds all four for every push to `main` and
 publishes the results as a release; see [RELEASING.md](RELEASING.md).
 
 | Platform | Commands | Output in `dist/` |

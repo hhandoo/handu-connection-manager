@@ -40,12 +40,16 @@ first, in case it's already planned.
    flutter test
    ```
 
-5. Open a pull request against `main`. CI tests and builds it on Linux,
-   Windows, macOS and Android.
+5. Open a pull request into `dev`. No GitHub Actions run on `dev` or on pull
+   requests, so the checks in step 4 are what keeps a change from breaking
+   the build: run them all, and say in the pull request which systems you
+   tried.
 
-When it's merged, the change is released automatically: every push to `main`
-publishes a new version (see [docs/RELEASING.md](docs/RELEASING.md)). That's
-why `main` must always be releasable, and why CI must pass before merging.
+When `dev` is merged into `main`, the change is released automatically:
+every push to `main` is tested and built on Linux, Windows, macOS and Android,
+and published as a new version if all of that passes (see
+[docs/RELEASING.md](docs/RELEASING.md)). That's why `main` must always be
+releasable.
 
 ### Ground rules
 
