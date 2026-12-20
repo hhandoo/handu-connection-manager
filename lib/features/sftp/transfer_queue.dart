@@ -456,7 +456,9 @@ class TransferQueue extends ChangeNotifier {
       await Directory(localDir).create(recursive: true);
       final private = keepPrivateModes && !existed && _isPrivate(mode);
       if (private) privateDirs.add(localDir);
-      final entries = await fs.list(remoteDir);
+      // In name order, so which of two names this computer takes for one is
+      // kept does not depend on how the server happened to list them.
+      final entries = [...await fs.list(remoteDir)]..sort((a, b) => a.name.compareTo(b.name));
       count += entries.length;
       if (count > maxEntries) throw _tooMany();
       final children = <(RemoteEntry, String, bool)>[];
