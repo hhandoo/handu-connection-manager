@@ -1,6 +1,6 @@
 # User guide
 
-This guide walks through everything Handu Connection Manager does. New to the
+This guide walks through everything handuLINK does. New to the
 app? Read [Your first connection](#your-first-connection), then come back to
 the rest when you need it.
 
@@ -71,7 +71,7 @@ Click **Import** on the connections page:
   `Include` files, `ProxyJump` and `IdentityFile`. You pick which hosts to
   import, and whether the keys named by `IdentityFile` are imported into the
   app's key store too.
-- **Handu Connection Manager export** restores a file exported from this app,
+- **handuLINK export** restores a file exported from this app,
   encrypted or plain. An import either succeeds completely or changes nothing.
 
 ### Advanced connection options

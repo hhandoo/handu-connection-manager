@@ -404,7 +404,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
             const SizedBox(height: Space.sm),
             _ImportChoice(
               icon: LucideIcons.database,
-              title: 'Handu Connection Manager export',
+              title: 'handuLINK export',
               body: 'A JSON export from this app, encrypted or plain.',
               onTap: () => Navigator.of(ctx).pop(1),
             ),

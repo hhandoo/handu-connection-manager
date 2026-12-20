@@ -335,9 +335,8 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
             child: AppSelect<_ExportFormat>(
               value: _format,
               options: _ExportFormat.values,
-              label: (f) => f == _ExportFormat.json
-                  ? 'Handu Connection Manager (JSON) — re-importable'
-                  : 'OpenSSH config — hosts only',
+              label: (f) =>
+                  f == _ExportFormat.json ? 'handuLINK (JSON) — re-importable' : 'OpenSSH config — hosts only',
               onChanged: (v) => setState(() => _format = v ?? _ExportFormat.json),
             ),
           ),
@@ -415,7 +414,7 @@ Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
   final content = await guarded(
     context,
     () => withPickedFile(
-      title: 'Select a Handu Connection Manager export',
+      title: 'Select a handuLINK export',
       extensions: const ['json'],
       read: (path) async {
         final f = File(path);

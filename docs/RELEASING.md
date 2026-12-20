@@ -83,7 +83,7 @@ version that failed is used by the next release.
 
 ## In-app updates
 
-Installed copies check `https://api.github.com/repos/hhandoo/handu-connection-manager/releases/latest`
+Installed copies check `https://api.github.com/repos/hhandoo/handuLINK/releases/latest`
 about once a day and offer the new version. For that to keep working:
 
 - Keep the file names the release workflow produces

@@ -460,20 +460,13 @@ class PhoneNavBar extends ConsumerWidget {
   }
 }
 
-/// The ">_" tile next to the app name.
+/// The logo next to the app name.
 class _AppMark extends StatelessWidget {
   const _AppMark();
 
   @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      width: 22,
-      height: 22,
-      decoration: BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(theme.radiusSm)),
-      child: Icon(LucideIcons.terminal, size: 13, color: theme.colorScheme.primaryForeground),
-    );
-  }
+  Widget build(BuildContext context) =>
+      Image.asset('assets/branding/app_mark.png', width: 24, height: 24, filterQuality: FilterQuality.medium);
 }
 
 // ---------------------------------------------------------------- sidebar

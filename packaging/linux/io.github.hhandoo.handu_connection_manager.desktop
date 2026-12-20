@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=Handu Connection Manager
+Name=handuLINK
 GenericName=SSH Client
 Comment=Manage SSH connections, terminals, SFTP and port forwards
 Exec=handu-connection-manager

@@ -1,25 +1,25 @@
 <div align="center">
 
-<img src="packaging/linux/icon-256.png" alt="" width="96" height="96">
+<img src="assets/branding/logo.png" alt="handuLINK logo" width="120" height="120">
 
-# Handu Connection Manager
+# handuLINK
 
 **A fast, private SSH client for Windows, macOS, Linux and Android.**
 Terminals, file transfer, port forwarding and a live server monitor in one app.
 No account, no cloud, no telemetry: everything stays on your device.
 
-[![Latest release](https://img.shields.io/github/v/release/hhandoo/handu-connection-manager?label=download&color=2563eb)](https://github.com/hhandoo/handu-connection-manager/releases/latest)
-[![Downloads](https://img.shields.io/github/downloads/hhandoo/handu-connection-manager/total?color=10b981)](https://github.com/hhandoo/handu-connection-manager/releases)
-[![Release build](https://github.com/hhandoo/handu-connection-manager/actions/workflows/release.yml/badge.svg)](https://github.com/hhandoo/handu-connection-manager/actions/workflows/release.yml)
+[![Latest release](https://img.shields.io/github/v/release/hhandoo/handuLINK?label=download&color=2563eb)](https://github.com/hhandoo/handuLINK/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/hhandoo/handuLINK/total?color=10b981)](https://github.com/hhandoo/handuLINK/releases)
+[![Release build](https://github.com/hhandoo/handuLINK/actions/workflows/release.yml/badge.svg)](https://github.com/hhandoo/handuLINK/actions/workflows/release.yml)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20macOS%20%7C%20Linux%20%7C%20Android-6b7280)
 
-[**Download**](#download) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Install help](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Report a bug](https://github.com/hhandoo/handu-connection-manager/issues/new/choose)
+[**Download**](#download) · [Features](#features) · [User guide](docs/USER_GUIDE.md) · [Install help](docs/INSTALL.md) · [FAQ](docs/FAQ.md) · [Report a bug](https://github.com/hhandoo/handuLINK/issues/new/choose)
 
 <img src="docs/screenshots/terminal.png" alt="Two terminal panes on one SSH connection: a shell on the left, htop on the right" width="900">
 
 </div>
 
-## Why Handu Connection Manager?
+## Why handuLINK?
 
 - **Everything in one window.** Your servers, their terminals, their files,
   their tunnels and their health, without juggling five tools.
@@ -141,7 +141,7 @@ More in [SECURITY.md](SECURITY.md).
 ## Download
 
 Get the latest version from the
-[**releases page**](https://github.com/hhandoo/handu-connection-manager/releases/latest).
+[**releases page**](https://github.com/hhandoo/handuLINK/releases/latest).
 
 | Your system | Download |
 | --- | --- |
@@ -172,7 +172,7 @@ keyboard shortcuts.
 
 ## Privacy
 
-Handu Connection Manager has no account, no analytics, no crash reporting and
+handuLINK has no account, no analytics, no crash reporting and
 no servers of its own. Your connections, settings and history are stored in a
 database on your device, and your secrets in your system's credential store.
 The app only connects to the servers you tell it to, and to GitHub to check
@@ -196,8 +196,8 @@ call in the code.
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later.
 
 ```bash
-git clone https://github.com/hhandoo/handu-connection-manager.git
-cd handu-connection-manager
+git clone https://github.com/hhandoo/handuLINK.git
+cd handuLINK
 flutter pub get
 flutter run -d linux   # or macos, windows, or a connected Android device
 ```

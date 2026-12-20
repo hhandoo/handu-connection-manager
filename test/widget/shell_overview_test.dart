@@ -76,7 +76,7 @@ void main() {
     expect(find.text('Overview'), findsWidgets);
     expect(find.text('SFTP connections'), findsWidgets);
     expect(find.text('Media library'), findsOneWidget, reason: 'listed even with no SSH connections');
-    expect(find.text('Welcome to Handu Connection Manager'), findsNothing);
+    expect(find.text('Welcome to handuLINK'), findsNothing);
     expectNoOverflow(tester);
     await finish(tester, env);
   });

@@ -1150,7 +1150,7 @@ class _Data extends ConsumerWidget {
               ),
               SettingRow(
                 title: 'Import',
-                description: 'Merge a Handu Connection Manager export into this installation.',
+                description: 'Merge a handuLINK export into this installation.',
                 control: OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => importJsonExport(context, ref),

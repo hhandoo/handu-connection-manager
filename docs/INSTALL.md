@@ -1,7 +1,7 @@
-# Installing Handu Connection Manager
+# Installing handuLINK
 
 Download the file for your system from the
-[latest release](https://github.com/hhandoo/handu-connection-manager/releases/latest).
+[latest release](https://github.com/hhandoo/handuLINK/releases/latest).
 Every release has the same files; only the version number in their names
 changes.
 
@@ -25,17 +25,17 @@ confirm it the first time. The steps below show what to click.
 3. Follow the installer. It adds a Start menu entry, and optionally a desktop
    icon.
 
-To uninstall: **Settings → Apps → Installed apps → Handu Connection Manager →
+To uninstall: **Settings → Apps → Installed apps → handuLINK →
 Uninstall**.
 
 ## macOS
 
-1. Open the `.dmg` file and drag **Handu Connection Manager** into
+1. Open the `.dmg` file and drag **handuLINK** into
    **Applications**.
 2. Open it from Applications. macOS says it can't check the app for malicious
    software: click **Done** (or **OK**).
 3. Open **System Settings → Privacy & Security**, scroll down, and click
-   **Open Anyway** next to Handu Connection Manager. Confirm with your password.
+   **Open Anyway** next to handuLINK. Confirm with your password.
 
 You only do this once. The app runs natively on both Intel and Apple Silicon
 Macs. It stores secrets in your login keychain; macOS may ask whether the app

@@ -1,6 +1,6 @@
 # Network operations
 
-Handu Connection Manager is a local application. It has no backend, no
+handuLINK is a local application. It has no backend, no
 account, no telemetry, no crash reporting, no remote configuration, no update
 check and no automatic download. It reaches the network only to connect to
 infrastructure the user configured, or when the user asks for something that

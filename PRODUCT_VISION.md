@@ -1,6 +1,6 @@
 # Product vision
 
-Handu Connection Manager is a local desktop workstation for people who run
+handuLINK is a local desktop workstation for people who run
 their own infrastructure: physical servers, virtual machines, home labs,
 Raspberry Pis, NAS devices, self-hosted Docker and Kubernetes, on-premises
 databases and VPS instances reached over SSH.

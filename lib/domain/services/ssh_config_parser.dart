@@ -89,7 +89,8 @@ class SshConfigParser {
   static const _unsupportedImportant = {
     'proxycommand': 'ProxyCommand is not supported; use ProxyJump instead. This host will connect directly.',
     'forwardagent': 'Agent forwarding is not supported; ForwardAgent is ignored.',
-    'stricthostkeychecking': 'StrictHostKeyChecking is ignored: Handu Connection Manager always verifies host keys and asks before trusting new ones.',
+    'stricthostkeychecking':
+        'StrictHostKeyChecking is ignored: handuLINK always verifies host keys and asks before trusting new ones.',
     'userknownhostsfile': 'UserKnownHostsFile is ignored; import that file in Known Hosts instead.',
     'globalknownhostsfile': 'GlobalKnownHostsFile is ignored; import that file in Known Hosts instead.',
     'certificatefile': 'SSH certificates (CertificateFile) are not supported.',

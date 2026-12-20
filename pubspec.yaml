@@ -1,5 +1,5 @@
 name: handu_connection_manager
-description: "Handu Connection Manager - SSH connections, terminals, SFTP and port forwarding"
+description: "handuLINK - SSH connections, terminals, SFTP and port forwarding"
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -79,6 +79,11 @@ flutter:
   # included with your application, so that you can use the icons in
   # the material Icons class.
   uses-material-design: true
+
+  assets:
+    # The logo next to the app name. Platform icons are made from
+    # assets/branding/logo.png by tool/generate_icons.dart.
+    - assets/branding/app_mark.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

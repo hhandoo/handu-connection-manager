@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Handu Connection Manager</string>
+    <string name="app_name">handuLINK</string>
     <string name="sessions_channel">Open connections</string>
     <string name="disconnect_all">Disconnect all</string>
 </resources>

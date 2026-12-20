@@ -4,7 +4,7 @@
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
-#define AppName "Handu Connection Manager"
+#define AppName "handuLINK"
 #define AppExe "handu_connection_manager.exe"
 
 [Setup]

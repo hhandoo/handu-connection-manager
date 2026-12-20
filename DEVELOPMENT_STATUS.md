@@ -6,7 +6,7 @@ Last updated: 2026-12-13, version 0.2.0.
 Android. Linux and Android have been used by hand as well as tested. The macOS
 and Windows builds pass their tests and package in CI, but nobody has used them
 on a real computer yet. Released versions: 0.1.0 and 0.2.0
-([releases](https://github.com/hhandoo/handu-connection-manager/releases)).
+([releases](https://github.com/hhandoo/handuLINK/releases)).
 
 Work toward the infrastructure workstation ([PRODUCT_VISION.md](PRODUCT_VISION.md))
 is under way: phase 1 steps 1.1 to 1.11 and phase 2 steps 2.1 and 2.2 of

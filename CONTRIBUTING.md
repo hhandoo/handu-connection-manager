@@ -1,11 +1,11 @@
 # Contributing
 
-Thanks for helping make Handu Connection Manager better. Bug reports, ideas,
+Thanks for helping make handuLINK better. Bug reports, ideas,
 documentation fixes and code are all welcome.
 
 ## Reporting a bug
 
-[Open an issue](https://github.com/hhandoo/handu-connection-manager/issues/new/choose)
+[Open an issue](https://github.com/hhandoo/handuLINK/issues/new/choose)
 with the **Bug report** form. The most useful reports include:
 
 - the app version (Settings → About) and your operating system,

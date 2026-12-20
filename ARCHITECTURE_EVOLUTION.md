@@ -9,7 +9,7 @@ why. [TECHNICAL_GAPS.md](TECHNICAL_GAPS.md) has the assessment it is based on.
 ## Target shape
 
 ```
-Handu Connection Manager (one local process, no server-side component)
+handuLINK (one local process, no server-side component)
 │
 ├── Presentation        shared/ shell, design-system widgets; features/*/ui
 ├── Domain              domain/ entities, interfaces, protocols, parsers (pure Dart)

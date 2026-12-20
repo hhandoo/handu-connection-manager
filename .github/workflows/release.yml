@@ -111,5 +111,5 @@ jobs:
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
           # This also creates the tag, on the commit built.
           gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
-            --title "Handu Connection Manager ${TAG#v}" \
+            --title "handuLINK ${TAG#v}" \
             --notes-file .github/release-notes.md --generate-notes "${flags[@]}"

@@ -12,7 +12,7 @@ umask 077
 
 fail() { echo "Error: $*" >&2; exit 1; }
 
-repo=hhandoo/handu-connection-manager
+repo=hhandoo/handuLINK
 alias=handu-connection-manager
 dir=${ANDROID_SIGNING_DIR:-$HOME/handu-android-signing}
 keystore=$dir/release.p12
@@ -30,7 +30,7 @@ else
   od -An -N24 -tx1 /dev/urandom | tr -d ' \n' > "$password_file"
   KEY_PASSWORD=$(cat "$password_file") keytool -genkeypair -storetype PKCS12 -keystore "$keystore" \
     -alias "$alias" -keyalg RSA -keysize 4096 -validity 18250 \
-    -dname "CN=Harsh Handoo, O=Handu Connection Manager" -storepass:env KEY_PASSWORD
+    -dname "CN=Harsh Handoo, O=handuLINK" -storepass:env KEY_PASSWORD
   echo "Created a new key in $dir"
 fi
 

@@ -173,7 +173,7 @@ class DatabaseOpener {
             .map((r) => r['name'] as String)
             .toSet();
         if (!tables.contains('connections') || !tables.contains('known_hosts')) {
-          return 'Not a Handu Connection Manager database';
+          return 'Not a handuLINK database';
         }
         if (version > AppMigrations.currentVersion) {
           return 'Backup was made by a newer version (schema v$version)';

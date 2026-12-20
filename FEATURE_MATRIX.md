@@ -1,6 +1,6 @@
 # Feature matrix
 
-Every feature requested for Handu Connection Manager, with its priority,
+Every feature requested for handuLINK, with its priority,
 dependencies, status, platform support and test requirements. This is the
 progress tracker: a row changes when the code changes, never before.
 
