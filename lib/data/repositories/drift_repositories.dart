@@ -848,113 +848,6 @@ class DriftJobRepository implements JobRepository {
   DriftJobRepository(this._db);
   final AppDatabase _db;
 
-  static JobRecord _map(JobRow r) => JobRecord(
-    id: r.id,
-    kind: r.kind,
-    title: r.title,
-    state: JobState.parse(r.state),
-    executionMode: JobExecutionMode.parse(r.executionMode),
-    connectionId: r.connectionId,
-    params: _decodeObject(r.params),
-    result: r.result == null ? null : _decodeObject(r.result),
-    progress: r.progress,
-    progressLabel: r.progressLabel,
-    attempts: r.attempts,
-    maxAttempts: r.maxAttempts,
-    timeout: r.timeoutSeconds == null ? null : Duration(seconds: r.timeoutSeconds!),
-    idempotent: r.idempotent,
-    errorMessage: r.errorMessage,
-    createdAt: r.createdAt,
-    updatedAt: r.updatedAt,
-    startedAt: r.startedAt,
-    finishedAt: r.finishedAt,
-  );
-
-  static JobLogEntry _mapLog(JobLogRow r) =>
-      JobLogEntry(id: r.id, jobId: r.jobId, at: r.at, level: JobLogLevel.parse(r.level), message: r.message);
-
-  @override
-  Future<void> upsert(JobRecord j) => _db
-      .into(_db.jobs)
-      .insertOnConflictUpdate(
-        JobsCompanion(
-          id: Value(j.id),
-          kind: Value(j.kind),
-          title: Value(j.title),
-          state: Value(j.state.name),
-          executionMode: Value(j.executionMode.name),
-          connectionId: Value(j.connectionId),
-          params: Value(jsonEncode(j.params)),
-          result: Value(j.result == null ? null : jsonEncode(j.result)),
-          progress: Value(j.progress),
-          progressLabel: Value(j.progressLabel),
-          attempts: Value(j.attempts),
-          maxAttempts: Value(j.maxAttempts),
-          timeoutSeconds: Value(j.timeout?.inSeconds),
-          idempotent: Value(j.idempotent),
-          errorMessage: Value(j.errorMessage),
-          createdAt: Value(j.createdAt),
-          updatedAt: Value(j.updatedAt),
-          startedAt: Value(j.startedAt),
-          finishedAt: Value(j.finishedAt),
-        ),
-      );
-
-  @override
-  Future<JobRecord?> get(String id) async {
-    final row = await (_db.select(_db.jobs)..where((t) => t.id.equals(id))).getSingleOrNull();
-    return row == null ? null : _map(row);
-  }
-
-  @override
-  Stream<List<JobRecord>> watchRecent({int limit = 200}) =>
-      (_db.select(_db.jobs)
-            ..orderBy([(t) => OrderingTerm.desc(t.createdAt), (t) => OrderingTerm.desc(t.updatedAt)])
-            ..limit(limit))
-          .watch()
-          .map((r) => r.map(_map).toList());
-
-  @override
-  Stream<JobRecord?> watch(String id) =>
-      (_db.select(_db.jobs)..where((t) => t.id.equals(id))).watchSingleOrNull().map((r) => r == null ? null : _map(r));
-
-  @override
-  Future<List<JobRecord>> inStates(Set<JobState> states) async =>
-      (await (_db.select(_db.jobs)..where((t) => t.state.isIn(states.map((s) => s.name)))).get()).map(_map).toList();
-
-  @override
-  Future<void> appendLog(String jobId, JobLogLevel level, String message, {DateTime? at}) => _db
-      .into(_db.jobLogs)
-      .insert(JobLogsCompanion.insert(jobId: jobId, at: at ?? DateTime.now(), level: level.name, message: message));
-
-  @override
-  Future<void> appendLogs(String jobId, List<({JobLogLevel level, String message, DateTime at})> lines) async {
-    if (lines.isEmpty) return;
-    await _db.batch(
-      (b) => b.insertAll(_db.jobLogs, [
-        for (final l in lines) JobLogsCompanion.insert(jobId: jobId, at: l.at, level: l.level.name, message: l.message),
-      ]),
-    );
-  }
-
-  @override
-  Stream<List<JobLogEntry>> watchLog(String jobId, {int limit = 2000}) =>
-      (_db.select(_db.jobLogs)
-            ..where((t) => t.jobId.equals(jobId))
-            ..orderBy([(t) => OrderingTerm.desc(t.id)])
-            ..limit(limit))
-          .watch()
-          .map((r) => r.reversed.map(_mapLog).toList());
-
-  @override
-  Future<List<JobLogEntry>> log(String jobId, {int? limit}) async {
-    final q = _db.select(_db.jobLogs)
-      ..where((t) => t.jobId.equals(jobId))
-      ..orderBy([(t) => OrderingTerm.asc(t.id)]);
-    if (limit != null) q.limit(limit);
-    return (await q.get()).map(_mapLog).toList();
-  }
-
   @override
   Future<int> deleteFinishedBefore(DateTime cutoff) =>
       (_db.delete(_db.jobs)..where(
@@ -963,9 +856,6 @@ class DriftJobRepository implements JobRepository {
                 t.updatedAt.isSmallerThanValue(cutoff),
           ))
           .go();
-
-  @override
-  Future<void> delete(String id) => (_db.delete(_db.jobs)..where((t) => t.id.equals(id))).go();
 }
 
 // -------------------------------------------------------------------- metrics

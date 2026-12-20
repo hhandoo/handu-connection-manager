@@ -28,7 +28,7 @@ reads your `~/.ssh/known_hosts`. On the desktop the app can also use your
 running SSH agent.
 
 **Does it support Telnet, RDP, VNC or serial?**
-Not yet: the app is SSH and SFTP today. The [roadmap](../IMPLEMENTATION_ROADMAP.md)
+Not yet: the app is SSH and SFTP today. The [roadmap](project/IMPLEMENTATION_ROADMAP.md)
 lists what's planned.
 
 **Does the server monitor need an agent on the server?**
@@ -102,7 +102,7 @@ back to saving secrets in a plain file.
 
 **The app doesn't start on Ubuntu 22.04 / Debian 12**
 The released builds need glibc 2.38 or newer. Build the app from source on
-that system ([DEVELOPMENT.md](../DEVELOPMENT.md)).
+that system ([DEVELOPMENT.md](DEVELOPMENT.md)).
 
 **The AppImage doesn't start**
 Make it executable (`chmod +x`), and install FUSE 2 if your system lacks it
@@ -118,7 +118,9 @@ Settings → Privacy & Security** and click **Open Anyway**.
 
 **"Windows protected your PC"**
 Click **More info**, then **Run anyway**. The installer isn't signed with a
-paid certificate yet.
+paid certificate yet. If there is no **Run anyway** button, **Smart App
+Control** is on and blocks all unsigned programs; see
+[Installing](INSTALL.md#windows).
 
 **The SSH agent option doesn't find my keys**
 The app uses the Windows OpenSSH agent. Start the **OpenSSH Authentication

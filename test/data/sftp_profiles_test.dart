@@ -144,7 +144,7 @@ void main() {
     final target = await resolver.resolveSftp(sftp('s1', jump: 'c1'), const AppSettings());
     expect(target.profileId, isNull, reason: 'SSH history and statistics are not touched');
     expect(target.sftpProfileId, 's1');
-    expect(target.cacheKey, 'sftp:s1');
+    expect(target.cacheKey, startsWith('sftp:s1|'));
     expect(target.isSaved, isTrue);
     expect(target.port, 2222);
     expect(target.jumpChain.single.host, 'bastion.example.com');

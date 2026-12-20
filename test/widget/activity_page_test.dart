@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/router.dart';
+import 'package:handu_link/core/security/private_files.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/activity/activity_page.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
+import '../support/saving_file_picker.dart';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -53,6 +55,19 @@ void main() {
     await container.read(settingsProvider.notifier).update((s) => s.copyWith(recordActivity: false));
     await settle(tester);
     expect(find.textContaining('Recording is turned off'), findsOneWidget);
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('an export is saved readable by this user only', (tester) async {
+    final picker = SavingFilePicker.install(tester);
+    final env = await pumpApp(tester, data: true, location: '/activity');
+    await tester.tap(find.text('Export…'));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'CSV'));
+    await settle(tester);
+    expect(picker.saved.single, endsWith('.csv'));
+    // It names hosts, users and paths, like the app's other files.
+    if (PrivateFiles.applies) expect(await picker.modeOfSaved(tester), 0x180);
     await finish(tester, env);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

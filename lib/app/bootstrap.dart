@@ -9,7 +9,6 @@ import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-import '../core/errors/app_exception.dart';
 import '../core/logging/app_logger.dart';
 import '../core/logging/log_file.dart';
 import '../core/platform/app_window.dart';
@@ -19,7 +18,7 @@ import '../data/migrations/data_folder_migration.dart';
 import '../data/repositories/drift_repositories.dart';
 import '../data/secure/secure_secret_store.dart';
 import '../domain/entities/app_settings.dart';
-import '../domain/interfaces/secret_store.dart' show SecretStoreStatus;
+import '../domain/interfaces/secret_store.dart';
 import '../features/ssh/ui/dialog_ssh_interaction.dart';
 import '../features/terminal/workspace_controller.dart';
 import 'app.dart';
@@ -80,8 +79,8 @@ Future<void> _start(Directory? dataDirectory, Splash splash) async {
   }
   final logFile = LogFile(Directory(p.join(dataDir.path, LogFile.folderName)));
   // Neither needs the database: both get going while it opens.
-  final credentialStore = _openCredentialStore()..ignore();
-  final appVersion = _version();
+  final credentialStore = openCredentialStore()..ignore();
+  final appVersion = readAppVersion();
   final AppSettings settings;
   final DatabaseOpenResult opened;
   try {
@@ -136,26 +135,38 @@ Future<void> _start(Directory? dataDirectory, Splash splash) async {
 
 Future<void> _setupWindow() => AppWindow.configure(title: AppIdentity.name);
 
-Future<(SecureSecretStore, SecretStoreStatus)> _openCredentialStore() async {
-  // Without a keyring the Linux store aborts the process at its first use.
-  if (PlatformInfo.isLinux && await linuxSecretServiceAvailable() == false) {
-    throw AppException(
-      FailureKind.secureStorageUnavailable,
-      'No system keyring is available. Install and start GNOME Keyring or KWallet.',
-    );
+/// The OS credential store and whether it works. [linux],
+/// [secretServiceAvailable] and [open] replace the real checks in tests.
+@visibleForTesting
+Future<(SecretStore, SecretStoreStatus)> openCredentialStore({
+  bool? linux,
+  Future<bool?> Function()? secretServiceAvailable,
+  SecretStore Function()? open,
+}) async {
+  // Without a keyring the Linux store aborts the process at its first use, so
+  // it is never touched. The app opens with saving turned off, as it does on
+  // other systems when their store fails, and the UI says how to fix it.
+  if ((linux ?? PlatformInfo.isLinux) && await (secretServiceAvailable ?? linuxSecretServiceAvailable)() == false) {
+    const secrets = UnavailableSecretStore(UnavailableSecretStore.linuxDetail);
+    _log.warn('No Secret Service; saving secrets is turned off');
+    return (secrets, await secrets.probe());
   }
-  final secrets = SecureSecretStore();
+  final secrets = (open ?? SecureSecretStore.new)();
   final status = await secrets.probe();
   if (!status.isAvailable) _log.warn('Credential store unavailable', context: {'detail': status.detail});
   return (secrets, status);
 }
 
-/// The version and build number; the defaults when they cannot be read.
-Future<(String, String)> _version() async {
+/// The version and build number; "unknown" and nothing when they cannot be
+/// read. A made-up version would be shown in About and diagnostics, and the
+/// update check would take every release for a newer one.
+@visibleForTesting
+Future<(String, String)> readAppVersion({Future<PackageInfo> Function()? load}) async {
   try {
-    final pkg = await PackageInfo.fromPlatform();
+    final pkg = await (load ?? PackageInfo.fromPlatform)();
     return (pkg.version, pkg.buildNumber);
-  } on Object {
-    return ('0.1.0', '1'); // Cosmetic only.
+  } on Object catch (e) {
+    _log.warn('Could not read the app version', error: e);
+    return ('unknown', '');
   }
 }

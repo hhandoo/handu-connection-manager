@@ -2,7 +2,7 @@
 
 How the app describes the protocols it speaks, how it checks servers and web
 services, and how it reconnects. Status words follow
-[FEATURE_MATRIX.md](../FEATURE_MATRIX.md).
+[FEATURE_MATRIX.md](project/FEATURE_MATRIX.md).
 
 ## What exists
 

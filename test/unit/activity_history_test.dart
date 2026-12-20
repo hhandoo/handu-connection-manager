@@ -189,19 +189,28 @@ void main() {
       for (final at in [now.subtract(const Duration(days: 10)), now.subtract(const Duration(days: 1))]) {
         await metrics.add(MetricSample(connectionId: 'srv', at: at, cpuPercent: 5));
       }
-      JobRecord job(String id, JobState state, DateTime updated) => JobRecord(
-        id: id,
-        kind: 'k',
-        title: id,
-        state: state,
-        executionMode: JobExecutionMode.local,
-        createdAt: updated,
-        updatedAt: updated,
-      );
-      await jobs.upsert(job('old-done', JobState.completed, now.subtract(const Duration(days: 40))));
-      await jobs.upsert(job('old-queued', JobState.queued, now.subtract(const Duration(days: 40))));
-      await jobs.upsert(job('new-done', JobState.failed, now.subtract(const Duration(days: 1))));
-      await jobs.appendLog('old-done', JobLogLevel.info, 'line');
+      // Rows as versions with the job engine (0.2.0 to 0.3.0) wrote them.
+      Future<void> job(String id, String state, DateTime updated) => db
+          .into(db.jobs)
+          .insert(
+            JobsCompanion.insert(
+              id: id,
+              kind: 'k',
+              title: id,
+              state: state,
+              executionMode: 'local',
+              createdAt: updated,
+              updatedAt: updated,
+            ),
+          );
+      await job('old-done', 'completed', now.subtract(const Duration(days: 40)));
+      await job('old-queued', 'queued', now.subtract(const Duration(days: 40)));
+      await job('new-done', 'failed', now.subtract(const Duration(days: 1)));
+      await db
+          .into(db.jobLogs)
+          .insert(JobLogsCompanion.insert(jobId: 'old-done', at: now, level: 'info', message: 'line'));
+      Future<bool> stored(String id) async =>
+          await (db.select(db.jobs)..where((t) => t.id.equals(id))).getSingleOrNull() != null;
 
       final service = RetentionService(
         activity: activity,
@@ -215,10 +224,10 @@ void main() {
       expect((r.activity, r.history, r.jobs, r.metrics), (1, 1, 1, 1));
       expect(await activity.count(), 1);
       expect((await history.forConnection('srv')).single.startedAt, now.subtract(const Duration(days: 10)));
-      expect(await jobs.get('old-done'), isNull);
-      expect(await jobs.log('old-done'), isEmpty, reason: 'logs go with their job');
-      expect(await jobs.get('old-queued'), isNotNull, reason: 'unfinished jobs are kept');
-      expect(await jobs.get('new-done'), isNotNull);
+      expect(await stored('old-done'), isFalse);
+      expect(await db.select(db.jobLogs).get(), isEmpty, reason: 'logs go with their job');
+      expect(await stored('old-queued'), isTrue, reason: 'unfinished jobs are kept');
+      expect(await stored('new-done'), isTrue);
       expect(await metrics.range('srv', DateTime(2000), now), hasLength(1));
 
       final short = RetentionService(

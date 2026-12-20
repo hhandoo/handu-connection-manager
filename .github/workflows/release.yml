@@ -32,7 +32,7 @@ jobs:
       version: ${{ steps.pick.outputs.version }}
       tag: ${{ steps.pick.outputs.tag }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { fetch-depth: 0, fetch-tags: true }
       - name: Choose the version
         id: pick
@@ -44,7 +44,7 @@ jobs:
             echo "::error::Releases are made only from the main branch"
             exit 1
           fi
-          if git tag --points-at HEAD | grep -q '^v'; then
+          if grep -q '^v' <<< "$(git tag --points-at HEAD)"; then
             echo "This commit is already released as $(git tag --points-at HEAD | grep '^v' | head -n 1)"
             exit 0
           fi
@@ -60,8 +60,9 @@ jobs:
             echo "::error::The version in pubspec.yaml must look like 1.2.3 or 1.2.3-beta.1"
             exit 1
           fi
+          # Only a pre-release gets here: pubspec.yaml still names one already released.
           if git rev-parse -q --verify "refs/tags/v$version" > /dev/null; then
-            echo "::error::v$version already exists"
+            echo "::error::v$version is already released. Raise the version in pubspec.yaml (to 1.0.0-beta.2 after 1.0.0-beta.1, or to 1.0.0) and push again"
             exit 1
           fi
           # The build number shown in About; 0.1.0 was 1. (Android's version code
@@ -97,9 +98,9 @@ jobs:
     steps:
       # gh gets the token from GH_TOKEN; it is not left in .git/config for
       # the other steps.
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { pattern: '{linux,windows,macos,android}', path: dist, merge-multiple: true }
       - name: Every platform is present
         run: |
@@ -121,3 +122,22 @@ jobs:
           gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
             --title "handuLINK ${TAG#v}" \
             --notes-file .github/release-notes.md --generate-notes "${flags[@]}"
+
+  # Signed build provenance for each published file, recorded in GitHub's
+  # attestations and the public Sigstore log. Check a download with
+  # `gh attestation verify FILE --repo hhandoo/handu-link`. Only this job may
+  # sign, and it runs after publishing: if it fails, the release stands.
+  provenance:
+    needs: publish
+    runs-on: ubuntu-24.04
+    continue-on-error: true
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: '{linux,windows,macos,android}', path: dist, merge-multiple: true }
+      - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-path: dist/handu-link-*

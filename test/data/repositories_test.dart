@@ -278,7 +278,9 @@ void main() {
       final text = await backup(env).export(const ExportOptions());
       final other = TestEnv();
       addTearDown(other.dispose);
-      final s = await backup(other).import(text);
+      // The certificate comes in only when the user trusts the file's host
+      // keys and certificates.
+      final s = await backup(other).import(text, importKnownHosts: true);
       expect(s.endpoints, 1);
       expect(s.toString(), endsWith(', 1 endpoints'));
       expect(s.warnings, contains(contains('"Telnet box": telnet-from-the-future endpoints are not supported')));

@@ -10,7 +10,6 @@ import 'package:handu_link/core/errors/app_exception.dart';
 import 'package:handu_link/core/utilities/cancellation.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/remote/command_runner.dart';
-import 'package:handu_link/features/remote/local_process_runner.dart';
 import 'package:handu_link/features/remote/remote_access.dart';
 import 'package:handu_link/features/remote/ssh_command_runner.dart';
 import 'package:handu_link/features/ssh/ssh_connection.dart';
@@ -402,45 +401,6 @@ void main() {
         () async => await env.session.read('sudo:${a.connection.id}') == null,
         'the sudo password to be forgotten',
       );
-    });
-  });
-
-  group('LocalProcessRunner', () {
-    const local = LocalProcessRunner();
-
-    test('runs a program with arguments and no shell', () async {
-      final r = await local.run('printf', ['%s|', r'$HOME', 'a b', ';ls']);
-      expect(r.stdout, r'$HOME|a b|;ls|');
-      expect(r.ok, isTrue);
-    });
-
-    test('reports a missing program', () async {
-      await expectLater(
-        local.run('handu-no-such-program', const []),
-        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.notFound)),
-      );
-    });
-
-    test('stops a program that runs past the timeout, and on cancel', () async {
-      await expectLater(
-        local.run('sleep', ['30'], timeout: const Duration(milliseconds: 500)),
-        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.timeout)),
-      );
-      final cancel = CancellationToken();
-      final future = local.run('sleep', ['30'], cancel: cancel);
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-      cancel.cancel();
-      await expectLater(future, throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.cancelled)));
-    });
-
-    test('streams lines and stops', () async {
-      final running = await local.stream('sh', ['-c', 'echo first; echo second >&2; exec sleep 30']);
-      final lines = <String>[];
-      final sub = running.lines.listen(lines.add);
-      await _eventually(() async => lines.length == 2, 'two lines');
-      expect(lines, containsAll(['first', 'second']));
-      await running.stop();
-      await sub.cancel();
     });
   });
 }

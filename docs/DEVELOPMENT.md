@@ -103,7 +103,7 @@ dart run drift_dev schema generate drift_schemas/ test/data/generated/
 
 `test/data/database_test.dart` then upgrades every earlier schema to the new one.
 A schema version that has been merged is never edited: a further change gets a
-new version. Update [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) as well.
+new version. Update [docs/DATABASE_SCHEMA.md](DATABASE_SCHEMA.md) as well.
 
 ## Icons
 

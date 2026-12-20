@@ -1,0 +1,11 @@
+handuLINK
+Copyright 2026 Harsh Handoo
+
+This product includes third-party software, fonts and icons under their own
+licences, listed in THIRD_PARTY_NOTICES.txt and in the app under
+Settings > About > Open-source licences.
+
+Notices passed on from Apache-2.0 licensed dependencies:
+
+quiver (https://pub.dev/packages/quiver)
+Copyright 2013 Google Inc. All Rights Reserved.

@@ -37,11 +37,15 @@ class HostKeyPromptRequest {
 }
 
 class PromptTarget {
-  const PromptTarget({required this.host, required this.port, required this.username, this.label});
+  const PromptTarget({required this.host, required this.port, required this.username, this.label, this.savedPassword});
   final String host;
   final int port;
   final String username;
   final String? label;
+
+  /// The name of the saved password that "save" would change, when this
+  /// server already has one. Other servers may use it too.
+  final String? savedPassword;
 
   String get display => label ?? '$username@$host${port == 22 ? '' : ':$port'}';
 }

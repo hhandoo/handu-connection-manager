@@ -53,8 +53,6 @@ class SshKeyMetadata {
   final DateTime updatedAt;
   final DateTime? lastUsedAt;
 
-  bool get hasSavedPassphrase => passphraseRef != null;
-
   SshKeyMetadata copyWith({
     String? label,
     String? Function()? passphraseRef,

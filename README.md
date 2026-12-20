@@ -189,9 +189,9 @@ call in the code.
 | --- | --- |
 | Using the app | [User guide](docs/USER_GUIDE.md) · [Installing](docs/INSTALL.md) · [FAQ and troubleshooting](docs/FAQ.md) |
 | Security | [SECURITY.md](SECURITY.md): the security model, and how to report a vulnerability |
-| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) · [DEVELOPMENT.md](DEVELOPMENT.md): setup, tests, database changes |
-| How it's built | [ARCHITECTURE.md](ARCHITECTURE.md) · [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) · [docs/PROTOCOL_ARCHITECTURE.md](docs/PROTOCOL_ARCHITECTURE.md) |
-| Where it's going | [PRODUCT_VISION.md](PRODUCT_VISION.md) · [IMPLEMENTATION_ROADMAP.md](IMPLEMENTATION_ROADMAP.md) · [FEATURE_MATRIX.md](FEATURE_MATRIX.md) · [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) |
+| Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) · [DEVELOPMENT.md](docs/DEVELOPMENT.md): setup, tests, database changes |
+| How it's built | [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) · [docs/PROTOCOL_ARCHITECTURE.md](docs/PROTOCOL_ARCHITECTURE.md) |
+| Where it's going | [PRODUCT_VISION.md](docs/project/PRODUCT_VISION.md) · [IMPLEMENTATION_ROADMAP.md](docs/project/IMPLEMENTATION_ROADMAP.md) · [FEATURE_MATRIX.md](docs/project/FEATURE_MATRIX.md) · [DEVELOPMENT_STATUS.md](docs/project/DEVELOPMENT_STATUS.md) |
 | Maintainers | [docs/RELEASING.md](docs/RELEASING.md) · [docs/PACKAGING.md](docs/PACKAGING.md) · [docs/BRANDING.md](docs/BRANDING.md) |
 
 ## Build it yourself
@@ -205,7 +205,7 @@ flutter pub get
 flutter run -d linux   # or macos, windows, or a connected Android device
 ```
 
-Linux and Android need a few more tools first; see [DEVELOPMENT.md](DEVELOPMENT.md).
+Linux and Android need a few more tools first; see [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Contributing
 

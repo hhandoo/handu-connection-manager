@@ -41,7 +41,7 @@ hardware, or a platform CI does not run).
 
 | ID | Feature | Pri | Depends on | Status | Platforms | Tests |
 | --- | --- | --- | --- | --- | --- | --- |
-| CORE-01 | Protocol registry: descriptors, capabilities, lifecycle states, reconnect policy | P0 | — | Partially implemented (registry of SSH, HTTPS and HTTP with features, encryption and security notes; reconnect policy used by terminals; session lifecycle states come with the first adapter that keeps a session, see [docs/PROTOCOL_ARCHITECTURE.md](docs/PROTOCOL_ARCHITECTURE.md)) | All | U |
+| CORE-01 | Protocol registry: descriptors, capabilities, lifecycle states, reconnect policy | P0 | — | Partially implemented (registry of SSH, HTTPS and HTTP with features, encryption and security notes; reconnect policy used by terminals; session lifecycle states come with the first adapter that keeps a session, see [docs/PROTOCOL_ARCHITECTURE.md](../PROTOCOL_ARCHITECTURE.md)) | All | U |
 | CORE-02 | Remote execution: exit codes, stderr, timeouts, cancellation, streaming, sudo | P0 | SSH stack | Implemented (`features/remote`; a stopped command's process group is killed on the server) | All | U, I (sshd, fake sudo) |
 | CORE-03 | Local process execution without a shell | P0 | — | Implemented (`LocalProcessRunner`) | L M W | U, I |
 | CORE-04 | Background job engine: persistent state, queue, retry, timeout, cancel, progress, logs | P0 | CORE-05 | Removed (was `features/jobs`, with a Jobs page and snippets run in the background; taken out after 0.3.0. The `jobs` and `job_logs` tables stay, so no data is dropped, and retention still prunes them) | All | U, W |

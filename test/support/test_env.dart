@@ -35,7 +35,6 @@ class TestEnv {
   late final terminalProfiles = DriftTerminalProfileRepository(db);
   late final settings = DriftSettingsRepository(db);
   late final activity = DriftActivityRepository(db);
-  late final jobs = DriftJobRepository(db);
   late final metrics = DriftMetricRepository(db);
   late final endpoints = DriftEndpointRepository(db);
   late final sftpProfiles = DriftSftpProfileRepository(db);

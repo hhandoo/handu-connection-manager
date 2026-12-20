@@ -55,6 +55,7 @@ class FilePane extends ConsumerStatefulWidget {
     required this.title,
     required this.source,
     required this.onTransfer,
+    this.onReceive,
     this.onOsDrop,
     this.transferLabel,
     this.refreshToken = 0,
@@ -70,6 +71,11 @@ class FilePane extends ConsumerStatefulWidget {
   /// Sends [entries] to the other pane. [targetDir] is null when invoked
   /// from a menu (use the other pane's current folder).
   final Future<void> Function(List<FileEntry> entries) onTransfer;
+
+  /// Entries dragged here from the other pane. [onTransfer] moves this pane's
+  /// own entries away; this one moves the other pane's entries in, so the two
+  /// go in opposite directions.
+  final Future<void> Function(List<FileEntry> entries)? onReceive;
 
   /// Files dropped from the operating system (remote pane only).
   final Future<void> Function(List<String> paths, String targetDir)? onOsDrop;
@@ -285,27 +291,52 @@ class FilePaneState extends ConsumerState<FilePane> {
     _focus.requestFocus();
   }
 
+  /// Why [name], typed for one item in a folder, is not a name there, or
+  /// null when it is. A path would put the item somewhere else: joined to
+  /// the folder, `a/b` goes below it, `..` above it, and `/x` anywhere.
+  static String? _nameError(FileSource src, String name, {required String ifPath}) {
+    final ctx = src.pathContext;
+    if (name == '.' || name == '..') return '"$name" is not a name.';
+    if (name.contains('/') ||
+        (!src.isRemote && name.contains(ctx.separator)) ||
+        ctx.isAbsolute(name) ||
+        ctx.rootPrefix(name).isNotEmpty) {
+      return ifPath;
+    }
+    return null;
+  }
+
   Future<void> _mkdir() async {
     final src = widget.source;
     if (src == null || _dir == null) return;
-    final name = await promptText(context, title: 'New folder', label: 'Name', confirmLabel: 'Create');
-    if (name == null || name.trim().isEmpty || !mounted) return;
-    if (name.contains('/') || (!src.isRemote && name.contains(src.pathContext.separator))) {
-      return showError(context, AppException(FailureKind.validation, 'Folder names cannot contain path separators.'));
-    }
-    await guarded(context, () => src.mkdir(src.pathContext.join(_dir!, name.trim())));
+    final typed = await promptText(context, title: 'New folder', label: 'Name', confirmLabel: 'Create');
+    final name = typed?.trim() ?? '';
+    if (name.isEmpty || !mounted) return;
+    final error = _nameError(src, name, ifPath: 'Folder names cannot contain path separators.');
+    if (error != null) return showError(context, AppException(FailureKind.validation, error));
+    await guarded(context, () => src.mkdir(src.pathContext.join(_dir!, name)));
     refresh();
   }
 
   Future<void> _rename(FileEntry e) async {
     final src = widget.source;
     if (src == null) return;
-    final name = await promptText(context, title: 'Rename', label: 'New name', initial: e.name, confirmLabel: 'Rename');
-    if (name == null || name.trim().isEmpty || name == e.name || !mounted) return;
-    await guarded(
+    final typed = await promptText(
       context,
-      () => src.rename(e.path, src.pathContext.join(src.pathContext.dirname(e.path), name.trim())),
+      title: 'Rename',
+      label: 'New name',
+      initial: e.name,
+      confirmLabel: 'Rename',
     );
+    final name = typed?.trim() ?? '';
+    if (name.isEmpty || name == e.name || !mounted) return;
+    final error = _nameError(
+      src,
+      name,
+      ifPath: 'Names cannot contain path separators; use Move to… to put it in another folder.',
+    );
+    if (error != null) return showError(context, AppException(FailureKind.validation, error));
+    await guarded(context, () => src.rename(e.path, src.pathContext.join(src.pathContext.dirname(e.path), name)));
     refresh();
   }
 
@@ -882,8 +913,8 @@ class FilePaneState extends ConsumerState<FilePane> {
     }
 
     Widget pane = DragTarget<FileDragData>(
-      onWillAcceptWithDetails: (d) => src != null && d.data.remote != remote,
-      onAcceptWithDetails: (d) => widget.onTransfer(d.data.entries),
+      onWillAcceptWithDetails: (d) => src != null && widget.onReceive != null && d.data.remote != remote,
+      onAcceptWithDetails: (d) => widget.onReceive!(d.data.entries),
       builder: (context, candidates, _) => Container(
         decoration: BoxDecoration(
           border: Border.all(

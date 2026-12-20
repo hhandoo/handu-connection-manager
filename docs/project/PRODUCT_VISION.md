@@ -16,7 +16,7 @@ handing any of it to a cloud service.
    stays on the user's computer. The app starts and works offline; it reaches
    the network only when the user connects to their own infrastructure or opens
    something they asked for. Every such operation is listed in
-   [docs/NETWORK_OPERATIONS.md](docs/NETWORK_OPERATIONS.md), and a test fails
+   [docs/NETWORK_OPERATIONS.md](../NETWORK_OPERATIONS.md), and a test fails
    when code adds an unlisted one.
 2. **Security by design.** Secrets live only in the operating system's
    credential store. Host keys and TLS certificates are always verified.

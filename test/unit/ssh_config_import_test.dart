@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/domain/services/ssh_config_parser.dart';
+import 'package:handu_link/domain/services/ssh_key_codec.dart';
 import 'package:handu_link/features/connections/ssh_config_importer.dart';
 import 'package:path/path.dart' as p;
 
@@ -47,6 +48,29 @@ void main() {
     final rules = await env.forwards.getAll();
     expect(rules.firstWhere((r) => r.type == ForwardType.dynamic).bindHost, '0.0.0.0');
   });
+
+  test('an identity file that is already saved links that key, even when another has the same name', () async {
+    final dir = await Directory.systemTemp.createTemp('ssh-config-');
+    addTearDown(() => dir.delete(recursive: true));
+    final laptop = await SshKeyCodec.generate(KeyAlgorithmChoice.ed25519, comment: 'laptop');
+    final work = await SshKeyCodec.generate(KeyAlgorithmChoice.ed25519, comment: 'work');
+    // Labels are not unique: both were imported from a file named id_ed25519.
+    await env.vault.importKey(label: 'id_ed25519', privatePem: laptop.privatePem);
+    final saved = await env.vault.importKey(label: 'id_ed25519', privatePem: work.privatePem);
+    final file = File(p.join(dir.path, 'id_ed25519'))..writeAsStringSync(work.privatePem);
+
+    final host = SshConfigHost('work')
+      ..hostName = 'work.example'
+      ..user = 'me';
+    host.identityFiles.add(file.path);
+    final result = await importer.import([ImportCandidate(host, selected: true)], settings: const AppSettings());
+    expect(result.keysImported, 0);
+    expect(result.warnings, isEmpty);
+    final profile = (await env.connections.getAll()).single;
+    expect(profile.keyId, saved.id);
+    expect(profile.authMethod, AuthMethod.publicKey);
+    expect(await env.keys.getAll(), hasLength(2), reason: 'nothing imported twice');
+  }, skip: Platform.isWindows ? 'POSIX paths' : null);
 
   test('reading a config file stops at the size limit', () async {
     final dir = await Directory.systemTemp.createTemp('ssh-config-');

@@ -140,7 +140,6 @@ class TerminalSession extends ChangeNotifier {
   Timer? _resizeTimer;
 
   (int, int) get size => _size;
-  bool get isLive => status == TerminalStatus.connected;
   String get displayTitle => remoteTitle ?? title;
 
   /// Connects (or reuses [reuse]) and opens a shell.

@@ -79,9 +79,30 @@ version that failed is used by the next release.
 - The text at the top of each release is in `.github/release-notes.md`. GitHub
   adds the list of changes below it.
 - The Windows and macOS files are not signed, so those systems warn users the
-  first time. See [PACKAGING.md](PACKAGING.md) for what signing needs.
+  first time. See [Code signing](#code-signing) and
+  [PACKAGING.md](PACKAGING.md).
 - Android's version code comes from the version: 1.4.2 becomes 10402. Keep the
   second and third numbers below 100.
+
+## Code signing
+
+Nothing is signed with a publicly trusted certificate today. The effect:
+Windows SmartScreen warns about the installer, and **Smart App Control**
+(Windows 11) blocks it outright; macOS Gatekeeper asks for confirmation. Only
+a code-signing certificate fixes this, and that is a decision and an account
+that belongs to the owner, so it is not set up yet. The realistic options for
+an open-source project:
+
+- **SignPath Foundation** signs open-source projects' Windows builds for free
+  from GitHub Actions after an application (the project must be OSI-licensed
+  and publish its build from CI, both true here).
+- **Azure Trusted Signing** or a commercial certificate: paid.
+- **macOS**: an Apple Developer Program membership (paid) for Developer ID
+  signing and notarization.
+
+Until one of these is configured, do not describe the installers as signed.
+Signing also needs the release workflow to call the signer before the files
+are checksummed.
 
 ## In-app updates
 

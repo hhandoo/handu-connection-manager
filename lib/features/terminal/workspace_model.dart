@@ -112,14 +112,6 @@ class WorkspaceState {
   WorkspaceState copyWith({List<WorkspaceTab>? tabs, String? Function()? activeTabId}) =>
       WorkspaceState(tabs: tabs ?? this.tabs, activeTabId: activeTabId != null ? activeTabId() : this.activeTabId);
 
-  Iterable<String> get allSessionIds sync* {
-    for (final t in tabs) {
-      for (final l in t.leaves) {
-        yield l.sessionId;
-      }
-    }
-  }
-
   Map<String, Object?> toJson() => {'tabs': tabs.map((t) => t.toJson()).toList(), 'active': activeTabId};
 }
 

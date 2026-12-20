@@ -269,11 +269,13 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     bool mono = false,
     bool number = false,
     int? maxLines = 1,
+    bool autofocus = false,
   }) => LabeledField(
     label: label,
     help: _errors[errorKey] ?? help,
     child: TextField(
       controller: c,
+      autofocus: autofocus,
       // Host names and commands must arrive exactly as typed.
       autocorrect: false,
       enableSuggestions: false,
@@ -297,7 +299,15 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     final termProfiles = ref.watch(terminalProfilesProvider).value ?? const [];
     final sortedGroups = [...groups]..sort((a, b) => tree.path(a.id).compareTo(tree.path(b.id)));
 
-    final host = _field('Host', _host, errorKey: 'host', placeholder: 'server.example.com or 10.0.0.5');
+    final host = _field(
+      'Host',
+      _host,
+      errorKey: 'host',
+      placeholder: 'server.example.com or 10.0.0.5',
+      // Typing can start at once (Ctrl+Shift+N); a phone keeps its keyboard
+      // down until a field is chosen.
+      autofocus: widget.existing == null && !Layout.isTouch(context),
+    );
     return AppDialog(
       title: widget.existing == null ? 'New SSH connection' : 'Edit SSH connection',
       subtitle: widget.existing?.displayAddress,
@@ -347,10 +357,12 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             ],
           ),
           _field('Description', _description, maxLines: 2),
-          Checkbox(
-            state: _favorite ? CheckboxState.checked : CheckboxState.unchecked,
-            onChanged: (s) => setState(() => _favorite = s == CheckboxState.checked),
-            trailing: const Text('Favorite').small(),
+          ToggleSemantics(
+            child: Checkbox(
+              state: _favorite ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _favorite = s == CheckboxState.checked),
+              trailing: const Text('Favorite').small(),
+            ),
           ),
           _section('Host'),
           if (Layout.isPhone(context)) host,
@@ -402,10 +414,12 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                 ),
               ),
               if (_credentialId == null)
-                Checkbox(
-                  state: _savePassword ? CheckboxState.checked : CheckboxState.unchecked,
-                  onChanged: (s) => setState(() => _savePassword = s == CheckboxState.checked),
-                  trailing: const Text('Save this password').small(),
+                ToggleSemantics(
+                  child: Checkbox(
+                    state: _savePassword ? CheckboxState.checked : CheckboxState.unchecked,
+                    onChanged: (s) => setState(() => _savePassword = s == CheckboxState.checked),
+                    trailing: const Text('Save this password').small(),
+                  ),
                 ),
             ],
           ],
@@ -495,10 +509,12 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             placeholder: 'e.g. tmux new -A -s main',
             help: 'Sent to the shell after it opens.',
           ),
-          Checkbox(
-            state: _compression ? CheckboxState.checked : CheckboxState.unchecked,
-            onChanged: (s) => setState(() => _compression = s == CheckboxState.checked),
-            trailing: const Text('Request compression').small(),
+          ToggleSemantics(
+            child: Checkbox(
+              state: _compression ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _compression = s == CheckboxState.checked),
+              trailing: const Text('Request compression').small(),
+            ),
           ),
           const SizedBox(height: 2),
           const Text(

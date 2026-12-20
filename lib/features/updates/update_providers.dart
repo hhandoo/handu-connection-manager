@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ffi' show Abi;
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -20,7 +21,21 @@ final _log = Logger('updates');
 
 final releaseSourceProvider = Provider<ReleaseSource>((ref) => GitHubReleaseSource());
 final installKindProvider = Provider<InstallKind>((ref) => detectInstallKind());
-final updateInstallerProvider = Provider<UpdateInstaller>((ref) => const UpdateInstaller());
+final updateInstallerProvider = Provider<UpdateInstaller>(
+  (ref) => UpdateInstaller(failureMarker: ref.watch(updateFailureMarkerProvider)),
+);
+
+/// The CPU name of the Linux release files for this computer; null when no
+/// release is built for it.
+final linuxArchProvider = Provider<String?>((ref) => linuxArch(Abi.current()));
+
+/// The file in the data folder that the helper which replaces the closed app
+/// creates when it could not (see [UpdateInstaller]). Null without a data
+/// folder.
+final updateFailureMarkerProvider = Provider<String?>((ref) {
+  final database = ref.watch(startupInfoProvider).databasePath;
+  return database.isEmpty ? null : p.join(p.dirname(database), 'update-failed');
+});
 
 /// The folder in which each download gets a new folder of its own: the
 /// system's folder for temporary files, or on Android the cache's `updates`
@@ -33,7 +48,14 @@ Future<Directory> _stagingRoot() async =>
 enum UpdatePhase { idle, checking, upToDate, available, downloading, installing, failed }
 
 class UpdateState {
-  const UpdateState({this.phase = UpdatePhase.idle, this.release, this.progress = 0, this.error, this.checkedAt});
+  const UpdateState({
+    this.phase = UpdatePhase.idle,
+    this.release,
+    this.progress = 0,
+    this.error,
+    this.checkedAt,
+    this.lastInstallFailed = false,
+  });
 
   final UpdatePhase phase;
 
@@ -45,12 +67,17 @@ class UpdateState {
   final AppException? error;
   final DateTime? checkedAt;
 
+  /// The last update was to be put in place after the app closed, and could
+  /// not be: this version started again.
+  final bool lastInstallFailed;
+
   UpdateState copyWith({UpdatePhase? phase, double? progress, AppException? error, DateTime? checkedAt}) => UpdateState(
     phase: phase ?? this.phase,
     release: release,
     progress: progress ?? this.progress,
     error: error,
     checkedAt: checkedAt ?? this.checkedAt,
+    lastInstallFailed: lastInstallFailed,
   );
 }
 
@@ -69,7 +96,31 @@ class UpdateController extends Notifier<UpdateState> {
   @override
   UpdateState build() {
     ref.onDispose(() => _timer?.cancel());
-    return const UpdateState();
+    if (!_installFailed()) return const UpdateState();
+    _log.warn('The last update could not be put in place');
+    return UpdateState(phase: UpdatePhase.failed, lastInstallFailed: true, error: installFailure);
+  }
+
+  /// What is reported when the last update could not be put in place.
+  static final installFailure = AppException(
+    FailureKind.unknown,
+    'The last update could not be installed, so this version started again.',
+    hint: 'Download the new version from the release page and install it yourself.',
+  );
+
+  /// Whether the helper that was to put the last update in place after the
+  /// app closed left word that it could not. Reported once.
+  bool _installFailed() {
+    final marker = ref.read(updateFailureMarkerProvider);
+    if (marker == null) return false;
+    try {
+      final file = File(marker);
+      if (!file.existsSync()) return false;
+      file.deleteSync();
+      return true;
+    } on FileSystemException {
+      return false;
+    }
   }
 
   AppVersion? get current => AppVersion.tryParse(ref.read(startupInfoProvider).version);
@@ -80,6 +131,20 @@ class UpdateController extends Notifier<UpdateState> {
   void start() {
     _timer?.cancel();
     _timer = Timer(firstDelay, _automatic);
+  }
+
+  /// Hides the report of a failed update.
+  void dismissFailure() {
+    final s = state;
+    if (!s.lastInstallFailed) return;
+    final onlyThat = identical(s.error, installFailure);
+    state = UpdateState(
+      phase: onlyThat ? UpdatePhase.idle : s.phase,
+      release: s.release,
+      progress: s.progress,
+      error: onlyThat ? null : s.error,
+      checkedAt: s.checkedAt,
+    );
   }
 
   Future<void> _automatic() async {
@@ -99,7 +164,10 @@ class UpdateController extends Notifier<UpdateState> {
         state.phase == UpdatePhase.installing) {
       return;
     }
-    state = UpdateState(phase: UpdatePhase.checking, checkedAt: state.checkedAt);
+    // A failed update stays reported until dismissed, or a newer version is
+    // offered in its place.
+    final failed = state.lastInstallFailed;
+    state = UpdateState(phase: UpdatePhase.checking, checkedAt: state.checkedAt, lastInstallFailed: failed);
     try {
       final latest = await ref.read(releaseSourceProvider).latest();
       final now = DateTime.now();
@@ -111,11 +179,13 @@ class UpdateController extends Notifier<UpdateState> {
       final skipped = !manual && newer && ref.read(settingsProvider).skippedUpdateVersion == '${latest.version}';
       state = newer && !skipped
           ? UpdateState(phase: UpdatePhase.available, release: latest, checkedAt: now)
-          : UpdateState(phase: UpdatePhase.upToDate, checkedAt: now);
+          : UpdateState(phase: UpdatePhase.upToDate, checkedAt: now, lastInstallFailed: failed);
     } on Object catch (e) {
       final error = AppException.from(e, action: 'Checking for updates');
       _log.warn('Update check failed', error: e);
-      state = manual ? UpdateState(phase: UpdatePhase.failed, error: error) : const UpdateState();
+      state = manual
+          ? UpdateState(phase: UpdatePhase.failed, error: error, lastInstallFailed: failed)
+          : UpdateState(lastInstallFailed: failed);
     }
   }
 
@@ -151,7 +221,7 @@ class UpdateController extends Notifier<UpdateState> {
       return null;
     }
     final kind = installKind;
-    final asset = assetFor(release, kind);
+    final asset = assetFor(release, kind, arch: ref.read(linuxArchProvider));
     if (asset == null) {
       state = state.copyWith(
         phase: UpdatePhase.failed,

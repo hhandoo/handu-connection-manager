@@ -7,7 +7,7 @@ It is based on reading the code and running it, not only the documentation.
 ## 1. Current architecture
 
 A layered Flutter application, described accurately by
-[ARCHITECTURE.md](ARCHITECTURE.md):
+[ARCHITECTURE.md](../ARCHITECTURE.md):
 
 ```
 lib/app       bootstrap, composition root (providers.dart), router, theme

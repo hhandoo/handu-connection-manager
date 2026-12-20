@@ -31,15 +31,31 @@ class ConnectionManager {
 
   final _active = <String, SshConnection>{};
   final _changes = StreamController<List<SshConnection>>.broadcast();
-  final _pending = <String, Future<SshConnection>>{};
+  final _pending = <String, (SshTarget, Future<SshConnection>)>{};
 
   List<SshConnection> get active => List.unmodifiable(_active.values);
   Stream<List<SshConnection>> get changes => _changes.stream;
 
   SshConnection? byId(String id) => _active[id];
 
-  SshConnection? existingFor(String profileId) =>
-      _active.values.where((c) => c.target.profileId == profileId && c.isConnected).firstOrNull;
+  /// A live connection for [target]'s profile that goes where [target] goes
+  /// now. One opened before the profile was edited to point elsewhere does
+  /// not count: file changes and commands would reach the old server.
+  SshConnection? existingFor(SshTarget target) => _active.values
+      .where((c) => c.target.profileId == target.profileId && c.isConnected && _sameRoute(c.target, target))
+      .firstOrNull;
+
+  /// Same server and account, through the same jump hosts. Keys and
+  /// passwords may differ: reusing such a connection reaches the same place.
+  static bool _sameRoute(SshTarget a, SshTarget b) {
+    bool sameHop(SshTarget x, SshTarget y) =>
+        x.host.toLowerCase() == y.host.toLowerCase() && x.port == y.port && x.username == y.username;
+    if (!sameHop(a, b) || a.jumpChain.length != b.jumpChain.length) return false;
+    for (var i = 0; i < a.jumpChain.length; i++) {
+      if (!sameHop(a.jumpChain[i], b.jumpChain[i])) return false;
+    }
+    return true;
+  }
 
   Future<SshConnection> connect(
     SshTarget target,
@@ -56,19 +72,21 @@ class ConnectionManager {
   }
 
   /// Returns a live connection for the target's profile, connecting if none
-  /// exists. Concurrent callers share one attempt.
+  /// goes where the target goes. Concurrent callers share one attempt.
   Future<SshConnection> shared(SshTarget target, SshInteraction interaction, {ConnectProgress? onProgress}) {
     final profileId = target.profileId;
     if (profileId != null) {
-      final existing = existingFor(profileId);
+      final existing = existingFor(target);
       if (existing != null) return Future.value(existing);
       final pending = _pending[profileId];
-      if (pending != null) return pending;
+      if (pending != null && _sameRoute(pending.$1, target)) return pending.$2;
     }
     final future = connect(target, interaction, onProgress: onProgress);
     if (profileId != null) {
-      _pending[profileId] = future;
-      future.whenComplete(() => _pending.remove(profileId)).ignore();
+      _pending[profileId] = (target, future);
+      future.whenComplete(() {
+        if (identical(_pending[profileId]?.$2, future)) _pending.remove(profileId);
+      }).ignore();
     }
     return future;
   }

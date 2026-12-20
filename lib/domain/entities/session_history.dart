@@ -60,8 +60,6 @@ class ConnectionHealth {
   final String? lastError;
   final int? averageLatencyMs;
 
-  double get successRate => attempts == 0 ? 0 : (attempts - failures) / attempts;
-
   static ConnectionHealth fromHistory(List<SessionHistoryEntry> entries) {
     final attempts = entries.where((e) => e.outcome != SessionOutcome.closed).toList();
     final failures = attempts.where((e) => e.outcome == SessionOutcome.failed).toList();

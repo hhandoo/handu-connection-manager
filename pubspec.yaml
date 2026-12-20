@@ -87,6 +87,17 @@ flutter:
     # The splash screen's logo (lib/app/splash.dart).
     - assets/branding/logo.png
 
+  # Licences of the bundled fonts, added to the app's open-source licences.
+  # Flutter collects only each package's root LICENSE, which misses these:
+  # Geist and the icon fonts come with shadcn_flutter, Material Icons with
+  # Flutter (uses-material-design above).
+  licenses:
+    - assets/licenses/geist.txt
+    - assets/licenses/lucide.txt
+    - assets/licenses/bootstrap_icons.txt
+    - assets/licenses/radix_icons.txt
+    - assets/licenses/material_icons.txt
+
   # To add assets to your application, add an assets section, like this:
   # assets:
   #   - images/a_dot_burr.jpeg

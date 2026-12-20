@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:logging/logging.dart';
+import 'package:path_provider/path_provider.dart';
 
 import '../../app/configuration/app_identity.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/platform/platform_info.dart';
 import '../../domain/interfaces/secret_store.dart';
+import 'secret_file_guard.dart';
 
 final _log = Logger('secrets');
 
@@ -26,7 +28,9 @@ final _log = Logger('secrets');
 /// Never falls back to plaintext. If the platform store fails, the error is
 /// surfaced as [FailureKind.secureStorageUnavailable].
 class SecureSecretStore implements SecretStore {
-  SecureSecretStore({FlutterSecureStorage? storage})
+  /// [fileGuard] protects the Windows plugin's file; by default it is used
+  /// with the real plugin on Windows.
+  SecureSecretStore({FlutterSecureStorage? storage, SecretFileGuard? fileGuard})
     : _storage =
           storage ??
           const FlutterSecureStorage(
@@ -39,30 +43,38 @@ class SecureSecretStore implements SecretStore {
               // data-protection keychain needs a signed keychain-access-group.
               usesDataProtectionKeychain: false,
             ),
-          );
+          ),
+      // The Windows plugin keeps its file in the per-user data folder.
+      _fileGuard =
+          fileGuard ??
+          (storage == null && PlatformInfo.isWindows ? SecretFileGuard(getApplicationSupportDirectory) : null);
 
   final FlutterSecureStorage _storage;
+  final SecretFileGuard? _fileGuard;
 
   String _key(String key) => '${AppIdentity.secretNamespace}.$key';
 
   @override
   Future<void> write(String key, String value) =>
-      _guard('store a secret', () => _storage.write(key: _key(key), value: value));
+      _guard('store a secret', () => _storage.write(key: _key(key), value: value), changes: true);
 
   @override
   Future<String?> read(String key) => _guard('read a secret', () => _storage.read(key: _key(key)));
 
   @override
-  Future<void> delete(String key) => _guard('delete a secret', () => _storage.delete(key: _key(key)));
+  Future<void> delete(String key) => _guard('delete a secret', () => _storage.delete(key: _key(key)), changes: true);
 
   @override
   Future<SecretStoreStatus> probe() async {
     const probeKey = '__probe__';
     try {
       final token = DateTime.now().microsecondsSinceEpoch.toString();
-      await _storage.write(key: _key(probeKey), value: token);
-      final back = await _storage.read(key: _key(probeKey));
-      await _storage.delete(key: _key(probeKey));
+      final back = await _files(() async {
+        await _storage.write(key: _key(probeKey), value: token);
+        final back = await _storage.read(key: _key(probeKey));
+        await _storage.delete(key: _key(probeKey));
+        return back;
+      }, changes: true);
       if (back != token) {
         return const SecretStoreStatus(
           SecretStoreState.locked,
@@ -77,12 +89,24 @@ class SecureSecretStore implements SecretStore {
       return SecretStoreStatus(locked ? SecretStoreState.locked : SecretStoreState.unavailable, detail: _explain(e));
     } on MissingPluginException {
       return const SecretStoreStatus(SecretStoreState.unavailable, detail: 'Secure storage plugin is not available.');
+    } on AppException catch (e) {
+      _log.warn('Credential store probe failed', error: e.message);
+      return SecretStoreStatus(SecretStoreState.unavailable, detail: e.hint ?? e.message);
+    } on Object catch (e) {
+      // Only the type: the text of a JSON error holds the decrypted secrets.
+      _log.warn('Credential store probe failed', context: {'error': e.runtimeType.toString()});
+      return SecretStoreStatus(SecretStoreState.unavailable, detail: _explainOther());
     }
   }
 
-  Future<T> _guard<T>(String action, Future<T> Function() body) async {
+  Future<T> _files<T>(Future<T> Function() body, {bool changes = false}) =>
+      _fileGuard?.run(body, changes: changes) ?? body();
+
+  Future<T> _guard<T>(String action, Future<T> Function() body, {bool changes = false}) async {
     try {
-      return await body();
+      return await _files(body, changes: changes);
+    } on AppException {
+      rethrow;
     } on PlatformException catch (e) {
       throw AppException(
         FailureKind.secureStorageUnavailable,
@@ -90,13 +114,34 @@ class SecureSecretStore implements SecretStore {
         hint: _explain(e),
         cause: e.code,
       );
+    } on Object catch (e) {
+      // The Windows plugin reports a file it cannot read with plain Dart
+      // exceptions. Only the type is kept: a JSON error's text holds the
+      // decrypted secrets.
+      throw AppException(
+        FailureKind.secureStorageUnavailable,
+        'Could not $action in the ${PlatformInfo.credentialStoreName}.',
+        hint: _explainOther(),
+        cause: e.runtimeType.toString(),
+      );
     }
+  }
+
+  static String _explainOther() {
+    if (PlatformInfo.isWindows) {
+      return 'Windows could not read the file that holds saved passwords and keys '
+          '(${SecretFileGuard.fileName} in the app\'s data folder). The file and its copy '
+          '(${SecretFileGuard.backupName}) were kept. Restart the app and try again. If Windows can never read them '
+          '(for example after an administrator reset your Windows password), move both files out of the data folder '
+          'to start again without saved secrets.';
+    }
+    return 'The credential store failed. Restart the app and try again.';
   }
 
   static String _explain(PlatformException e) {
     if (PlatformInfo.isLinux) {
       return 'No unlocked Secret Service keyring was found. Install and unlock GNOME Keyring '
-          '(gnome-keyring) or enable KWallet\'s Secret Service integration, then restart the app. '
+          '(gnome-keyring), or turn on the Secret Service integration of KWallet or KeePassXC, then restart the app. '
           'Details: ${e.code}';
     }
     if (PlatformInfo.isMacOS) {
@@ -108,6 +153,42 @@ class SecureSecretStore implements SecretStore {
     }
     return 'The system credential store reported: ${e.code}';
   }
+}
+
+/// Used when there is no credential store to talk to: Linux without a Secret
+/// Service, where the plugin would abort the process at its first use.
+///
+/// Every operation fails as a broken store does. Nothing is kept anywhere,
+/// and a read never answers "not there": the app lock would take that for a
+/// lost passphrase and offer to turn itself off.
+class UnavailableSecretStore implements SecretStore {
+  const UnavailableSecretStore(this.detail);
+
+  /// What is missing and how to fix it.
+  final String detail;
+
+  static const linuxDetail =
+      'No system keyring was found, so passwords, keys and passphrases cannot be saved. Install and start '
+      'GNOME Keyring, KWallet (with its Secret Service integration) or KeePassXC (with Secret Service integration '
+      'turned on), then restart the app. Until then, type passwords when asked or use the SSH agent.';
+
+  Never _fail(String action) => throw AppException(
+    FailureKind.secureStorageUnavailable,
+    'Could not $action: no system keyring is available.',
+    hint: detail,
+  );
+
+  @override
+  Future<String?> read(String key) async => _fail('read a secret');
+
+  @override
+  Future<void> write(String key, String value) async => _fail('store a secret');
+
+  @override
+  Future<void> delete(String key) async => _fail('delete a secret');
+
+  @override
+  Future<SecretStoreStatus> probe() async => SecretStoreStatus(SecretStoreState.unavailable, detail: detail);
 }
 
 /// Runs a program and returns its result; [Process.run] in the app.

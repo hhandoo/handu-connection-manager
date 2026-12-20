@@ -274,7 +274,7 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
   ),
   MenuButton(
     leading: Icon(s.favorite ? LucideIcons.starOff : LucideIcons.star, size: 14),
-    onPressed: (_) => ref.read(sftpProfileRepositoryProvider).setFavorite(s.id, !s.favorite),
+    onPressed: (_) => _setFavorite(context, ref, s),
     child: Text(s.favorite ? 'Remove from favorites' : 'Add to favorites'),
   ),
   const MenuDivider(),
@@ -308,18 +308,25 @@ Future<void> _delete(BuildContext context, WidgetRef ref, SftpProfile s) async {
     confirmLabel: 'Delete',
     destructive: true,
   );
-  if (!ok) return;
-  await ref.read(sftpProfileRepositoryProvider).delete(s.id);
-  await ref
-      .read(activityRecorderProvider)
-      .record(
-        ActivityCategory.configuration,
-        'sftp_server_deleted',
-        outcome: ActivityOutcome.success,
-        summary: 'Deleted the SFTP server "${s.name}"',
-        target: s.address,
-      );
+  if (!ok || !context.mounted) return;
+  // A failure is shown, not only logged: otherwise the server stays in the
+  // list with no word why.
+  await guarded(context, () async {
+    await ref.read(sftpProfileRepositoryProvider).delete(s.id);
+    await ref
+        .read(activityRecorderProvider)
+        .record(
+          ActivityCategory.configuration,
+          'sftp_server_deleted',
+          outcome: ActivityOutcome.success,
+          summary: 'Deleted the SFTP server "${s.name}"',
+          target: s.address,
+        );
+  });
 }
+
+Future<void> _setFavorite(BuildContext context, WidgetRef ref, SftpProfile s) =>
+    guarded(context, () => ref.read(sftpProfileRepositoryProvider).setFavorite(s.id, !s.favorite));
 
 class _ServerRow extends ConsumerWidget {
   const _ServerRow({required this.server, this.groupPath});
@@ -349,7 +356,7 @@ class _ServerRow extends ConsumerWidget {
                 color: s.favorite ? StatusColors.warning : cs.mutedForeground.withValues(alpha: 0.5),
                 tooltip: s.favorite ? 'Remove from favorites' : 'Add to favorites',
                 size: 14,
-                onPressed: () => ref.read(sftpProfileRepositoryProvider).setFavorite(s.id, !s.favorite),
+                onPressed: () => _setFavorite(context, ref, s),
               ),
               const SizedBox(width: Space.xs),
               StatusDot(color: open ? StatusColors.online : StatusColors.offline, size: 7),

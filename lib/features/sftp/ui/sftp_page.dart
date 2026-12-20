@@ -12,7 +12,6 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/security/path_guard.dart';
-import '../../../core/utilities/batches.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -25,6 +24,7 @@ import '../../terminal/workspace_controller.dart';
 import '../file_source.dart';
 import '../remote_fs.dart';
 import '../transfer_queue.dart';
+import '../transfer_targets.dart';
 import 'file_pane.dart';
 import 'sftp_editor.dart';
 
@@ -253,57 +253,41 @@ class _SftpPageState extends ConsumerState<SftpPage> {
 
   /// Applies the server's "file already exists" choice. Returns each entry
   /// with the name to write it under, or null when the user cancels.
-  Future<List<(FileEntry, String)>?> _resolveConflicts(List<FileEntry> entries, FileSource dest, String dir) async {
+  Future<List<(FileEntry, String)>?> _resolveConflicts(
+    List<FileEntry> entries,
+    FileSource dest,
+    String dir, {
+    required bool namesFromServer,
+  }) async {
     final policy =
         ref.read(sftpSessionProvider).server?.conflictPolicy ?? ref.read(settingsProvider).sftpConflictPolicy;
-    // One round trip each, so asked together: a large selection does not
-    // wait for hundreds of them in turn before anything starts.
-    final exists = await inBatches(entries, (e) => dest.exists(dest.pathContext.join(dir, e.name)));
-    final clashes = {
-      for (var i = 0; i < entries.length; i++)
-        if (exists[i]) entries[i],
-    };
-    if (clashes.isEmpty) return [for (final e in entries) (e, e.name)];
-    switch (policy) {
-      case TransferConflictPolicy.overwrite:
-        return [for (final e in entries) (e, e.name)];
-      case TransferConflictPolicy.skip:
-        if (mounted) showInfo(context, 'Skipped ${clashes.length} existing item(s).');
-        return [
-          for (final e in entries)
-            if (!clashes.contains(e)) (e, e.name),
-        ];
-      case TransferConflictPolicy.rename:
-        final out = <(FileEntry, String)>[];
-        for (final e in entries) {
-          out.add((e, clashes.contains(e) ? await _freeName(dest, dir, e.name) : e.name));
-        }
-        return out;
-      case TransferConflictPolicy.ask:
-        if (!mounted) return null;
-        final ok = await confirmDialog(
-          context,
-          title: 'Replace ${clashes.length} existing item(s)?',
-          message:
-              '${clashes.map((e) => e.name).take(8).join(', ')}${clashes.length > 8 ? '…' : ''} already exist in $dir.\n\n'
-              'Files are replaced; folders are merged (files inside with the same name are replaced).',
-          confirmLabel: 'Replace',
-          destructive: true,
-        );
-        return ok ? [for (final e in entries) (e, e.name)] : null;
-    }
-  }
-
-  /// `report.pdf` → `report (1).pdf`, the first name not yet taken.
-  static Future<String> _freeName(FileSource dest, String dir, String name) async {
-    final ctx = dest.pathContext;
-    final ext = name.startsWith('.') ? '' : ctx.extension(name);
-    final stem = ext.isEmpty ? name : name.substring(0, name.length - ext.length);
-    for (var i = 1; i < 1000; i++) {
-      final candidate = '$stem ($i)$ext';
-      if (!await dest.exists(ctx.join(dir, candidate))) return candidate;
-    }
-    return '$stem (${DateTime.now().millisecondsSinceEpoch})$ext';
+    final plan = await chooseTransferTargets(
+      entries,
+      dest,
+      dir,
+      policy: policy,
+      namesFromServer: namesFromServer,
+      confirmReplace: (clashes) async =>
+          mounted &&
+          await confirmDialog(
+            context,
+            title: namesFromServer
+                ? 'Replace ${clashes.length} file(s) on this computer?'
+                : 'Replace ${clashes.length} file(s) on the server?',
+            message:
+                '${clashes.map((e) => e.name).take(8).join(', ')}${clashes.length > 8 ? '…' : ''} already ${clashes.length == 1 ? 'exists' : 'exist'} in $dir '
+                '${namesFromServer ? 'on this computer' : 'on the server'}.\n\n'
+                '${namesFromServer ? 'Downloading' : 'Uploading'} replaces ${clashes.length == 1 ? 'it' : 'them'} with the '
+                '${namesFromServer ? 'server\'s' : 'local'} copy. Folders are merged (files inside with the same name are replaced).',
+            confirmLabel: 'Replace',
+            destructive: true,
+          ),
+    );
+    if (plan == null) return null;
+    final refusal = plan.refusal;
+    if (refusal != null && mounted) showError(context, refusal);
+    if (plan.skipped > 0 && mounted) showInfo(context, 'Skipped ${plan.skipped} existing item(s).');
+    return plan.targets;
   }
 
   Future<void> _upload(List<FileEntry> entries) async {
@@ -311,7 +295,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final conn = s.connection;
     final dir = _remoteKey.currentState?.currentDir;
     if (conn == null || s.source == null || dir == null) return showInfo(context, 'Connect to a server first.');
-    final list = await _resolveConflicts(entries, s.source!, dir);
+    final list = await _resolveConflicts(entries, s.source!, dir, namesFromServer: false);
     if (list == null) return;
     final queue = ref.read(transferQueueProvider);
     for (final (e, name) in list) {
@@ -331,7 +315,9 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final conn = s.connection;
     final dir = _localKey.currentState?.currentDir;
     if (conn == null || dir == null) return;
-    final list = await _resolveConflicts(entries, _local, dir);
+    // Names come from the server: each is checked before anything here is
+    // looked at.
+    final list = await _resolveConflicts(entries, _local, dir, namesFromServer: true);
     if (list == null) return;
     final queue = ref.read(transferQueueProvider);
     for (final (e, name) in list) {
@@ -378,6 +364,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       transferLabel: 'Upload',
       refreshToken: _localRefresh,
       onTransfer: _upload,
+      onReceive: _download,
     );
     final remotePane = FilePane(
       key: _remoteKey,
@@ -386,6 +373,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       transferLabel: 'Download',
       refreshToken: _remoteRefresh,
       onTransfer: _download,
+      onReceive: _upload,
       onOsDrop: PlatformInfo.isAndroid ? null : _osDrop,
       initialShowHidden: session.server?.showHiddenFiles ?? ref.watch(settingsProvider).sftpShowHiddenFiles,
     );
@@ -705,6 +693,14 @@ class _TransferRow extends StatelessWidget {
   final VoidCallback onCancel;
   final VoidCallback onRetry;
 
+  /// What was skipped, and why, on hover.
+  Widget _withSkippedDetails(Widget child) => task.status != TransferStatus.completed || task.skipped.isEmpty
+      ? child
+      : Tooltip(
+          tooltip: (_) => TooltipContainer(child: Text(task.skippedDetails())),
+          child: child,
+        );
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -756,12 +752,14 @@ class _TransferRow extends StatelessWidget {
                     minHeight: 3,
                   ),
                 const SizedBox(height: 2),
-                Text(
-                  detail,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 10.5,
-                    color: t.status == TransferStatus.failed ? StatusColors.error : theme.colorScheme.mutedForeground,
+                _withSkippedDetails(
+                  Text(
+                    detail,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: t.status == TransferStatus.failed ? StatusColors.error : theme.colorScheme.mutedForeground,
+                    ),
                   ),
                 ),
               ],

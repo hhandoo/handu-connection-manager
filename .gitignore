@@ -49,7 +49,11 @@ app.*.map.json
 
 # Local test tooling (unpacked OpenSSH server for integration tests)
 .test-tools/
-# Generated per-run test state
-test/integration/.state/
-coverage/
 /dist/
+
+# Claude Code's per-machine settings and worktrees (shared settings stay tracked)
+.claude/settings.local.json
+.claude/worktrees/
+
+# Signing keys (Android release keys are PKCS#12)
+*.p12

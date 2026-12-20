@@ -25,6 +25,15 @@ confirm it the first time. The steps below show what to click.
 3. Follow the installer. It adds a Start menu entry, and optionally a desktop
    icon.
 
+**Smart App Control.** On a new Windows 11 PC with **Smart App Control** turned
+on, Windows refuses every program that isn't signed with a trusted
+certificate, and offers no "Run anyway". handuLINK's installer isn't signed
+yet, so on such a PC it is blocked. Until it is signed, the only way to
+install it is to turn Smart App Control off under **Windows Security → App & browser control → Smart App
+Control settings** (Windows lets you turn it back on only by resetting or
+reinstalling Windows). Signed releases are planned; see
+[docs/RELEASING.md](RELEASING.md#code-signing).
+
 To uninstall: **Settings → Apps → Installed apps → handuLINK →
 Uninstall**.
 
@@ -84,7 +93,7 @@ Then run `handu_link` from the extracted folder.
   back to keeping passwords or keys in a plain file.
 - **glibc 2.38 or newer** (Ubuntu 24.04, Debian 13, Fedora 39 and later). On
   older systems the app won't start; build it from source on that system
-  instead (see [DEVELOPMENT.md](../DEVELOPMENT.md)).
+  instead (see [DEVELOPMENT.md](DEVELOPMENT.md)).
 
 ## Android
 

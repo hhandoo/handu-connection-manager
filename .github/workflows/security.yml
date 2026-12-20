@@ -1,0 +1,67 @@
+name: Security
+
+# Looks for known vulnerabilities in the Dart and Flutter packages
+# (pubspec.lock) and for unsafe patterns in the workflow files. It runs on
+# main only: for each push, once a week, and by hand. It never blocks a
+# release; a failed run is reported to the repository's owner.
+#
+# GitHub pauses scheduled runs after 60 days without activity in the
+# repository; a push to main or a manual run starts them again.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '23 5 * * 1' # Mondays; schedules run on the default branch, main
+  # Run by hand; refused on any branch but main.
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  dependencies:
+    name: Known vulnerabilities in pubspec.lock (OSV)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    env:
+      OSV_SCANNER_URL: https://github.com/google/osv-scanner/releases/download/v2.8.0/osv-scanner_linux_amd64
+      OSV_SCANNER_SHA256: 8ef2f8645e489d8801cfa658c6e7baca2a51e8972170a09e80bedd4ccb768494
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      # Android's Maven packages have no lock file, so only pubspec.lock is
+      # scanned. The scanner downloads OSV's Pub database and compares
+      # offline; it must say it loaded the database, or an empty result
+      # proves nothing.
+      - name: Scan
+        run: |
+          scanner="$RUNNER_TEMP/osv-scanner"
+          curl -fsSL -o "$scanner" "$OSV_SCANNER_URL"
+          echo "$OSV_SCANNER_SHA256  $scanner" | sha256sum -c -
+          chmod +x "$scanner"
+          export OSV_SCANNER_LOCAL_DB_CACHE_DIRECTORY="$RUNNER_TEMP/osv-db"
+          status=0
+          "$scanner" scan source --offline-vulnerabilities --download-offline-databases --lockfile=pubspec.lock \
+            > "$RUNNER_TEMP/osv.txt" 2>&1 || status=$?
+          cat "$RUNNER_TEMP/osv.txt"
+          grep -q '^Loaded Pub local db' "$RUNNER_TEMP/osv.txt" || { echo "::error::The OSV database was not loaded"; exit 1; }
+          exit "$status"
+
+  workflows:
+    name: Workflow code scanning (CodeQL)
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: actions
+          build-mode: none
+      - uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: /language:actions

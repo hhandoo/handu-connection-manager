@@ -274,19 +274,6 @@ class ProcessStat {
 
   /// Kernel threads have no memory of their own.
   bool get isKernelThread => virtualBytes == 0 && (ppid == 2 || pid == 2);
-
-  ProcessStat withUid(int? value) => ProcessStat(
-    pid: pid,
-    ppid: ppid,
-    name: name,
-    state: state,
-    cpuTicks: cpuTicks,
-    startTicks: startTicks,
-    rssPages: rssPages,
-    virtualBytes: virtualBytes,
-    threads: threads,
-    uid: value,
-  );
 }
 
 /// Parts of a snapshot a caller can ask for. Each costs a little on the

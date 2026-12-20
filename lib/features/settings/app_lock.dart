@@ -57,8 +57,6 @@ class AppLockVault {
     return _verifier != null;
   }
 
-  Future<bool> hasPassphrase() => load();
-
   Future<void> setPassphrase(String passphrase) async {
     if (passphrase.length < 6) throw AppException(FailureKind.validation, 'Use at least 6 characters.');
     final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));

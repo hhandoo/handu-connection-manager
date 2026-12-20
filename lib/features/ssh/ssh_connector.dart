@@ -229,12 +229,13 @@ class SshConnector {
         continue;
       } on AppException catch (e) {
         final passwordWasTried = auth.passwordOffered;
-        if (e.kind == FailureKind.authentication &&
-            passwordWasTried &&
-            attempt < _maxPasswordAttempts &&
-            cancellation?.isCancelled != true) {
-          // Wrong password: forget any session cache and ask again.
+        final rejected = e.kind == FailureKind.authentication;
+        if (passwordWasTried && (rejected || e.kind == FailureKind.cancelled)) {
+          // A password that did not get through is never sent again unasked,
+          // not even after the last attempt or a cancel.
           await vault.clearSessionPassword(target.cacheKey);
+        }
+        if (rejected && passwordWasTried && attempt < _maxPasswordAttempts && cancellation?.isCancelled != true) {
           _log.event('Password rejected; prompting again', {'host': target.host, 'attempt': attempt});
           continue;
         }
@@ -551,7 +552,13 @@ class SshConnector {
       return stored;
     }
     final answer = await ui.requestPassword(
-      PromptTarget(host: target.host, port: target.port, username: target.username, label: target.label),
+      PromptTarget(
+        host: target.host,
+        port: target.port,
+        username: target.username,
+        label: target.label,
+        savedPassword: await _savedPasswordLabel(target),
+      ),
       retry: auth.isRetry,
     );
     if (answer == null) return null;
@@ -602,14 +609,28 @@ class SshConnector {
     );
   }
 
+  /// The name of the saved password that "save" in a prompt would change.
+  Future<String?> _savedPasswordLabel(SshTarget target) async {
+    if (!target.isSaved || target.credentialId == null) return null;
+    try {
+      return (await vault.credentials.getById(target.credentialId!))?.label;
+    } on Object catch (e) {
+      _log.warn('Could not read the saved password\'s name', error: e);
+      return null;
+    }
+  }
+
   Future<void> _rememberPassword(SshTarget target, String password) async {
     if (!target.isSaved) return;
     try {
       if (target.credentialId != null) {
+        // A saved password may be shared by several servers: change its
+        // secret, not its name or user name, as the connection editor does.
+        final existing = await vault.credentials.getById(target.credentialId!);
         await vault.savePassword(
           existingId: target.credentialId,
-          label: target.label,
-          username: target.username,
+          label: existing?.label ?? target.label,
+          username: existing?.username ?? target.username,
           password: password,
         );
       }

@@ -11,4 +11,4 @@ PRODUCT_NAME = handu_link
 PRODUCT_BUNDLE_IDENTIFIER = io.github.hhandoo.handuConnectionManager
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 Harsh Handoo. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 Harsh Handoo

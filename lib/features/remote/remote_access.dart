@@ -66,10 +66,6 @@ class RemoteAccess {
     return RemoteLease._(connection, runner)..profile = profile;
   }
 
-  /// A runner for a connection the caller already holds.
-  SshCommandRunner runnerFor(SshConnection connection) =>
-      SshCommandRunner(connection, sudoPassword: ({required bool retry}) => _sudoPassword(connection, retry: retry));
-
   Future<String?> _sudoPassword(SshConnection connection, {required bool retry}) async {
     final key = 'sudo:${connection.id}';
     if (!retry) {

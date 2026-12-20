@@ -1,8 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/data/repositories/drift_repositories.dart';
 import 'package:handu_link/app/theme/app_theme.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/shared/dialogs/app_dialogs.dart';
 import 'package:handu_link/shared/widgets/common.dart';
+import 'package:handu_link/shared/widgets/responsive.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
@@ -66,6 +70,32 @@ void main() {
     await finish(tester, env);
   });
 
+  testApp('a delete or favorite that fails says so', (tester) async {
+    final env = await pumpApp(
+      tester,
+      location: '/sftp/servers',
+      overrides: [sftpProfileRepositoryProvider.overrideWith((ref) => _Failing(ref.watch(databaseProvider)))],
+      before: (env) => env.sftpProfiles.upsert(
+        SftpProfile(id: 'a', name: 'Media', host: 'a.example.com', username: 'u', createdAt: at, updatedAt: at),
+      ),
+    );
+    await tester.tap(find.byType(MenuIconButton).last);
+    await settle(tester);
+    await tester.tap(find.text('Delete…'));
+    await settle(tester);
+    await tester.tap(inDialog(find.text('Delete')));
+    await settle(tester);
+    expect(find.text('The database is locked.'), findsOneWidget);
+    expect(find.text('Media'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(const Duration(seconds: 1));
+
+    await tester.tap(find.widgetWithIcon(IconAction, LucideIcons.star));
+    await settle(tester);
+    expect(find.text('The database is locked.'), findsOneWidget);
+    await finish(tester, env);
+  });
+
   testApp('searching and the favorites filter narrow the list', (tester) async {
     final env = await pumpApp(
       tester,
@@ -101,4 +131,16 @@ void main() {
     expect(find.text('Archive'), findsOneWidget);
     await finish(tester, env);
   });
+}
+
+/// Saved SFTP servers that cannot be deleted or starred.
+class _Failing extends DriftSftpProfileRepository {
+  _Failing(super.db);
+
+  @override
+  Future<void> delete(String id) => throw AppException(FailureKind.storage, 'The database is locked.');
+
+  @override
+  Future<void> setFavorite(String id, bool favorite) =>
+      throw AppException(FailureKind.storage, 'The database is locked.');
 }

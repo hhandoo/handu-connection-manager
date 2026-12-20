@@ -23,6 +23,7 @@ import '../../features/terminal/ui/terminal_key_bar.dart';
 import '../../features/terminal/ui/terminal_workspace.dart';
 import '../../features/terminal/workspace_controller.dart';
 import '../../features/terminal/workspace_model.dart';
+import '../dialogs/app_dialogs.dart';
 import '../layout.dart';
 import '../widgets/common.dart';
 import '../../features/updates/update_ui.dart';
@@ -148,7 +149,14 @@ class _AppShellState extends ConsumerState<AppShell> {
       case AppCommand.toggleSidebar:
         setState(() => _sidebarCollapsed = !_sidebarCollapsed);
       case AppCommand.lockApp:
-        ref.read(appLockProvider.notifier).lock();
+        // The palette offers this before a passphrase exists; doing nothing
+        // then would look broken.
+        if (!ref.read(settingsProvider).appLockEnabled) {
+          showInfo(context, 'Set an app passphrase in Settings → Security to lock the app.');
+          _go('/settings?section=security');
+        } else {
+          ref.read(appLockProvider.notifier).lock();
+        }
       case AppCommand.openSettings:
         _go(AppDestination.settings.path);
     }
@@ -352,9 +360,7 @@ class PhoneTopBar extends ConsumerWidget {
             const SizedBox(width: Space.sm),
             const _AppMark(),
             const SizedBox(width: Space.sm),
-            Expanded(
-              child: const Text(AppIdentity.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().semiBold(),
-            ),
+            const Expanded(child: AppTitle()),
           ],
           if (storage.state != SecretStoreState.available)
             IconAction(
@@ -420,6 +426,8 @@ class PhoneNavBar extends ConsumerWidget {
           selected: selected,
           label: badge > 0 ? '$label, $badge' : label,
           excludeSemantics: true,
+          // Excluding the children drops the detector's tap as well.
+          onTap: onTap,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: onTap,
@@ -434,7 +442,11 @@ class PhoneNavBar extends ConsumerWidget {
                       const SizedBox(width: 3),
                       Text(
                         '$badge',
-                        style: const TextStyle(fontSize: 11, color: StatusColors.online, fontWeight: FontWeight.w600),
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: StatusColors.text(StatusColors.online, theme.brightness),
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ],
                   ],
@@ -465,8 +477,9 @@ class PhoneNavBar extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          destination(AppDestination.dashboard, 'Home'),
-          destination(AppDestination.connections, 'Servers'),
+          // Short forms of the page titles, so both bars name a page alike.
+          destination(AppDestination.dashboard, 'Overview'),
+          destination(AppDestination.connections, 'Connections'),
           destination(AppDestination.terminal, 'Terminals', badge: tabs),
           destination(AppDestination.sftp, 'Files', badge: transfers),
           item(
@@ -482,6 +495,23 @@ class PhoneNavBar extends ConsumerWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// The app's name with its version beside it, as in the title bar.
+class AppTitle extends ConsumerWidget {
+  const AppTitle({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final version = ref.watch(startupInfoProvider.select((i) => i.version));
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(child: const Text(AppIdentity.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().semiBold()),
+        if (version.isNotEmpty) ...[const SizedBox(width: Space.xs), Text('v$version', maxLines: 1).xSmall().muted()],
+      ],
     );
   }
 }
@@ -627,29 +657,37 @@ class _SectionHeadingState extends State<_SectionHeading> {
       button: true,
       expanded: widget.expanded,
       label: hidden ? '${widget.label}, ${widget.live} active' : widget.label,
-      excludeSemantics: true,
       child: Clickable(
         onPressed: widget.onToggle,
         onHover: (v) => setState(() => _hover = v),
         mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.sm, Space.xs),
-          child: Row(
-            children: [
-              Expanded(
-                child: Text(
-                  widget.label.toUpperCase(),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600, color: color),
+        // Only the text is left out: the tap and focus stay with the button.
+        child: ExcludeSemantics(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Space.md, Space.lg, Space.sm, Space.xs),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    widget.label.toUpperCase(),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600, color: color),
+                  ),
                 ),
-              ),
-              if (hidden) ...[
-                Text('${widget.live}', style: const TextStyle(fontSize: 11, color: StatusColors.online)),
-                const SizedBox(width: Space.xs),
+                if (hidden) ...[
+                  Text(
+                    '${widget.live}',
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: StatusColors.text(StatusColors.online, Theme.of(context).brightness),
+                    ),
+                  ),
+                  const SizedBox(width: Space.xs),
+                ],
+                Icon(widget.expanded ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 12, color: color),
               ],
-              Icon(widget.expanded ? LucideIcons.chevronDown : LucideIcons.chevronRight, size: 12, color: color),
-            ],
+            ),
           ),
         ),
       ),
@@ -687,47 +725,57 @@ class _SidebarTileState extends State<_SidebarTile> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final fg = widget.selected ? cs.foreground : cs.mutedForeground;
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      onEnter: (_) => setState(() => _hover = true),
-      onExit: (_) => setState(() => _hover = false),
-      child: GestureDetector(
-        onTap: widget.onTap,
-        child: Container(
-          height: Layout.isTouch(context) ? 42 : 30,
-          margin: const EdgeInsets.only(bottom: 1),
-          padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
-          decoration: BoxDecoration(
-            color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
-            borderRadius: BorderRadius.circular(theme.radiusMd),
-          ),
-          child: Row(
-            mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
-            children: [
-              Icon(widget.icon, size: 15, color: widget.selected ? cs.primary : fg),
-              if (!widget.collapsed) ...[
-                const SizedBox(width: Space.sm + 2),
-                Expanded(
-                  child: Text(
-                    widget.label,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: fg,
-                      fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
+    // Focusable, so the pages can be reached with Tab and Enter; with icons
+    // only, the label is the name a screen reader gives.
+    return Semantics(
+      container: true,
+      button: true,
+      selected: widget.selected,
+      label: widget.badge == null ? widget.label : '${widget.label}, ${widget.badge}',
+      child: Clickable(
+        onPressed: widget.onTap,
+        onHover: (v) => setState(() => _hover = v),
+        mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+        // Only the text is left out: the tap and focus stay with the button.
+        child: ExcludeSemantics(
+          child: Container(
+            height: Layout.isTouch(context) ? 42 : 30,
+            margin: const EdgeInsets.only(bottom: 1),
+            padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
+            decoration: BoxDecoration(
+              color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+            ),
+            child: Row(
+              mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+              children: [
+                Icon(widget.icon, size: 15, color: widget.selected ? cs.primary : fg),
+                if (!widget.collapsed) ...[
+                  const SizedBox(width: Space.sm + 2),
+                  Expanded(
+                    child: Text(
+                      widget.label,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: fg,
+                        fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
+                      ),
                     ),
                   ),
-                ),
-                if (widget.badge != null)
-                  Text(
-                    widget.badge!,
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: widget.badgeHighlight ? StatusColors.online : cs.mutedForeground,
+                  if (widget.badge != null)
+                    Text(
+                      widget.badge!,
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: widget.badgeHighlight
+                            ? StatusColors.text(StatusColors.online, theme.brightness)
+                            : cs.mutedForeground,
+                      ),
                     ),
-                  ),
+                ],
               ],
-            ],
+            ),
           ),
         ),
       ),
@@ -772,14 +820,14 @@ class TopBar extends ConsumerWidget {
         // Brand: at least as wide as the expanded sidebar; the name is never cut.
         ConstrainedBox(
           constraints: const BoxConstraints(minWidth: Chrome.sidebarWidth),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          child: const Padding(
+            padding: EdgeInsets.symmetric(horizontal: Space.lg),
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
-                const _AppMark(),
-                const SizedBox(width: Space.sm),
-                const Text(AppIdentity.name).small().semiBold(),
+                _AppMark(),
+                SizedBox(width: Space.sm),
+                AppTitle(),
               ],
             ),
           ),
@@ -961,6 +1009,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                     color: sessionColor(session.status),
                     size: 7,
                     pulse: session.status == TerminalStatus.connecting,
+                    semanticLabel: StatusBar._statusLabel(session.status),
                   ),
                   const SizedBox(width: Space.sm),
                   ConstrainedBox(
@@ -1000,14 +1049,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
           onPressed: (ctx) => ws.closeTab(widget.tab.id),
           child: const Text('Close tab'),
         ),
-        MenuButton(
-          onPressed: (ctx) {
-            for (final t in List.of(ref.read(workspaceProvider).tabs)) {
-              if (t.id != widget.tab.id) ws.closeTab(t.id);
-            }
-          },
-          child: const Text('Close other tabs'),
-        ),
+        MenuButton(onPressed: (ctx) => _closeOthers(context), child: const Text('Close other tabs')),
       ],
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
@@ -1029,22 +1071,60 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
               children: [
                 content,
                 const SizedBox(width: Space.xs),
-                Opacity(
-                  opacity: widget.active || _hover ? 1 : 0,
-                  child: GestureDetector(
-                    onTap: !widget.active && Layout.isTouch(context) ? null : () => ws.closeTab(widget.tab.id),
-                    child: Padding(
-                      padding: EdgeInsets.all(Layout.isTouch(context) ? 8 : 3),
-                      child: Icon(LucideIcons.x, size: Layout.isTouch(context) ? 15 : 12, color: cs.mutedForeground),
-                    ),
-                  ),
-                ),
+                Opacity(opacity: widget.active || _hover ? 1 : 0, child: _closeButton(context, session)),
               ],
             ),
           ),
         ),
       ),
     );
+  }
+
+  Widget _closeButton(BuildContext context, TerminalSession? session) {
+    final touch = Layout.isTouch(context);
+    // A finger on a hidden button would close a tab it cannot see.
+    final enabled = widget.active || !touch;
+    final button = GestureDetector(
+      onTap: enabled ? () => ref.read(workspaceProvider.notifier).closeTab(widget.tab.id) : null,
+      child: Padding(
+        padding: EdgeInsets.all(touch ? 8 : 3),
+        child: Icon(LucideIcons.x, size: touch ? 15 : 12, color: Theme.of(context).colorScheme.mutedForeground),
+      ),
+    );
+    // A dead button is not announced.
+    if (!enabled) return ExcludeSemantics(child: button);
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Close tab ${widget.tab.customTitle ?? session?.target.label ?? ''}'.trim(),
+      child: button,
+    );
+  }
+
+  /// Closing one tab needs no question, as in other terminals; closing
+  /// several live ones at once ends work that cannot be brought back.
+  Future<void> _closeOthers(BuildContext context) async {
+    final ws = ref.read(workspaceProvider.notifier);
+    final others = ref.read(workspaceProvider).tabs.where((t) => t.id != widget.tab.id).toList();
+    final live = others.any(
+      (t) => t.leaves.any((l) {
+        final status = ws.session(l.sessionId)?.status;
+        return status == TerminalStatus.connected || status == TerminalStatus.connecting;
+      }),
+    );
+    if (live) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Close ${others.length} other tab${others.length == 1 ? '' : 's'}?',
+        message: 'Their connections end. Programs running in them stop unless they run in tmux or screen.',
+        confirmLabel: 'Close tabs',
+        destructive: true,
+      );
+      if (!ok) return;
+    }
+    for (final t in others) {
+      ws.closeTab(t.id);
+    }
   }
 
   Future<String?> _rename(BuildContext context, String current) async {

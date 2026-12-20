@@ -38,7 +38,6 @@ class ActivityRecorder {
     String target = '',
     Map<String, Object?> details = const {},
     Duration? duration,
-    String? jobId,
     Iterable<String?> secrets = const [],
   }) async {
     if (!_enabled()) return;
@@ -64,7 +63,6 @@ class ActivityRecorder {
       target: cleanTarget,
       details: cleanDetails,
       duration: duration,
-      jobId: jobId,
     );
 
     try {

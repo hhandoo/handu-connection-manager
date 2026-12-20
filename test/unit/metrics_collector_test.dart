@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
@@ -10,7 +11,6 @@ import 'package:handu_link/domain/entities/server_metrics.dart';
 import 'package:handu_link/domain/services/linux_probe.dart';
 import 'package:handu_link/domain/services/server_readings.dart';
 import 'package:handu_link/features/remote/command_runner.dart';
-import 'package:handu_link/features/remote/local_process_runner.dart';
 import 'package:handu_link/features/server_monitoring/metrics_collector.dart';
 
 /// Answers with whatever [reply] returns for the script it was given.
@@ -59,7 +59,18 @@ class _LocalShell implements CommandRunner {
     Elevation elevation = Elevation.none,
     String? input,
     int maxOutputBytes = 4 << 20,
-  }) => const LocalProcessRunner().run('sh', ['-c', command], timeout: timeout, maxOutputBytes: maxOutputBytes);
+  }) async {
+    final watch = Stopwatch()..start();
+    const text = Utf8Codec(allowMalformed: true);
+    final r = await Process.run('sh', ['-c', command], stdoutEncoding: text, stderrEncoding: text).timeout(timeout);
+    return CommandResult(
+      command: command,
+      exitCode: r.exitCode,
+      stdout: r.stdout as String,
+      stderr: r.stderr as String,
+      duration: watch.elapsed,
+    );
+  }
 
   @override
   Future<RunningCommand> stream(String command, {Elevation elevation = Elevation.none}) => throw UnimplementedError();
