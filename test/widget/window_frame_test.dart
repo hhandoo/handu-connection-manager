@@ -20,6 +20,9 @@ void main() {
 
   void testApp(String name, Future<void> Function(WidgetTester tester) body) => testWidgets(name, (tester) async {
     AppWindow.customFrame.value = true;
+    // Windows and Linux buttons unless a test asks for macOS, whatever system
+    // the tests run on.
+    PlatformInfo.debugIsMacOS = false;
     addTearDown(() {
       AppWindow.customFrame.value = false;
       PlatformInfo.debugIsMacOS = null;
