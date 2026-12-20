@@ -180,16 +180,26 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
         message:
             'Save a server to browse and transfer files. SFTP servers are kept apart from SSH connections; '
             'you can copy the settings of an SSH connection to start one.',
-        action: Wrap(
-          spacing: Space.sm,
-          children: [
-            OutlineButton(onPressed: _copyFromSsh, child: const Text('Copy from SSH connection…')),
-            PrimaryButton(
-              leading: const Icon(LucideIcons.plus, size: 14),
-              onPressed: () => showSftpEditor(context, ref, groupId: _groupId),
-              child: const Text('New SFTP connection'),
-            ),
-          ],
+        // Stacked, the same width and centred: side by side they don't fit
+        // the empty state's width.
+        action: IntrinsicWidth(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              PrimaryButton(
+                alignment: Alignment.center,
+                leading: const Icon(LucideIcons.plus, size: 14),
+                onPressed: () => showSftpEditor(context, ref, groupId: _groupId),
+                child: const Text('New SFTP connection'),
+              ),
+              const SizedBox(height: Space.sm),
+              OutlineButton(
+                alignment: Alignment.center,
+                onPressed: _copyFromSsh,
+                child: const Text('Copy from SSH connection…'),
+              ),
+            ],
+          ),
         ),
       ),
       _ when visible.isEmpty => const EmptyState(
