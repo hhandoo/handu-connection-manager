@@ -178,9 +178,12 @@ Per protocol:
 | Serial | Linux/macOS: the device file configured with `stty`; Windows and Android unsupported for now | |
 | Mosh | Needs `mosh-client` and a local terminal | Depends on local terminals |
 
-## Background jobs (`features/jobs`)
+## Background jobs (`features/jobs`, removed)
 
-Built in step 1.7.
+Built in step 1.7 and removed after 0.3.0, with the Jobs page and "Run in the
+background" for snippets. The `jobs` and `job_logs` tables and
+`JobRepository` stay so that no saved data is dropped; retention still prunes
+them. The rest of this section describes the design as it was.
 
 - `JobEngine` keeps each job in the `jobs` table (states queued, running,
   completed, failed, cancelled, interrupted) and its log in `job_logs`. At
@@ -477,11 +480,11 @@ The sidebar is data-driven (built in step 1.9): `NavSection` in
 test checks that every page is in exactly one section. A section folds from
 its heading and the folded set is saved with the settings. A folded section
 still shows the page that is open, and the number of live transfers,
-forwards or jobs it hides. With icons only, every page stays visible.
+forwards or terminals it hides. With icons only, every page stays visible.
 
 Today's sections are Connections, Security, Tools, Infrastructure and
 Operations; Endpoints sits under Connections, the Server monitor under
-Infrastructure, Jobs and Activity under Operations. As phase 2 and
+Infrastructure, Activity under Operations. As phase 2 and
 later add pages, the sections become the planned groups (Overview,
 Connections, Workspaces, Infrastructure, Automation, Assistant, Management),
 so the sidebar stays short. Every page remains reachable from the command

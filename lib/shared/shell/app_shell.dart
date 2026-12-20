@@ -17,7 +17,6 @@ import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/secret_store.dart';
 import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
-import '../../features/jobs/job_providers.dart';
 import '../../features/settings/app_lock.dart';
 import '../../features/terminal/terminal_session.dart';
 import '../../features/terminal/ui/terminal_key_bar.dart';
@@ -499,7 +498,6 @@ class Sidebar extends ConsumerWidget {
     final tabs = ref.watch(workspaceProvider.select((s) => s.tabs.length));
     final forwards = ref.watch(forwardingServiceProvider).activeCount;
     final transfers = ref.watch(transferQueueProvider).activeCount;
-    final jobs = ref.watch(activeJobCountProvider);
     final folded = ref.watch(settingsProvider.select((s) => s.collapsedNavSections));
 
     int? count(AppDestination d) => switch (d) {
@@ -514,16 +512,12 @@ class Sidebar extends ConsumerWidget {
       AppDestination.snippets => snippets.length,
       AppDestination.forwarding => forwards,
       AppDestination.sftp => transfers,
-      AppDestination.jobs => jobs,
       _ => null,
     };
 
-    // Live work: open terminals, forwards, transfers and running jobs.
+    // Live work: open terminals, forwards and transfers.
     bool live(AppDestination d) =>
-        (d == AppDestination.forwarding ||
-            d == AppDestination.sftp ||
-            d == AppDestination.terminal ||
-            d == AppDestination.jobs) &&
+        (d == AppDestination.forwarding || d == AppDestination.sftp || d == AppDestination.terminal) &&
         (count(d) ?? 0) > 0;
 
     Widget item(AppDestination d) {

@@ -169,7 +169,7 @@ class UpdateController extends Notifier<UpdateState> {
     }
   }
 
-  /// Closes the app the usual way (jobs stopped, connections closed) so
+  /// Closes the app the usual way (connections closed) so
   /// that the new version can take its place.
   Future<void> closeForUpdate() async {
     await ServicesBinding.instance.exitApplication(AppExitType.cancelable);

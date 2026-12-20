@@ -9,8 +9,6 @@ import 'package:path/path.dart' as p;
 import 'package:handu_connection_manager/core/errors/app_exception.dart';
 import 'package:handu_connection_manager/core/utilities/cancellation.dart';
 import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/jobs/job_engine.dart';
-import 'package:handu_connection_manager/features/jobs/run_command_job.dart';
 import 'package:handu_connection_manager/features/remote/command_runner.dart';
 import 'package:handu_connection_manager/features/remote/local_process_runner.dart';
 import 'package:handu_connection_manager/features/remote/remote_access.dart';
@@ -404,116 +402,6 @@ void main() {
         () async => await env.session.read('sudo:${a.connection.id}') == null,
         'the sudo password to be forgotten',
       );
-    });
-  });
-
-  group('execution policy', () {
-    late JobEngine engine;
-    late ConnectionProfile profile;
-    late Directory work;
-
-    setUp(() async {
-      work = await Directory.systemTemp.createTemp('handu-policy-');
-      final now = DateTime.now();
-      profile = ConnectionProfile(
-        id: 'srv',
-        name: 'Local sshd',
-        host: '127.0.0.1',
-        port: sshd.port,
-        username: sshd.user,
-        authMethod: AuthMethod.publicKey,
-        keyId: keyId,
-        createdAt: now,
-        updatedAt: now,
-      );
-      final access = RemoteAccess(
-        manager: env.manager,
-        resolveTarget: (profile) async => target(profileId: profile.id),
-        interaction: ScriptedInteraction(),
-        sessionSecrets: env.session,
-      );
-      engine = JobEngine(
-        repository: env.jobs,
-        handlers: [RunCommandJob(connections: env.connections, access: access)],
-      );
-    });
-
-    tearDown(() async {
-      await engine.dispose();
-      await work.delete(recursive: true);
-    });
-
-    /// Sets the server's policy, starts a command job and waits for its end.
-    Future<JobRecord> run(
-      String command, {
-      ExecutionPolicy policy = ExecutionPolicy.approval,
-      bool approved = false,
-    }) async {
-      await env.connections.upsert(profile.copyWith(executionPolicy: policy));
-      final id = await engine.submit(
-        kind: RunCommandJob.id,
-        title: command,
-        mode: JobExecutionMode.sshSession,
-        connectionId: profile.id,
-        params: RunCommandJob.params(command: command, approved: approved),
-      );
-      for (var i = 0; i < 600; i++) {
-        final job = await env.jobs.get(id);
-        if (job != null && job.state.isFinished) return job;
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
-      fail('the job did not finish');
-    }
-
-    test('a command that may change the system runs only once approved', () async {
-      final file = p.join(work.path, 'made');
-      final refused = await run('touch $file');
-      expect(refused.state, JobState.failed);
-      expect(refused.errorMessage, contains('was not approved'));
-      expect(File(file).existsSync(), isFalse);
-      expect(env.manager.active, isEmpty, reason: 'refused before connecting');
-
-      final approved = await run('touch $file', approved: true);
-      expect(approved.state, JobState.completed, reason: approved.errorMessage);
-      expect(File(file).existsSync(), isTrue);
-      final log = (await env.jobs.log(approved.id)).map((l) => l.message).join('\n');
-      expect(log, contains('approved when the job was started'));
-    });
-
-    test('a read-only server runs read-only commands and refuses the rest, approved or not', () async {
-      final file = p.join(work.path, 'made');
-      final allowed = await run('uname -s', policy: ExecutionPolicy.readOnly);
-      expect(allowed.state, JobState.completed, reason: allowed.errorMessage);
-
-      final refused = await run('touch $file', policy: ExecutionPolicy.readOnly, approved: true);
-      expect(refused.state, JobState.failed);
-      expect(refused.errorMessage, contains('allows only read-only commands'));
-      expect(File(file).existsSync(), isFalse);
-    });
-
-    test('with commands off nothing runs and no connection is opened', () async {
-      final job = await run('uname -s', policy: ExecutionPolicy.off, approved: true);
-      expect(job.state, JobState.failed);
-      expect(job.errorMessage, contains('Commands from the app are off for Local sshd'));
-      expect(env.manager.active, isEmpty);
-    });
-
-    test('a policy tightened while the job waited still applies', () async {
-      // Approved under "ask before changes", then the server became read-only.
-      final file = p.join(work.path, 'made');
-      await env.connections.upsert(profile.copyWith(executionPolicy: ExecutionPolicy.readOnly));
-      final id = await engine.submit(
-        kind: RunCommandJob.id,
-        title: 'touch',
-        mode: JobExecutionMode.sshSession,
-        connectionId: profile.id,
-        params: RunCommandJob.params(command: 'touch $file', approved: true),
-      );
-      for (var i = 0; i < 600 && !((await env.jobs.get(id))?.state.isFinished ?? false); i++) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
-      expect((await env.jobs.get(id))!.state, JobState.failed);
-      expect(File(file).existsSync(), isFalse);
     });
   });
 

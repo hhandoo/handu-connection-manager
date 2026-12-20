@@ -511,7 +511,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
           const SizedBox(height: 2),
           Text(
             '${_policy.description} It applies to every command the app runs for you without a terminal, '
-            'such as a snippet run in the background. What you type in a terminal is not affected.',
+            'such as server monitoring. What you type in a terminal is not affected.',
           ).xSmall().muted(),
           _section('Metadata'),
           _field(

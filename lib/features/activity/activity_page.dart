@@ -238,7 +238,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
                   ? 'Recording is turned off.'
                   : filtered
                   ? 'Try a longer time range or fewer filters.'
-                  : 'Connections, transfers, jobs and changes you make are listed here.',
+                  : 'Connections, transfers and changes you make are listed here.',
               action: !recording
                   ? OutlineButton(
                       onPressed: () => context.go('/settings?section=data'),
@@ -351,14 +351,6 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
       icon: activityIcon(e.category),
       width: 560,
       actions: [
-        if (e.jobId != null)
-          OutlineButton(
-            onPressed: () {
-              Navigator.of(ctx).pop();
-              GoRouter.of(context).go('/jobs?id=${e.jobId}');
-            },
-            child: const Text('Open job'),
-          ),
         OutlineButton(
           onPressed: () => Clipboard.setData(ClipboardData(text: text)),
           leading: const Icon(LucideIcons.copy, size: 14),

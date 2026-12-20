@@ -91,8 +91,7 @@ one click, or automatically when you connect.
 ### Snippets and the command palette
 
 Save the commands you type every day, with fill-in placeholders such as
-`{{service:nginx}}`. Run them in a terminal, or as a background job on any
-server. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd>
+`{{service:nginx}}`. Run them in the focused terminal with one click. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd>
 on a Mac) to reach any server, page or action by typing.
 
 <table>
@@ -134,8 +133,6 @@ More in [SECURITY.md](SECURITY.md).
 - **Dashboard** with your recent and favourite servers and what is running.
 - **Endpoints**: save the web services your servers run and check them in
   one click, including self-signed HTTPS certificates you choose to trust.
-- **Jobs**: run a command on a server in the background, with a time limit,
-  cancel and retry.
 - **Backups**: export your servers, keys and snippets to one file, or back up
   the whole database.
 - **In-app updates**: the app tells you when a new version is out, downloads

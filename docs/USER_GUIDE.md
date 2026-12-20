@@ -15,7 +15,7 @@ the rest when you need it.
 - [The command palette](#the-command-palette)
 - [Server monitor](#server-monitor)
 - [Endpoints](#endpoints)
-- [Jobs and activity](#jobs-and-activity)
+- [Activity](#activity)
 - [Backups, export and moving to a new computer](#backups-export-and-moving-to-a-new-computer)
 - [Settings](#settings)
 - [Updates](#updates)
@@ -85,7 +85,7 @@ In a connection's editor:
 | Keep-alive | How often to tell the server you're still there, so idle connections aren't dropped |
 | Compression | Useful on slow links; costs some processor time |
 | Terminal profile | Font, size, colours and cursor for this server |
-| Command policy | What the app may run on this server outside a terminal (snippets as jobs, the monitor): ask before changes (the default), read-only, or nothing |
+| Command policy | What the app may run on this server outside a terminal (the Server Monitor): ask before changes (the default), read-only, or nothing |
 
 **Check reachability** (in a connection's menu) tests whether the server
 answers, and how fast, without logging in.
@@ -277,8 +277,6 @@ asks for `service`, suggesting `nginx`.
 
 - **Run** or **Insert** types the command into the focused terminal (Insert
   leaves it for you to press <kbd>Enter</kbd>).
-- **Run in the background on a server…** runs it on a server you choose, optionally with
-  `sudo` and a time limit, and keeps the output (see [Jobs](#jobs-and-activity)).
 - Commands that look destructive (`rm -rf`, `mkfs`, `shutdown`…) always ask
   first. Tick **Always ask for confirmation before running** to make any
   snippet ask.
@@ -328,15 +326,10 @@ Grafana…) so you can check them and open them in your browser.
 - Addresses that contain a password or token are refused, so secrets don't end
   up in the database.
 
-## Jobs and activity
-
-**Jobs** lists commands that run in the background, such as snippets run as a
-job. Each job shows its output, its exit code and how long it took. You can
-cancel a running job and retry a finished one. A job that was running when the
-app closed is marked as interrupted.
+## Activity
 
 **Activity** is a history of what happened: connections and sign-ins, host
-key decisions, file transfers, tunnels, commands, jobs, and changes to your
+key decisions, file transfers, tunnels, commands and changes to your
 credentials, keys and configuration. Search it, filter it by server or
 type, and export it as CSV or JSON. Settings → Backup & data sets how long it
 is kept, or turns it off.
