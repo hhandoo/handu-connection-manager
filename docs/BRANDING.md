@@ -38,3 +38,22 @@ another one; `lib/data/migrations/data_folder_migration.dart` moves that
 folder's data across once. The Linux packages replace the earlier package
 name, the Windows installer removes the earlier program file, and exports
 from earlier releases still import.
+
+## The repository page
+
+GitHub's About box isn't stored in the repository, so set it by hand in the
+repository's settings whenever the app's description changes, to match the
+top of the README:
+
+- **Description:** A fast, private SSH client for Windows, macOS, Linux and
+  Android: terminals, SFTP file transfer, port forwarding and a live server
+  monitor in one app. No account, no cloud, no telemetry.
+- **Website:** the latest release,
+  `https://github.com/hhandoo/handu-link/releases/latest`.
+- **Topics:** `ssh`, `ssh-client`, `sftp`, `sftp-client`, `terminal`,
+  `terminal-emulator`, `port-forwarding`, `ssh-tunnel`, `server-monitoring`,
+  `flutter`, `dart`, `cross-platform`, `windows`, `macos`, `linux`,
+  `android`, `desktop-app`, `privacy`.
+- **Social preview** (Settings → General): `docs/social-preview.png`.
+- Show **Releases** and hide **Packages** and **Deployments**, since the app
+  ships only as release downloads.

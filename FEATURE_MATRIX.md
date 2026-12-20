@@ -28,8 +28,8 @@ administration and DevOps (phases 2–3); P2 extended connectivity and local AI
 (phases 4–5); P3 extended ecosystem (phase 6).
 
 **Platforms**: L Linux, M macOS, W Windows, A Android. "All" means all four.
-A platform in brackets is supported with limits explained in the row or in
-[docs/PLATFORM_SUPPORT.md](docs/PLATFORM_SUPPORT.md).
+A platform in brackets is supported with limits explained in the row;
+Settings → Platform support shows what the device in use supports.
 
 **Tests**: U unit tests; I integration tests against a real local service
 (OpenSSH, PostgreSQL, Redis, SQLite, a fake protocol server in the test);
@@ -47,10 +47,10 @@ hardware, or a platform CI does not run).
 | CORE-04 | Background job engine: persistent state, queue, retry, timeout, cancel, progress, logs | P0 | CORE-05 | Removed (was `features/jobs`, with a Jobs page and snippets run in the background; taken out after 0.3.0. The `jobs` and `job_logs` tables stay, so no data is dropped, and retention still prunes them) | All | U, W |
 | CORE-05 | Schema v2 migration with a copy of the database taken before upgrading | P0 | — | Implemented (v2 adds activity, jobs, job logs, metric samples, endpoints; `VACUUM INTO` copy, three kept) | All | U (migration verifier, every v1 row kept, copies) |
 | CORE-06 | Data retention for history tables | P0 | CORE-05 | Implemented (activity, finished jobs with logs, metric samples; periods in Settings → Backup & data) | All | U |
-| CORE-07 | Platform capability registry and Settings → Platform | P0 | — | Implemented | All | U, W |
+| CORE-07 | Platform capability registry and Settings → Platform support | P0 | — | Implemented | All | U, W |
 | CORE-08 | Shell quoting and input validators (PIDs, unit names, container references, paths) | P0 | — | Implemented | All | U (incl. round trip through /bin/sh) |
 | CORE-09 | Command risk classification (read-only, modifying, destructive) | P0 | CORE-08 | Implemented (heuristic; see SECURITY.md) | All | U |
-| CORE-10 | Per-server execution policy (disabled, read-only, with approval) | P0 | CORE-09 | Implemented ("Commands from the app" in the connection editor: Ask before changes, the default; Read-only; Off. Checked by `ExecutionGate` in the run dialog, in "Run again" and in the job just before the command is sent; an approval covers one run; an import never loosens a server's policy. Background commands are the only such path today; L-01, M-08 and N-05 will use it) | All | U, W, I (sshd) |
+| CORE-10 | Per-server execution policy (disabled, read-only, with approval) | P0 | CORE-09 | Implemented ("Commands from the app" in the connection editor: Ask before changes, the default; Read-only; Off. Checked by `ExecutionGate` before each Server Monitor poll, the only feature that runs commands outside a terminal today; an import never loosens a server's policy. L-01, M-08 and N-05 will use it) | All | U, W, I (sshd) |
 | CORE-11 | Path traversal guard for local and remote paths | P0 | — | Implemented; used by SFTP downloads | All | U |
 | CORE-12 | Persistent local error log (rotating, redacted) | P0 | — | Implemented | All | U |
 | CORE-13 | Shared UI: charts, sparklines, usage bars, data table, skeletons | P0 | — | Implemented (widgets and tests in `lib/shared/viz/` and `lib/shared/widgets/`; stat tiles on the dashboard and skeletons on list pages are in use; charts, sparklines, usage bars and the data table are used by the Server Monitor, step 2.2) | All | W |
@@ -89,7 +89,7 @@ hardware, or a platform CI does not run).
 | A-10 | ssh_config import, reporting unsupported directives | — | — | Implemented | All | U |
 | A-11 | OpenSSH-compatible export (ssh_config) | — | — | Implemented | All | U |
 | A-12 | Known-hosts management and import | — | — | Implemented | All | U, W |
-| A-13 | Key generation (Ed25519, RSA) and inspection (fingerprint, type, bits) | — | — | Implemented | All | U |
+| A-13 | Key generation (Ed25519, ECDSA, RSA) and inspection (fingerprint, type, bits) | — | — | Implemented | All | U |
 | A-14 | SSH certificates | P2 | SSH engine | Blocked: dartssh2 has no certificate authentication | — | — |
 | A-15 | FIDO2/security keys | P2 | SSH engine | Blocked: dartssh2 does not support `sk-*` keys | — | — |
 | A-16 | Agent forwarding | P2 | SSH engine | Blocked: dartssh2 has no agent channel | — | — |
@@ -411,7 +411,7 @@ hardware, or a platform CI does not run).
 
 | ID | Feature | Pri | Depends on | Status | Platforms | Tests |
 | --- | --- | --- | --- | --- | --- | --- |
-| W-01 | Recording: connections, authentication failures, transfers, commands, service, container and database operations, automation, credential and configuration changes | P0 | CORE-05 | Partially implemented (connections, disconnections and drops, authentication failures, host key decisions, transfers, forwards, jobs and the commands they run, credential and key changes, connection changes, export, import, database backup; service, container, database and automation operations are recorded as those modules land; commands typed in a terminal are deliberately not recorded) | All | U, I (sshd) |
+| W-01 | Recording: connections, authentication failures, transfers, commands, service, container and database operations, automation, credential and configuration changes | P0 | CORE-05 | Partially implemented (connections, disconnections and drops, authentication failures, host key decisions, transfers, forwards, credential and key changes, endpoint changes and checks, reachability checks, connection changes, export, import, database backup; service, container, database and automation operations are recorded as those modules land; commands typed in a terminal are deliberately not recorded) | All | U, I (sshd) |
 | W-02 | Search, filters, time ranges, details, export | P0 | W-01 | Implemented (Activity page; CSV and JSON export guarded against spreadsheet formulas) | All | U, W |
 | W-03 | Redaction of secrets before recording | P0 | W-01 | Implemented (known formats plus the literal secrets of the operation; length caps) | All | U, I |
 | W-04 | Retention | P0 | CORE-06 | Implemented (90 days by default; recording can be turned off) | All | U |
@@ -421,7 +421,7 @@ hardware, or a platform CI does not run).
 | ID | Feature | Pri | Depends on | Status | Platforms | Tests |
 | --- | --- | --- | --- | --- | --- | --- |
 | UX-01 | Grouped sidebar (see CORE-14) | P0 | — | Implemented | All | W |
-| UX-02 | Overview dashboard: connections, active sessions, unreachable servers, monitored servers, resource summaries, containers, transfers, jobs, activity, alerts | P1 | B, CORE-04, W | Partially implemented (connections, sessions, transfers, forwards) | All | W |
+| UX-02 | Overview dashboard: connections, active sessions, unreachable servers, monitored servers, resource summaries, containers, transfers, activity, alerts | P1 | B, W | Partially implemented (SSH and SFTP connections, active sessions, running transfers, favourites, failures in the last 24 hours, recent activity) | All | W |
 | UX-03 | Customisable dashboard widgets | P2 | UX-02 | Planned | All | W |
 | UX-04 | Command palette reaching every page and action | — | — | Implemented; extended with each page | All | W |
 | UX-05 | Keyboard shortcuts | — | — | Implemented | L M W | W |
@@ -436,9 +436,9 @@ hardware, or a platform CI does not run).
 | ID | Feature | Pri | Depends on | Status | Platforms | Tests |
 | --- | --- | --- | --- | --- | --- | --- |
 | REL-01 | Many saved servers without connecting them; virtualised lists | — | — | Implemented | All | W |
-| REL-02 | Timeouts, exponential backoff, retry only for retryable errors | P0 | CORE-01 | Implemented for SSH (connect timeouts, terminal reconnect policy, job retries of retryable failures) and checks (10 s) | All | U |
+| REL-02 | Timeouts, exponential backoff, retry only for retryable errors | P0 | CORE-01 | Implemented for SSH (connect timeouts, terminal reconnect policy) and checks (10 s) | All | U |
 | REL-03 | Crash recovery: interrupted jobs reported; database integrity check and recovery | P0 | CORE-04 | Implemented (database integrity check and recovery; background jobs were removed after 0.3.0) | All | U, W |
-| REL-04 | Graceful shutdown: sessions closed, jobs marked | P0 | CORE-04 | Implemented (on an exit request: connections closed, at most a few seconds, exit never refused; a hard kill is handled by REL-03) | Desktop (exit request); All (recovery) | U, W |
+| REL-04 | Graceful shutdown: sessions closed | P0 | — | Implemented (on an exit request: connections closed, at most a few seconds, exit never refused; a hard kill is handled by REL-03) | Desktop (exit request); All (recovery) | U, W |
 | SEC-01 | Host-key verification always on | — | — | Implemented | All | I |
 | SEC-02 | TLS certificate verification always on (HTTP, databases, Kubernetes); pinning instead of bypass | P0 | A-22 | Implemented for HTTP(S) endpoints (verification cannot be turned off; pins are per endpoint, shown with their fingerprint before they are saved, recorded in the activity history). Databases and Kubernetes follow with their modules | All | U, I |
 | SEC-03 | Secure temporary files (private directory, removed after use) | P1 | — | Planned | All | U |

@@ -46,10 +46,11 @@ first, in case it's already planned.
    tried.
 
 When `dev` is merged into `main`, the change is released automatically:
-every push to `main` is tested and built on Linux, Windows, macOS and Android,
-and published as a new version if all of that passes (see
-[docs/RELEASING.md](docs/RELEASING.md)). That's why `main` must always be
-releasable.
+every push to `main` (except one that changes only documentation, or whose
+commit message contains `[skip release]`) is tested and built on Linux,
+Windows, macOS and Android, and published as a new version if all of that
+passes (see [docs/RELEASING.md](docs/RELEASING.md)). That's why `main` must
+always be releasable.
 
 ### Ground rules
 

@@ -1,7 +1,7 @@
 # Implementation roadmap
 
 The order in which [FEATURE_MATRIX.md](FEATURE_MATRIX.md) is built. Phases
-follow dependencies: later modules use the execution layer, jobs, activity
+follow dependencies: later modules use the execution layer, activity
 history and UI components built first. A phase being "done" means its rows in
 the matrix are Implemented with tests, or explicitly Blocked or Unsupported.
 
@@ -30,7 +30,7 @@ Nothing is committed or pushed without the maintainer's approval.
 | --- | --- | --- | --- |
 | 1.1 | Security primitives: shell quoting, validators, command risk classification, path guard | CORE-08, CORE-09, CORE-11, SEC-04 | Done |
 | 1.2 | Local-only enforcement: docs/NETWORK_OPERATIONS.md, network inventory test, offline startup test, local endpoint policy | LO-01, LO-05..LO-08, M-02 | Done |
-| 1.3 | Platform capability registry and Settings → Platform | CORE-07 | Done |
+| 1.3 | Platform capability registry and Settings → Platform support | CORE-07 | Done |
 | 1.4 | Remote execution layer (SSH and local) | CORE-02, CORE-03 | Done |
 | 1.5 | Schema v2: activity history, jobs, job logs, metric samples, endpoints; pre-upgrade copy; retention | CORE-05, CORE-06 | Done ([docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md)) |
 | 1.6 | Activity history service and page; existing operations recorded | W-01..W-04 | Done (W-01 grows with each module) |
@@ -51,7 +51,7 @@ Nothing is committed or pushed without the maintainer's approval.
 | 2.5 | Log explorer | E-01..E-08 | Planned |
 | 2.6 | Storage | F-01..F-08 | Planned |
 | 2.7 | File manager: history, checksums, resume, preview and editor, filters, comparison, synchronisation | J-06..J-14 | Planned |
-| 2.8 | Overview dashboard with monitoring, jobs, activity | UX-02 | Planned |
+| 2.8 | Overview dashboard with monitoring and resource summaries | UX-02 | Planned |
 
 ## Phase 3: DevOps
 

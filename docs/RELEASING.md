@@ -35,8 +35,8 @@ macOS and Android, and, if all of that succeeds, tags the commit and publishes
 the release. Installed copies then offer it through the in-app updater.
 
 - To start a new minor or major version, raise `version:` in `pubspec.yaml`
-  (for example to `0.3.0`) in the push, or run `tool/release.sh 0.3.0` on
-  `main`: a version higher than the latest release is used as it is.
+  on `dev` (for example to `0.4.0`) and merge it into `main` with the pull
+  request: a version higher than the latest release is used as it is.
 - Pushes that change only documentation (`*.md`, `docs/`) publish nothing,
   nor does a commit whose message contains `[skip release]`.
 - Pushes to `dev` (or any branch but `main`) and pull requests run no
@@ -98,6 +98,7 @@ about once a day and offer the new version. For that to keep working:
   refuses the update.
 - Never change the Windows installer's `AppId`.
 
-Copies released before the updater existed (0.1.0) cannot check for updates:
-their users install the new version once by hand, over the old one. Their
-data is kept, and the database is upgraded with a copy made first.
+Copies of 0.3.1 and earlier cannot install current releases on their own
+(0.1.0 had no updater; later ones look for the file names used before the
+rename): their users install the new version once by hand, over the old
+one. Their data is kept, and the database is upgraded with a copy made first.

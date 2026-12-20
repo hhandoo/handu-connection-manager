@@ -62,7 +62,7 @@ If the server is only reachable through another one, set that one as the
 
 **My connection drops when idle**
 Lower **Keep-alive** in the connection's editor (or Settings → SSH for all
-servers), for example to 30 seconds.
+servers) from its default of 30 seconds, for example to 15 seconds.
 
 **Can I connect through a bastion / jump host?**
 Yes: set **Jump host** in the connection's editor. Jump hosts can be chained,
