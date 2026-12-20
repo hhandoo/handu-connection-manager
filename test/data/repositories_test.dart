@@ -211,6 +211,14 @@ void main() {
       expect((chain.last.username, chain.last.port), ('me', 2200));
     });
 
+    test('ProxyJump may name a saved connection, spaces and all, but not an invalid host', () async {
+      await env.connections.upsert(profile('outer').copyWith(name: 'Office bastion'));
+      await env.connections.upsert(profile('web', proxyJump: 'Office bastion'));
+      expect((await resolve('web')).jumpChain.map((t) => t.host), ['outer.example']);
+      await env.connections.upsert(profile('bad', proxyJump: '*,evil.example'));
+      await expectLater(resolve('bad'), throwsA(isA<AppException>()));
+    });
+
     test('loops are reported, not followed', () async {
       await env.connections.upsert(profile('a'));
       await env.connections.upsert(profile('b', jump: 'a'));

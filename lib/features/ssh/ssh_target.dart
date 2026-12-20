@@ -135,8 +135,16 @@ class SshTargetResolver {
         ..addAll(jumpTarget.jumpChain)
         ..add(_stripChain(jumpTarget));
     } else if (profile.proxyJump.trim().isNotEmpty) {
-      final hops = JumpHop.parseList(profile.proxyJump);
       final all = await _connections.getAll();
+      final List<JumpHop> hops;
+      try {
+        hops = JumpHop.parseList(
+          profile.proxyJump,
+          isSavedName: (h) => all.any((c) => c.id != profile.id && c.name == h),
+        );
+      } on FormatException catch (e) {
+        throw AppException(FailureKind.validation, '${e.message} in the ProxyJump of "${profile.name}".');
+      }
       for (final hop in hops) {
         final saved = all.where(
           (c) =>

@@ -557,7 +557,11 @@ class JumpHop {
   final int port;
   final String? user;
 
-  static List<JumpHop> parseList(String spec) {
+  /// The hops of a ProxyJump value. Each host must be a literal host name or
+  /// address, since it ends up in Known Hosts; [isSavedName] lets through a
+  /// hop that names a saved connection instead (the app resolves those, and a
+  /// name may contain spaces).
+  static List<JumpHop> parseList(String spec, {bool Function(String host)? isSavedName}) {
     final hops = <JumpHop>[];
     for (final raw in spec.split(',')) {
       final s = raw.trim();
@@ -586,7 +590,8 @@ class JumpHop {
         }
       }
       // Validated like any host: a hop's name ends up in Known Hosts.
-      if (Validators.sshHost(host) != null || port < 1 || port > 65535) {
+      final named = isSavedName != null && isSavedName(host);
+      if ((!named && Validators.sshHost(host) != null) || port < 1 || port > 65535) {
         throw FormatException('Invalid jump host "$s"');
       }
       hops.add(JumpHop(host, port, user));

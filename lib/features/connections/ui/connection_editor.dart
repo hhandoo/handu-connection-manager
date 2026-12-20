@@ -129,7 +129,10 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     }
     if (_proxyJump.text.trim().isNotEmpty) {
       try {
-        if (JumpHop.parseList(_proxyJump.text.trim()).isEmpty) _errors['jump'] = 'Invalid ProxyJump value.';
+        final names = {for (final c in ref.read(connectionsProvider).value ?? const <ConnectionProfile>[]) c.name};
+        if (JumpHop.parseList(_proxyJump.text.trim(), isSavedName: names.contains).isEmpty) {
+          _errors['jump'] = 'Invalid ProxyJump value.';
+        }
       } on Object {
         _errors['jump'] = 'Invalid ProxyJump value. Use [user@]host[:port][,…].';
       }
