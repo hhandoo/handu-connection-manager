@@ -11,6 +11,7 @@ import 'package:xterm2/xterm.dart' show TerminalView, Terminal;
 
 import '../../../app/configuration/app_identity.dart';
 import '../../../app/providers.dart';
+import '../../../core/platform/app_window.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/errors/app_exception.dart';
@@ -332,6 +333,20 @@ class _Appearance extends ConsumerWidget {
                   ),
                 ),
               ),
+              if (AppWindow.hasDesktopWindow)
+                SettingRow(
+                  title: 'Title bar',
+                  description: 'The app\'s own title bar and window buttons, or the ones your system draws.',
+                  control: SizedBox(
+                    width: 160,
+                    child: AppSelect<bool>(
+                      value: s.systemTitleBar,
+                      options: const [false, true],
+                      label: (v) => v ? 'System' : AppIdentity.name,
+                      onChanged: (v) => update((x) => x.copyWith(systemTitleBar: v)),
+                    ),
+                  ),
+                ),
               SettingRow(
                 title: 'Accent colour',
                 control: Wrap(

@@ -91,6 +91,8 @@ Future<void> _start(Directory? dataDirectory) async {
     rethrow;
   }
   if (settings.keepLogFile) await AppLogging.attachFile(logFile, includeEarlier: true);
+  // The window opened with the app's title bar; some people prefer the system's.
+  if (settings.systemTitleBar) await AppWindow.setCustomFrame(false);
 
   final secrets = SecureSecretStore();
   final status = await secrets.probe();

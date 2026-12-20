@@ -14,6 +14,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:handu_link/app/app.dart';
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/router.dart';
+import 'package:handu_link/core/platform/app_window.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/ssh/ui/dialog_ssh_interaction.dart';
 import 'package:handu_link/features/terminal/terminal_session.dart';
@@ -95,6 +96,9 @@ void main() {
 
       void go(String location) => rootNavigatorKey.currentContext!.go(location);
 
+      // As on a desktop: the app's own title bar and window buttons.
+      AppWindow.customFrame.value = true;
+      addTearDown(() => AppWindow.customFrame.value = false);
       await tester.pumpWidget(
         RepaintBoundary(
           key: boundary,
@@ -216,6 +220,8 @@ void main() {
       await container.read(settingsProvider.notifier).update((s) => s.copyWith(themePreference: ThemePreference.dark));
 
       // The phone layout: one pane, and the extra row of keys.
+      // A phone has no window buttons.
+      AppWindow.customFrame.value = false;
       second.sendText('q');
       workspace.closeSession(second.id);
       tester.view

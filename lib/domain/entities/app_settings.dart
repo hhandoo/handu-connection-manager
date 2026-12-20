@@ -56,6 +56,7 @@ class AppSettings {
     this.themePreference = ThemePreference.dark,
     this.accent = AccentColor.blue,
     this.sidebarDensity = SidebarDensity.comfortable,
+    this.systemTitleBar = false,
     this.collapsedNavSections = const {},
     this.startupBehavior = StartupBehavior.dashboard,
     this.autoReconnect = true,
@@ -103,6 +104,10 @@ class AppSettings {
   final ThemePreference themePreference;
   final AccentColor accent;
   final SidebarDensity sidebarDensity;
+
+  /// Desktop: the operating system's own title bar and window buttons
+  /// instead of the app's.
+  final bool systemTitleBar;
 
   /// Names of the sidebar sections the user folded away. Names this version
   /// does not know are ignored.
@@ -188,6 +193,7 @@ class AppSettings {
     ThemePreference? themePreference,
     AccentColor? accent,
     SidebarDensity? sidebarDensity,
+    bool? systemTitleBar,
     Set<String>? collapsedNavSections,
     StartupBehavior? startupBehavior,
     bool? autoReconnect,
@@ -227,6 +233,7 @@ class AppSettings {
     themePreference: themePreference ?? this.themePreference,
     accent: accent ?? this.accent,
     sidebarDensity: sidebarDensity ?? this.sidebarDensity,
+    systemTitleBar: systemTitleBar ?? this.systemTitleBar,
     collapsedNavSections: collapsedNavSections ?? this.collapsedNavSections,
     startupBehavior: startupBehavior ?? this.startupBehavior,
     autoReconnect: autoReconnect ?? this.autoReconnect,
@@ -268,6 +275,7 @@ class AppSettings {
     'themePreference': themePreference.name,
     'accent': accent.name,
     'sidebarDensity': sidebarDensity.name,
+    'systemTitleBar': systemTitleBar,
     'collapsedNavSections': collapsedNavSections.toList()..sort(),
     'startupBehavior': startupBehavior.name,
     'autoReconnect': autoReconnect,
@@ -316,6 +324,7 @@ class AppSettings {
       themePreference: _enum(ThemePreference.values, j['themePreference'], d.themePreference),
       accent: _enum(AccentColor.values, j['accent'], d.accent),
       sidebarDensity: _enum(SidebarDensity.values, j['sidebarDensity'], d.sidebarDensity),
+      systemTitleBar: b('systemTitleBar', d.systemTitleBar),
       collapsedNavSections: switch (j['collapsedNavSections']) {
         final List<Object?> names => names.whereType<String>().toSet(),
         _ => d.collapsedNavSections,

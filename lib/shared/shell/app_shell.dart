@@ -29,6 +29,7 @@ import '../../features/updates/update_ui.dart';
 import '../widgets/responsive.dart';
 import 'app_shortcuts.dart';
 import 'command_palette.dart';
+import 'window_frame.dart';
 
 /// Window chrome: top bar, sidebar, content, status bar.
 ///
@@ -365,6 +366,7 @@ class PhoneTopBar extends ConsumerWidget {
                 command('Close', LucideIcons.x, AppCommand.closePane),
               ],
             ),
+          const WindowButtonsSpace(leading: false),
         ],
       ),
     );
@@ -724,77 +726,91 @@ class TopBar extends ConsumerWidget {
         color: theme.colorScheme.card,
         border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
       ),
-      child: Row(
+      // The bar is the window's title bar: its empty space moves the window.
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          // Brand: at least as wide as the expanded sidebar; the name is never cut.
-          ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: Chrome.sidebarWidth),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+          const Positioned.fill(child: WindowDragArea()),
+          _row(context, keymap, dispatcher),
+        ],
+      ),
+    );
+  }
+
+  Widget _row(BuildContext context, AppKeymap keymap, CommandDispatcher dispatcher) {
+    final theme = Theme.of(context);
+    return Row(
+      children: [
+        const WindowButtonsSpace(leading: true),
+        // Brand: at least as wide as the expanded sidebar; the name is never cut.
+        ConstrainedBox(
+          constraints: const BoxConstraints(minWidth: Chrome.sidebarWidth),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.lg),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const _AppMark(),
+                const SizedBox(width: Space.sm),
+                const Text(AppIdentity.name).small().semiBold(),
+              ],
+            ),
+          ),
+        ),
+        Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path))),
+        const SizedBox(width: Space.sm),
+        // Command palette launcher styled as a search box.
+        GestureDetector(
+          onTap: () => dispatcher.run(AppCommand.commandPalette),
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: Container(
+              width: 270,
+              height: 28,
+              padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+              decoration: BoxDecoration(
+                color: theme.colorScheme.muted.withValues(alpha: 0.6),
+                borderRadius: BorderRadius.circular(theme.radiusMd),
+                border: Border.all(color: theme.colorScheme.border),
+              ),
               child: Row(
-                mainAxisSize: MainAxisSize.min,
                 children: [
-                  const _AppMark(),
+                  Icon(LucideIcons.search, size: 13, color: theme.colorScheme.mutedForeground),
                   const SizedBox(width: Space.sm),
-                  const Text(AppIdentity.name).small().semiBold(),
+                  Expanded(
+                    child: const Text(
+                      'Search or run a command…',
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ).xSmall().muted(),
+                  ),
+                  KeyHint(keymap.labelFor(AppCommand.commandPalette)),
                 ],
               ),
             ),
           ),
-          Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path))),
-          const SizedBox(width: Space.sm),
-          // Command palette launcher styled as a search box.
-          GestureDetector(
-            onTap: () => dispatcher.run(AppCommand.commandPalette),
-            child: MouseRegion(
-              cursor: SystemMouseCursors.click,
-              child: Container(
-                width: 270,
-                height: 28,
-                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.muted.withValues(alpha: 0.6),
-                  borderRadius: BorderRadius.circular(theme.radiusMd),
-                  border: Border.all(color: theme.colorScheme.border),
-                ),
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.search, size: 13, color: theme.colorScheme.mutedForeground),
-                    const SizedBox(width: Space.sm),
-                    Expanded(
-                      child: const Text(
-                        'Search or run a command…',
-                        maxLines: 1,
-                        softWrap: false,
-                        overflow: TextOverflow.ellipsis,
-                      ).xSmall().muted(),
-                    ),
-                    KeyHint(keymap.labelFor(AppCommand.commandPalette)),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(width: Space.sm),
-          IconAction(
-            icon: LucideIcons.zap,
-            tooltip: 'Quick connect (${keymap.labelFor(AppCommand.quickConnect)})',
-            onPressed: () => dispatcher.run(AppCommand.quickConnect),
-          ),
-          IconAction(
-            icon: LucideIcons.plus,
-            tooltip: 'New SSH connection (${keymap.labelFor(AppCommand.newConnection)})',
-            onPressed: () => dispatcher.run(AppCommand.newConnection),
-          ),
-          const ThemeMenuButton(),
-          IconAction(
-            icon: LucideIcons.settings,
-            tooltip: 'Settings',
-            onPressed: () => onNavigate(AppDestination.settings.path),
-          ),
-          const SizedBox(width: Space.sm),
-        ],
-      ),
+        ),
+        const SizedBox(width: Space.sm),
+        IconAction(
+          icon: LucideIcons.zap,
+          tooltip: 'Quick connect (${keymap.labelFor(AppCommand.quickConnect)})',
+          onPressed: () => dispatcher.run(AppCommand.quickConnect),
+        ),
+        IconAction(
+          icon: LucideIcons.plus,
+          tooltip: 'New SSH connection (${keymap.labelFor(AppCommand.newConnection)})',
+          onPressed: () => dispatcher.run(AppCommand.newConnection),
+        ),
+        const ThemeMenuButton(),
+        IconAction(
+          icon: LucideIcons.settings,
+          tooltip: 'Settings',
+          onPressed: () => onNavigate(AppDestination.settings.path),
+        ),
+        const SizedBox(width: Space.sm),
+        const WindowButtonsSpace(leading: false),
+      ],
     );
   }
 }
@@ -851,29 +867,35 @@ class WorkspaceTabStrip extends ConsumerWidget {
     final state = ref.watch(workspaceProvider);
     final ws = ref.read(workspaceProvider.notifier);
     if (state.tabs.isEmpty) return const SizedBox.shrink();
-    return ReorderableList(
-      scrollDirection: Axis.horizontal,
-      itemCount: state.tabs.length,
-      onReorderItem: ws.moveTab,
-      proxyDecorator: (child, _, _) => child,
-      itemBuilder: (context, i) {
-        final tab = state.tabs[i];
-        return ReorderableDragStartListener(
-          key: ValueKey(tab.id),
-          index: i,
-          // A finger scrolls the strip instead.
-          enabled: !Layout.isTouch(context),
-          child: _WorkspaceTabChip(
-            tab: tab,
-            active: tab.id == state.activeTabId,
+    // Only as wide as the tabs: the rest of the bar stays free to move the
+    // window.
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: ReorderableList(
+        shrinkWrap: true,
+        scrollDirection: Axis.horizontal,
+        itemCount: state.tabs.length,
+        onReorderItem: ws.moveTab,
+        proxyDecorator: (child, _, _) => child,
+        itemBuilder: (context, i) {
+          final tab = state.tabs[i];
+          return ReorderableDragStartListener(
+            key: ValueKey(tab.id),
             index: i,
-            onTap: () {
-              ws.activateTab(tab.id);
-              onActivate();
-            },
-          ),
-        );
-      },
+            // A finger scrolls the strip instead.
+            enabled: !Layout.isTouch(context),
+            child: _WorkspaceTabChip(
+              tab: tab,
+              active: tab.id == state.activeTabId,
+              index: i,
+              onTap: () {
+                ws.activateTab(tab.id);
+                onActivate();
+              },
+            ),
+          );
+        },
+      ),
     );
   }
 }

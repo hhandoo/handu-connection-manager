@@ -13,6 +13,7 @@ import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/errors/app_exception.dart';
 import '../../domain/interfaces/secret_store.dart';
+import '../../shared/shell/window_frame.dart';
 
 /// Verifier for the application lock passphrase, stored in the OS
 /// credential store as an Argon2id hash with a random salt.
@@ -196,44 +197,54 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ColoredBox(
-      color: theme.colorScheme.background,
-      child: Center(
-        child: SizedBox(
-          width: 340,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Icon(LucideIcons.lock, size: 28, color: theme.colorScheme.primary),
-              const SizedBox(height: Space.lg),
-              const Text('${AppIdentity.name} is locked').semiBold(),
-              const SizedBox(height: Space.xs),
-              const Text('Enter your app passphrase to continue.').small().muted(),
-              const SizedBox(height: Space.lg),
-              TextField(
-                controller: _pass,
-                autofocus: true,
-                obscureText: true,
-                autocorrect: false,
-                enableSuggestions: false,
-                enableIMEPersonalizedLearning: false,
-                enabled: !_busy,
-                placeholder: const Text('Passphrase'),
-                onSubmitted: (_) => _unlock(),
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: theme.colorScheme.background,
+          child: Center(
+            child: SizedBox(
+              width: 340,
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(LucideIcons.lock, size: 28, color: theme.colorScheme.primary),
+                  const SizedBox(height: Space.lg),
+                  const Text('${AppIdentity.name} is locked').semiBold(),
+                  const SizedBox(height: Space.xs),
+                  const Text('Enter your app passphrase to continue.').small().muted(),
+                  const SizedBox(height: Space.lg),
+                  TextField(
+                    controller: _pass,
+                    autofocus: true,
+                    obscureText: true,
+                    autocorrect: false,
+                    enableSuggestions: false,
+                    enableIMEPersonalizedLearning: false,
+                    enabled: !_busy,
+                    placeholder: const Text('Passphrase'),
+                    onSubmitted: (_) => _unlock(),
+                  ),
+                  const SizedBox(height: Space.md),
+                  SizedBox(
+                    width: double.infinity,
+                    child: PrimaryButton(
+                      onPressed: _busy ? null : _unlock,
+                      child: Text(_busy ? 'Checking…' : 'Unlock'),
+                    ),
+                  ),
+                  if (_error != null) ...[
+                    const SizedBox(height: Space.sm),
+                    Text(_error!, style: TextStyle(color: theme.colorScheme.destructive, fontSize: 12)),
+                  ],
+                ],
               ),
-              const SizedBox(height: Space.md),
-              SizedBox(
-                width: double.infinity,
-                child: PrimaryButton(onPressed: _busy ? null : _unlock, child: Text(_busy ? 'Checking…' : 'Unlock')),
-              ),
-              if (_error != null) ...[
-                const SizedBox(height: Space.sm),
-                Text(_error!, style: TextStyle(color: theme.colorScheme.destructive, fontSize: 12)),
-              ],
-            ],
+            ),
           ),
         ),
-      ),
+        // The lock covers the title bar; the window still moves from here.
+        const Positioned(top: 0, left: 0, right: 0, height: Chrome.topBarHeight, child: WindowDragArea()),
+      ],
     );
   }
 }
