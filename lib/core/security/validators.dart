@@ -105,8 +105,45 @@ abstract final class Validators {
     return null;
   }
 
+  static final _sshLabel = RegExp(r'^[\p{L}\p{N}_]([\p{L}\p{N}_-]{0,61}[\p{L}\p{N}_])?$', unicode: true);
+
+  /// A host to connect to over SSH: a host name, an IPv4 address or an IPv6
+  /// address (without brackets). Laxer than [host], as people name their own
+  /// machines: underscores and an all-digit last label are accepted. Never
+  /// allows what a known_hosts or ssh_config pattern treats specially
+  /// (`* ? ! , [ ]`), whitespace, or a leading `-`.
+  static String? sshHost(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return 'Enter a host name or address.';
+    if (v.length > 253) return 'The host name is too long.';
+    if (isIpAddress(v)) return null;
+    final name = v.endsWith('.') ? v.substring(0, v.length - 1) : v;
+    if (name.isEmpty || !name.split('.').every(_sshLabel.hasMatch)) {
+      return '"$value" is not a valid host name or address.';
+    }
+    return null;
+  }
+
   /// Whether [value] is an IPv4 or IPv6 literal (without brackets).
   static bool isIpAddress(String value) => _ipv4(value) || _ipv6(value);
+
+  /// Whether a listening socket bound to [bindHost] accepts connections on
+  /// every interface (`0.0.0.0`, `::`, `*` or an empty address), so other
+  /// machines can reach it.
+  static bool bindsAllInterfaces(String bindHost) {
+    var h = bindHost.trim();
+    if (h.startsWith('[') && h.endsWith(']')) h = h.substring(1, h.length - 1);
+    if (h.isEmpty || h == '*' || h == '0.0.0.0') return true;
+    return _ipv6(h) && h.split(':').every((g) => g.isEmpty || RegExp(r'^0+$').hasMatch(g));
+  }
+
+  /// Whether [bindHost] is a loopback address or `localhost`.
+  static bool isLoopback(String bindHost) {
+    var h = bindHost.trim().toLowerCase();
+    if (h.startsWith('[') && h.endsWith(']')) h = h.substring(1, h.length - 1);
+    if (h == 'localhost' || h == '::1') return true;
+    return _ipv4(h) && h.startsWith('127.');
+  }
 
   static bool _ipv4(String v) {
     final parts = v.split('.');

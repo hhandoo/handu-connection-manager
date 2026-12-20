@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -53,6 +54,71 @@ void main() {
         expect(r.stdout, value);
       }, skip: Platform.isWindows ? 'needs /bin/sh' : null);
     }
+  });
+
+  group('login shell command line', () {
+    // What SshCommandRunner sends: a marker, then the quoted command in sh.
+    String wire(String command) => loginShellCommand('echo m\$\$ >&2; exec sh -c ${shellQuote(command)}');
+
+    test('the outer quotes hold no backslash, quote or newline, and the script round-trips', () {
+      const script = "printf '%s\\n' 'it'\\''s' \"\$HOME\" `id`\nsecond line";
+      final line = loginShellCommand(script);
+      final m = RegExp(r"^sh -c '([^']*)'$").firstMatch(line);
+      expect(m, isNotNull, reason: line);
+      final inner = m!.group(1)!;
+      expect(inner, isNot(contains(r'\')));
+      expect(inner, isNot(contains('\n')));
+      expect(inner, isNot(contains('!')), reason: 'csh history expansion');
+      final encoded = RegExp(r'b=([A-Za-z0-9+/=]+);').firstMatch(inner)!.group(1)!;
+      expect(utf8.decode(base64.decode(encoded)), script);
+      expect(() => loginShellCommand('a\u0000b'), throwsArgumentError);
+    });
+
+    // Every login shell found here must hand the command to sh unchanged.
+    // fish reads \' and \\ inside single quotes as escapes, which broke
+    // nested shellQuote output.
+    final shells = [
+      for (final s in ['sh', 'bash', 'dash', 'zsh', 'fish'])
+        if (!Platform.isWindows && Process.runSync('sh', ['-c', 'command -v $s']).exitCode == 0) s,
+    ];
+    for (final shell in shells) {
+      test('$shell passes quoted values through intact', () async {
+        final dir = await Directory.systemTemp.createTemp('login-shell-');
+        addTearDown(() => dir.delete(recursive: true));
+        for (final value in [
+          "/a';touch PWNED;#",
+          r"a\';touch PWNED;#",
+          r'a\\b \n $(touch PWNED) `touch PWNED`',
+          'line1\nline2',
+          "'",
+          r'\',
+          '',
+        ]) {
+          final r = await Process.run(shell, [
+            '-c',
+            wire("printf '%s' ${shellQuote(value)}"),
+          ], workingDirectory: dir.path);
+          expect(r.exitCode, 0, reason: '$shell: ${r.stderr}');
+          expect(r.stdout, value, reason: shell);
+          expect(r.stderr, matches(RegExp(r'^m\d+\n$')), reason: shell);
+        }
+        expect(dir.listSync(), isEmpty, reason: 'nothing may run but printf');
+      });
+    }
+
+    test('without base64 on the server nothing runs and sh fails', () async {
+      final bin = await Directory.systemTemp.createTemp('no-base64-');
+      addTearDown(() => bin.delete(recursive: true));
+      Link(p.join(bin.path, 'sh')).createSync('/bin/sh');
+      final r = await Process.run(
+        '/bin/sh',
+        ['-c', loginShellCommand('touch ${p.join(bin.path, 'ran')}')],
+        environment: {'PATH': bin.path},
+        includeParentEnvironment: false,
+      );
+      expect(r.exitCode, isNot(0));
+      expect(File(p.join(bin.path, 'ran')).existsSync(), isFalse);
+    }, skip: Platform.isWindows ? 'needs /bin/sh' : null);
   });
 
   group('validators', () {
@@ -127,6 +193,55 @@ void main() {
       expect(Validators.isIpAddress('1.2.3.4'), isTrue);
       expect(Validators.isIpAddress('1:2:3:4:5:6:7:8'), isTrue);
       expect(Validators.isIpAddress('example.com'), isFalse);
+    });
+
+    test('SSH hosts: names people use, never a pattern', () {
+      for (final ok in [
+        'example.com',
+        'my_box',
+        'web-1.internal',
+        '10.0.0.1',
+        '::1',
+        'fe80::1%eth0',
+        'bücher.de',
+        'h.',
+      ]) {
+        expect(Validators.sshHost(ok), isNull, reason: ok);
+      }
+      for (final bad in [
+        '',
+        '*',
+        '*,x.attacker.tld',
+        'a,b',
+        'x?',
+        '!x',
+        '[::1]',
+        '[h]:2222',
+        'a b',
+        'a\tb',
+        '-oProxyCommand=x',
+        'a..b',
+        'user@host',
+        'a/b',
+        'line\nProxyCommand x',
+      ]) {
+        expect(Validators.sshHost(bad), isNotNull, reason: bad);
+      }
+    });
+
+    test('bind addresses', () {
+      for (final any in ['0.0.0.0', '*', '', '::', '[::]', '0:0:0:0:0:0:0:0']) {
+        expect(Validators.bindsAllInterfaces(any), isTrue, reason: any);
+      }
+      for (final one in ['127.0.0.1', 'localhost', '::1', '192.168.1.5', '::ffff:0.0.0.0']) {
+        expect(Validators.bindsAllInterfaces(one), isFalse, reason: one);
+      }
+      for (final loop in ['127.0.0.1', '127.1.2.3', 'LOCALHOST', '::1', '[::1]']) {
+        expect(Validators.isLoopback(loop), isTrue, reason: loop);
+      }
+      for (final open in ['0.0.0.0', '192.168.1.5', '::', 'example.com']) {
+        expect(Validators.isLoopback(open), isFalse, reason: open);
+      }
     });
 
     test('remote paths', () {

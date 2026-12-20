@@ -100,6 +100,13 @@ void main() {
     await tester.tap(find.text('Save'));
     await settle(tester);
     expect(find.text('Host is required.'), findsOneWidget);
+    // A pattern would become a Known Hosts entry that matches other hosts.
+    await tester.enterText(field('Host').first, '*,x.attacker.tld');
+    await tester.enterText(field('Username').first, 'alice');
+    await tester.tap(find.text('Save'));
+    await settle(tester);
+    expect(find.textContaining('is not a valid host name or address'), findsOneWidget);
+    expect(await tester.runAsync(env.connections.getAll), isEmpty);
     await tester.enterText(field('Host').first, 'new.example.com');
     await tester.enterText(field('Username').first, 'alice');
     await tester.tap(find.text('Save'));
@@ -108,6 +115,36 @@ void main() {
     expect((saved.host, saved.username, saved.name, saved.port), ('new.example.com', 'alice', 'new.example.com', 22));
     expect(find.text('new.example.com'), findsWidgets);
     expect(tester.takeException(), isNull);
+    await finish(tester, env);
+  });
+
+  testApp('forwards that listen on all interfaces are marked in the list', (tester) async {
+    final env = await pumpApp(
+      tester,
+      location: '/forwarding',
+      before: (env) async {
+        await env.connections.upsert(
+          ConnectionProfile(id: 'c', name: 'srv', host: 'srv.example', username: 'u', createdAt: at, updatedAt: at),
+        );
+        for (final (id, bind) in [('open', '0.0.0.0'), ('closed', '127.0.0.1')]) {
+          await env.forwards.upsert(
+            PortForwardRule(
+              id: id,
+              connectionId: 'c',
+              name: id,
+              type: ForwardType.dynamic,
+              bindHost: bind,
+              bindPort: id == 'open' ? 1080 : 1081,
+              createdAt: at,
+            ),
+          );
+        }
+      },
+    );
+    expect(find.text('open'), findsOneWidget);
+    expect(find.text('closed'), findsOneWidget);
+    expect(find.text('all interfaces'), findsOneWidget);
+    expectNoOverflow(tester);
     await finish(tester, env);
   });
 
@@ -194,12 +231,12 @@ void main() {
       keyType: 'ssh-ed25519',
       fingerprint: 'SHA256:NEW',
       status: status,
-      previous: status == HostKeyStatus.changed
+      previous: status != HostKeyStatus.unknown
           ? [
               KnownHost(
                 id: 'k',
                 hostPattern: '[h.example]:2222',
-                keyType: 'ssh-ed25519',
+                keyType: status == HostKeyStatus.changed ? 'ssh-ed25519' : 'ecdsa-sha2-nistp256',
                 fingerprint: 'SHA256:OLD',
                 createdAt: at,
               ),
@@ -222,6 +259,38 @@ void main() {
       if (find.text('Abort connection').evaluate().isNotEmpty) await tester.tap(find.text('Abort connection'));
       await settle(tester);
       expect(await answer, HostKeyDecision.reject);
+      await finish(tester, env);
+    });
+
+    testApp('new key type: the same warning as a changed key, no connect-once, no default trust', (tester) async {
+      final env = await pumpApp(tester);
+      final answer = DialogSshInteraction(rootNavigatorKey).confirmHostKey(request(HostKeyStatus.newKeyType));
+      await settle(tester);
+      expect(find.textContaining('WARNING'), findsOneWidget);
+      expect(find.textContaining('SHA256:OLD'), findsOneWidget);
+      expect(find.textContaining('SHA256:NEW'), findsOneWidget);
+      expect(find.text('Connect once'), findsNothing);
+      expect(find.text('Trust & connect'), findsNothing);
+      expect(
+        find.ancestor(of: find.text('Trust new key & connect'), matching: find.byType(PrimaryButton)),
+        findsNothing,
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      if (find.text('Abort connection').evaluate().isNotEmpty) await tester.tap(find.text('Abort connection'));
+      await settle(tester);
+      expect(await answer, HostKeyDecision.reject);
+      await finish(tester, env);
+    });
+
+    testApp('new key type can still be trusted deliberately', (tester) async {
+      final env = await pumpApp(tester);
+      final answer = DialogSshInteraction(rootNavigatorKey).confirmHostKey(request(HostKeyStatus.newKeyType));
+      await settle(tester);
+      await tester.tap(find.text('Trust new key & connect'));
+      await settle(tester);
+      expect(await answer, HostKeyDecision.trust);
       await finish(tester, env);
     });
 

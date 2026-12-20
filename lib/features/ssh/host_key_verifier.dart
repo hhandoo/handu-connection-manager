@@ -24,10 +24,15 @@ class HostKeyRejection {
 /// Policy (never relaxed silently):
 /// * trusted entry → accept, update "last seen".
 /// * revoked key → reject, no prompt.
-/// * unknown host / new key type → reject under the strict policy,
-///   otherwise ask; only "trust" persists the key.
-/// * changed key → always ask with a prominent warning; "trust" replaces
-///   the old key(s) of that type.
+/// * a host name that is not a plain name or address (pattern characters
+///   such as `*` or `,`) → reject unless trusted: its key could not be
+///   stored as an entry for that host alone.
+/// * unknown host → reject under the strict policy, otherwise ask; only
+///   "trust" persists the key.
+/// * new key type, changed key → reject under the strict policy (the key is
+///   replaced on the Known Hosts page), otherwise ask with a prominent
+///   warning. "trust" stores the new key; for a changed key it replaces the
+///   old key(s) of that type for this host only.
 class HostKeyVerifier {
   HostKeyVerifier(this._repository, this._policy, {this.activity});
 
@@ -54,6 +59,12 @@ class HostKeyVerifier {
         details: {'keyType': keyType, 'fingerprint': fp},
       ) ??
       Future.value();
+
+  /// Key types trusted for [host]:[port], which the client asks the server
+  /// for first, as OpenSSH does. Without this the server would present its
+  /// preferred type, which can be one that is not trusted yet.
+  Future<Set<String>> trustedKeyTypes(String host, int port) async =>
+      KnownHostsMatcher.trustedKeyTypes(await _repository.getAll(), host, port);
 
   Future<(bool, HostKeyRejection?)> verify({
     required String host,
@@ -90,27 +101,58 @@ class HostKeyVerifier {
         );
       case HostKeyStatus.unknown:
       case HostKeyStatus.newKeyType:
-        if (_policy() == HostKeyPolicy.strict) {
-          _log.warn('Rejected unknown host key (strict policy)', context: ctx);
-          await _record(
-            'host_key_unknown',
-            ActivityOutcome.failure,
-            'Refused $name: its host key is not in Known Hosts (strict policy)',
-            name,
-            keyType,
-            fingerprint,
-          );
-          return (
-            false,
-            HostKeyRejection(
-              check.status,
-              'The host key for $name is not in Known Hosts and the strict host key policy is enabled.',
-            ),
-          );
-        }
       case HostKeyStatus.changed:
-        _log.warn('Host key CHANGED', context: ctx);
+        break;
     }
+
+    if (!KnownHostsMatcher.isLiteralHost(host)) {
+      _log.warn('Rejected host key for a host name with pattern characters', context: ctx);
+      await _record(
+        'host_key_rejected',
+        ActivityOutcome.failure,
+        'Refused $name: the host name has characters a host name cannot have',
+        name,
+        keyType,
+        fingerprint,
+      );
+      return (
+        false,
+        HostKeyRejection(
+          check.status,
+          'The host name "$host" has characters a host name cannot have, so its key cannot be checked.',
+        ),
+      );
+    }
+
+    if (_policy() == HostKeyPolicy.strict) {
+      final changed = check.status == HostKeyStatus.changed;
+      _log.warn(
+        changed ? 'Rejected changed host key (strict policy)' : 'Rejected unknown host key (strict policy)',
+        context: ctx,
+      );
+      await _record(
+        changed ? 'host_key_changed' : 'host_key_unknown',
+        ActivityOutcome.failure,
+        changed
+            ? 'Refused $name: its host key has changed (strict policy)'
+            : 'Refused $name: its host key is not in Known Hosts (strict policy)',
+        name,
+        keyType,
+        fingerprint,
+      );
+      return (
+        false,
+        HostKeyRejection(
+          check.status,
+          changed
+              ? 'The host key for $name has changed and the strict host key policy is enabled. '
+                    'If you expected this, replace the key on the Known Hosts page.'
+              : 'The host key for $name is not in Known Hosts and the strict host key policy is enabled.',
+        ),
+      );
+    }
+    if (check.status == HostKeyStatus.changed) _log.warn('Host key CHANGED', context: ctx);
+    if (check.status == HostKeyStatus.newKeyType) _log.warn('Host key of a type not trusted before', context: ctx);
 
     final decision = await interaction.confirmHostKey(
       HostKeyPromptRequest(
@@ -158,11 +200,7 @@ class HostKeyVerifier {
         );
         return (true, null);
       case HostKeyDecision.trust:
-        if (check.status == HostKeyStatus.changed) {
-          for (final old in check.conflicting) {
-            await _repository.delete(old.id);
-          }
-        }
+        if (check.status == HostKeyStatus.changed) await _retire(check.conflicting, name);
         await _repository.add(
           KnownHost(
             id: const Uuid().v4(),
@@ -185,6 +223,33 @@ class HostKeyVerifier {
           fingerprint,
         );
         return (true, null);
+    }
+  }
+
+  /// Stops [old] entries from vouching for the host [name] once its new key
+  /// is trusted. An entry for this host alone is deleted. One that also
+  /// covers other hosts (a list, a wildcard, an imported line) is kept for
+  /// them, with `!name` added so it no longer matches this host.
+  Future<void> _retire(List<KnownHost> old, String name) async {
+    for (final e in old) {
+      if (KnownHostsMatcher.isExactPattern(e.hostPattern, name)) {
+        await _repository.delete(e.id);
+      } else {
+        await _repository.add(
+          KnownHost(
+            id: e.id,
+            hostPattern: '${e.hostPattern},!$name',
+            keyType: e.keyType,
+            fingerprint: e.fingerprint,
+            publicKeyBase64: e.publicKeyBase64,
+            comment: e.comment,
+            source: e.source,
+            revoked: e.revoked,
+            createdAt: e.createdAt,
+            lastSeenAt: e.lastSeenAt,
+          ),
+        );
+      }
     }
   }
 }

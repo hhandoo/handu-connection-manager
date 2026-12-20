@@ -7,15 +7,21 @@ class SshConfigExporter {
   /// Control characters could start a new directive (say, a ProxyCommand
   /// that ssh would execute), so a crafted profile must not get them
   /// through to the file.
-  static String _value(String v) => v.replaceAll(RegExp(r'[\x00-\x1F\x7F]+'), ' ').trim();
+  static String _value(String v) => v.replaceAll(RegExp(r'[\x00-\x1F\x7F-\x9F\u2028\u2029]+'), ' ').trim();
+
+  /// A `Host` alias: one word that ssh_config reads as a plain name, not as
+  /// a pattern.
+  static String _alias(String v) =>
+      v.trim().replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-').replaceAll(RegExp(r'^-+|-+$'), '');
 
   static String export(List<ConnectionProfile> profiles, List<SshKeyMetadata> keys) {
     final byId = {for (final p in profiles) p.id: p};
     final aliases = <String, String>{};
     final used = <String>{};
     for (final p in profiles) {
-      var alias = p.name.trim().replaceAll(RegExp(r'[^A-Za-z0-9._-]+'), '-');
-      if (alias.isEmpty) alias = p.host;
+      var alias = _alias(p.name);
+      if (alias.isEmpty) alias = _alias(p.host);
+      if (alias.isEmpty) alias = 'host';
       var candidate = alias;
       for (var i = 2; !used.add(candidate); i++) {
         candidate = '$alias-$i';
@@ -40,7 +46,9 @@ class SshConfigExporter {
       b.writeln('    ConnectTimeout ${p.connectTimeoutSeconds}');
       if (p.compression) b.writeln('    Compression yes');
       final key = keys.where((k) => k.id == p.keyId).firstOrNull;
-      if (key != null) b.writeln('    # IdentityFile ~/.ssh/<file for "${_value(key.label)}" ${key.fingerprint}>');
+      if (key != null) {
+        b.writeln('    # IdentityFile ~/.ssh/<file for "${_value(key.label)}" ${_value(key.fingerprint)}>');
+      }
       if (p.authMethod == AuthMethod.password) b.writeln('    PreferredAuthentications password,keyboard-interactive');
     }
     return b.toString();

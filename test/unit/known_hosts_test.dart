@@ -60,6 +60,36 @@ void main() {
     );
   });
 
+  test('literal hosts: only a plain name or address can become a trusted pattern', () {
+    for (final ok in ['example.com', 'Host-1', 'my_box', '10.0.0.1', '2001:db8::1', 'fe80::1%eth0']) {
+      expect(KnownHostsMatcher.isLiteralHost(ok), isTrue, reason: ok);
+    }
+    for (final bad in ['', '*', '*,x.attacker.tld', 'a?', '!x', 'a,b', '[x]:2222', '|1|abc|def', 'a b', 'a\tb', '#x']) {
+      expect(KnownHostsMatcher.isLiteralHost(bad), isFalse, reason: bad);
+    }
+  });
+
+  test('exact patterns stand for one host only', () {
+    expect(KnownHostsMatcher.isExactPattern('H.example', 'h.example'), isTrue);
+    expect(KnownHostsMatcher.isExactPattern('[h.example]:2222', '[h.example]:2222'), isTrue);
+    expect(KnownHostsMatcher.isExactPattern('|1|c2FsdA==|aGFzaA==', 'h.example'), isTrue);
+    expect(KnownHostsMatcher.isExactPattern('h.example,other', 'h.example'), isFalse);
+    expect(KnownHostsMatcher.isExactPattern('*.example', 'h.example'), isFalse);
+  });
+
+  test('trusted key types of a host ignore other hosts and revoked keys', () {
+    final store = [
+      entry('h', type: 'ssh-rsa'),
+      entry('*.corp,h', type: 'ecdsa-sha2-nistp256'),
+      entry('h', type: 'ssh-ed25519', revoked: true),
+      entry('other', type: 'ecdsa-sha2-nistp384'),
+      entry('[h]:2222', type: 'ecdsa-sha2-nistp521'),
+    ];
+    expect(KnownHostsMatcher.trustedKeyTypes(store, 'h', 22), {'ssh-rsa', 'ecdsa-sha2-nistp256'});
+    expect(KnownHostsMatcher.trustedKeyTypes(store, 'h', 2222), {'ecdsa-sha2-nistp521'});
+    expect(KnownHostsMatcher.trustedKeyTypes(store, 'nobody', 22), isEmpty);
+  });
+
   test('file parsing reports what it skips', () {
     final r = KnownHostsParser.parse(
       '# comment\n\nh1,h2 ssh-ed25519 $ed note here\n@revoked h3 ssh-ed25519 $ed\n@cert-authority *.x ssh-ed25519 $ed\nbroken line\nh4 ssh-ed25519 %%%\n',

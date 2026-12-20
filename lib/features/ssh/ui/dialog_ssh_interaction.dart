@@ -99,6 +99,11 @@ class _HostKeyDialog extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final changed = request.status == HostKeyStatus.changed;
+    // A key of a type not trusted before is as suspect as a changed key: the
+    // client asks for the trusted types first, so a server that still has
+    // them presents one of those.
+    final newType = request.status == HostKeyStatus.newKeyType;
+    final warn = changed || newType;
     final name = KnownHostsMatcher.canonicalName(request.host, request.port);
     final danger = theme.colorScheme.destructive;
 
@@ -127,22 +132,26 @@ class _HostKeyDialog extends StatelessWidget {
     );
 
     return AppDialog(
-      title: changed ? 'WARNING: host key has changed' : 'Verify host identity',
+      title: changed
+          ? 'WARNING: host key has changed'
+          : newType
+          ? 'WARNING: new host key type'
+          : 'Verify host identity',
       subtitle: name,
-      icon: changed ? LucideIcons.shieldAlert : LucideIcons.shield,
-      iconColor: changed ? danger : null,
+      icon: warn ? LucideIcons.shieldAlert : LucideIcons.shield,
+      iconColor: warn ? danger : null,
       width: 560,
-      actions: changed
+      actions: warn
           ? [
-              // No "connect once" for a changed key: the user must either
-              // abort or explicitly replace the stored key.
+              // No "connect once" for a changed key or a new key type: the
+              // user must either abort or explicitly trust the new key.
               PrimaryButton(
                 onPressed: () => Navigator.of(context).pop(HostKeyDecision.reject),
                 child: const Text('Abort connection'),
               ),
               DestructiveButton(
                 onPressed: () => Navigator.of(context).pop(HostKeyDecision.trust),
-                child: const Text('Replace key & connect'),
+                child: Text(changed ? 'Replace key & connect' : 'Trust new key & connect'),
               ),
             ]
           : [
@@ -162,7 +171,7 @@ class _HostKeyDialog extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (changed)
+          if (warn)
             Container(
               padding: const EdgeInsets.all(Space.md),
               decoration: BoxDecoration(
@@ -170,30 +179,31 @@ class _HostKeyDialog extends StatelessWidget {
                 border: Border.all(color: danger.withValues(alpha: 0.6)),
                 borderRadius: BorderRadius.circular(theme.radiusMd),
               ),
-              child: const Text(
-                'The server presented a different host key than the one you trusted before. '
-                'Someone could be intercepting this connection (man-in-the-middle attack), '
-                'or the server may have been reinstalled or had its keys rotated. '
-                'Do not continue unless you have verified the new fingerprint with the server administrator.',
+              child: Text(
+                changed
+                    ? 'The server presented a different host key than the one you trusted before. '
+                          'Someone could be intercepting this connection (man-in-the-middle attack), '
+                          'or the server may have been reinstalled or had its keys rotated. '
+                          'Do not continue unless you have verified the new fingerprint with the server administrator.'
+                    : 'The server presented a ${request.keyType} key, not the key you trusted. '
+                          'Someone could be intercepting this connection, or the server may have been reinstalled. '
+                          'Do not continue unless you have verified the new fingerprint with the server administrator.',
               ).small(),
             )
           else
-            Text(
-              request.status == HostKeyStatus.newKeyType
-                  ? 'This host is known, but it now offers a ${request.keyType} key that has not been trusted yet. '
-                        'Compare the fingerprint with one obtained from the server (for example `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub`).'
-                  : 'This is the first connection to this host. Compare the fingerprint with one obtained from the server '
-                        '(for example `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub`) before trusting it.',
+            const Text(
+              'This is the first connection to this host. Compare the fingerprint with one obtained from the server '
+              '(for example `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub`) before trusting it.',
             ).small(),
           const SizedBox(height: Space.sm),
           fingerprintBox(
-            changed ? 'New key (presented now)' : 'Key fingerprint',
+            warn ? 'New key (presented now)' : 'Key fingerprint',
             request.keyType,
             request.fingerprint,
-            accent: changed ? danger : null,
+            accent: warn ? danger : null,
           ),
           for (final old in request.previous)
-            fingerprintBox(changed ? 'Previously trusted key' : 'Already trusted key', old.keyType, old.fingerprint),
+            fingerprintBox(warn ? 'Previously trusted key' : 'Already trusted key', old.keyType, old.fingerprint),
           if (request.previous.isNotEmpty && request.previous.first.lastSeenAt != null) ...[
             const SizedBox(height: Space.xs),
             Text('Last seen ${formatDateTime(request.previous.first.lastSeenAt!)}').xSmall().muted(),

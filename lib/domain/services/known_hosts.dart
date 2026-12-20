@@ -16,8 +16,9 @@ enum HostKeyStatus {
   unknown,
 
   /// The host is known, but not with this key type (e.g. server now offers
-  /// Ed25519 where we only stored RSA). Treated like unknown but the prompt
-  /// says so.
+  /// Ed25519 where we only stored RSA). The client asks for the known types
+  /// first, so a server that has them does not get here: a man-in-the-middle
+  /// with a fresh key of another type does. Warned about like [changed].
   newKeyType,
 
   /// The host is known with this key type and a DIFFERENT fingerprint.
@@ -50,6 +51,18 @@ class KnownHostsMatcher {
     final h = host.toLowerCase();
     return port == 22 ? h : '[$h]:$port';
   }
+
+  /// Whether [host] can be stored as a known_hosts host field that matches
+  /// only itself: no pattern characters (`* ? ! ,`), no brackets that would
+  /// fake a port, no hashed-entry prefix, no whitespace or control
+  /// characters.
+  static bool isLiteralHost(String host) => host.isNotEmpty && !RegExp(r'[*?!,\[\]|#\s\x00-\x1F\x7F]').hasMatch(host);
+
+  /// Whether a [pattern] that matches the host [name] (in [canonicalName]
+  /// form) stands for that host alone: the plain name, or a hashed entry,
+  /// which always holds a single name. A list or a wildcard covers others.
+  static bool isExactPattern(String pattern, String name) =>
+      pattern.startsWith('|1|') || pattern.trim().toLowerCase() == name;
 
   /// True if [pattern] (one known_hosts host field) matches the host.
   static bool matches(String pattern, String host, int port) {
@@ -109,6 +122,13 @@ class KnownHostsMatcher {
     'rsa-sha2-256' || 'rsa-sha2-512' => 'ssh-rsa',
     'rsa-sha2-256-cert-v01@openssh.com' || 'rsa-sha2-512-cert-v01@openssh.com' => 'ssh-rsa-cert-v01@openssh.com',
     _ => algorithm,
+  };
+
+  /// Key types (as stored, see [normalizeKeyType]) of the active entries
+  /// that match the host. The client asks the server for these first.
+  static Set<String> trustedKeyTypes(List<KnownHost> store, String host, int port) => {
+    for (final e in store)
+      if (!e.revoked && matches(e.hostPattern, host, port)) e.keyType,
   };
 
   /// Classifies a presented key. Comparison is by key type + SHA256

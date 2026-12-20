@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/security/validators.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_config_parser.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -112,6 +113,8 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       _errors['host'] = 'Host is required.';
     } else if (host.contains(' ') || host.contains('@')) {
       _errors['host'] = 'Enter only the host name or IP address (put the user in the Username field).';
+    } else if (Validators.sshHost(host) case final error?) {
+      _errors['host'] = error;
     }
     final port = int.tryParse(_port.text.trim());
     if (port == null || port < 1 || port > 65535) _errors['port'] = 'Port must be 1–65535.';
