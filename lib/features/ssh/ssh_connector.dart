@@ -267,12 +267,14 @@ class SshConnector {
     HostKeyRejection? rejection;
     var hostKeySeen = false;
     final identities = await _identities(target, guardedUi, auth);
+    final trustedTypes = await verifier.trustedKeyTypes(target.host, target.port);
 
     late final SSHClient client;
     client = SSHClient(
       socket,
       username: target.username,
       ident: AppIdentity.sshIdent,
+      algorithms: SSHAlgorithms(hostkey: hostKeyPreference(trustedTypes)),
       keepAliveInterval: target.keepAlive == null || target.keepAlive == Duration.zero ? null : target.keepAlive,
       identities: identities,
       onVerifyHostKey: (type, fingerprintBytes) async {
@@ -339,6 +341,15 @@ class SshConnector {
       }
       throw AppException.from(e, action: 'Connecting to ${target.label}');
     }
+  }
+
+  /// Host key algorithms to offer, known types first, like OpenSSH's
+  /// `order_hostkeyalgs`: a server that has a trusted key presents it, so a
+  /// key of another type stands out instead of being routine.
+  static List<SSHHostkeyType> hostKeyPreference(Set<String> trustedTypes) {
+    const all = SSHAlgorithms();
+    bool known(SSHHostkeyType t) => trustedTypes.contains(KnownHostsMatcher.normalizeKeyType(t.name));
+    return [...all.hostkey.where(known), ...all.hostkey.where((t) => !known(t))];
   }
 
   bool _usesPassword(SshTarget t) => t.authMethod == AuthMethod.password || t.tryAgentAndPassword;

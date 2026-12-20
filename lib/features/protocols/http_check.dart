@@ -10,10 +10,12 @@ import 'check_support.dart';
 /// reported, not followed, and the response body is never read.
 ///
 /// Certificates are verified against the authorities this device trusts.
-/// One the system refuses is accepted only when the SHA-256 of the server's
-/// own (leaf) certificate equals `pinned`: the comparison happens after the
-/// TLS handshake and before any byte of the request is sent, so an
-/// untrusted server never receives the request. Verification is never
+/// When the endpoint has a `pinned` certificate, the SHA-256 of the
+/// server's own (leaf) certificate must equal it: that accepts a
+/// certificate the system refuses, and refuses a different one even when
+/// the system trusts it, as a changed certificate. The comparison happens
+/// after the TLS handshake and before any byte of the request is sent, so
+/// an untrusted server never receives the request. Verification is never
 /// turned off.
 ///
 /// The connection is direct: proxy settings from the environment are not
@@ -64,7 +66,7 @@ class HttpCheck {
       );
       final checked = task.socket.then((socket) {
         final cert = leaf = socket.peerCertificate;
-        if (!systemRefused) return socket;
+        if (!systemRefused && pinned == null) return socket;
         final fingerprint = cert == null ? null : sha256Hex(cert.der);
         if (pinned != null && fingerprint == pinned) {
           pinnedUsed = true;

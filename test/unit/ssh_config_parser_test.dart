@@ -7,10 +7,18 @@ import 'package:path/path.dart' as p;
 class _FakeFs implements SshConfigFileSystem {
   _FakeFs(this.files);
   final Map<String, String> files;
+  final touched = <String>[];
+  final reads = <String>[];
   @override
-  String? read(String path) => files[path];
+  String? read(String path) {
+    touched.add(path);
+    reads.add(path);
+    return files[path];
+  }
+
   @override
   List<String> glob(String pattern) {
+    touched.add(pattern);
     final re = RegExp('^${RegExp.escape(pattern).replaceAll(r'\*', '[^/]*')}\$');
     return files.keys.where(re.hasMatch).toList();
   }
@@ -121,6 +129,90 @@ void main() {
       'null|plain|22',
     ]);
     expect(JumpHop.parseList('none'), isEmpty);
+    for (final bad in ['*', 'bastion,*.corp', 'a b', '!x', '[*]:22', 'host:0', 'host:70000', '-oProxyCommand=x']) {
+      expect(() => JumpHop.parseList(bad), throwsFormatException, reason: bad);
+    }
+  });
+
+  test('hosts that are not plain names or addresses are not imported', () {
+    final r = _parser().parseString(
+      'Host good\n HostName good.example\n'
+      'Host wild\n HostName *.attacker.tld\n'
+      'Host list\n HostName a.example,b.example\n'
+      'Host a,b\n'
+      'Host hop\n HostName h.example\n ProxyJump *.corp\n',
+    );
+    expect(r.hosts.map((h) => h.alias), ['good']);
+    expect(r.warnings.where((w) => w.contains('not imported')), hasLength(4));
+    expect(r.warnings.join('\n'), allOf(contains('*.attacker.tld'), contains('ProxyJump "*.corp"')));
+  });
+
+  test('network paths are never opened', () {
+    final fs = _FakeFs({
+      '/home/me/.ssh/config':
+          'Include \\\\attacker\\share\\x //attacker/share/y\n'
+          'Host a\n IdentityFile \\\\attacker\\share\\key\n IdentityFile //attacker/k\n IdentityFile ~/.ssh/id\n',
+    });
+    final r = SshConfigParser(
+      fs: fs,
+      homeDirectory: '/home/me',
+      localUser: 'me',
+      paths: p.posix,
+    ).parseFile('/home/me/.ssh/config');
+    expect(fs.touched.where((t) => t.contains('attacker')), isEmpty);
+    expect(r.warnings.where((w) => w.contains('network share')), hasLength(2));
+    final h = r.hosts.single;
+    expect(h.identityFiles, ['/home/me/.ssh/id']);
+    expect(h.warnings.where((w) => w.contains('network share')), hasLength(2));
+
+    final win = _windowsParser({r'C:\Users\me\.ssh\config': 'Include //attacker/share/x\nHost a\n'});
+    expect(win.parseFile(r'C:\Users\me\.ssh\config').warnings.single, contains('network share'));
+    expect(SshConfigParser.isNetworkPath(r'\\?\UNC\attacker\share'), isTrue);
+    expect(SshConfigParser.isNetworkPath(r'C:\Users\me'), isFalse);
+    expect(SshConfigParser.isNetworkPath('/home/me'), isFalse);
+  });
+
+  test('Include fan-out is bounded', () {
+    final files = {
+      '/home/me/.ssh/config': 'Include conf.d/*\n',
+      for (var i = 0; i < 300; i++) '/home/me/.ssh/conf.d/h${i.toString().padLeft(3, '0')}': 'Host h$i\n',
+    };
+    final many = _parser(files).parseFile('/home/me/.ssh/config');
+    expect(many.hosts, hasLength(SshConfigParser.maxIncludedFiles));
+    expect(many.warnings.where((w) => w.contains('included files; stopped')), hasLength(1));
+
+    // Each file including itself twice would read 2^16 files without a cap.
+    final fs = _FakeFs({'/home/me/.ssh/config': 'Include config config\nHost x\n'});
+    final loop = SshConfigParser(
+      fs: fs,
+      homeDirectory: '/home/me',
+      localUser: 'me',
+      paths: p.posix,
+    ).parseFile('/home/me/.ssh/config');
+    expect(fs.reads, hasLength(SshConfigParser.maxIncludedFiles + 1));
+    expect(loop.warnings.join(), contains('included files; stopped'));
+    expect(loop.hosts.single.alias, 'x');
+
+    final big = _parser({
+      '/home/me/.ssh/config': 'Include big\nHost a\n',
+      '/home/me/.ssh/big': 'Host b\n${'#' * SshConfigParser.maxFileBytes}',
+    }).parseFile('/home/me/.ssh/config');
+    expect(big.hosts.map((h) => h.alias), ['a']);
+    expect(big.warnings.single, contains('larger than 1 MiB'));
+  });
+
+  test('forwards reachable from other machines are pointed out', () {
+    final h = one(
+      'Host a\n DynamicForward *:1080\n LocalForward 0.0.0.0:81 db:80\n LocalForward 192.168.1.5:82 db:80\n'
+      ' RemoteForward *:9000 localhost:3000\n'
+      ' DynamicForward 1081\n LocalForward localhost:83 db:80\n LocalForward [::1]:84 db:80\n RemoteForward 10.0.0.1:9001 localhost:3000\n',
+    );
+    expect(h.forwards, hasLength(8));
+    expect(h.warnings, hasLength(4));
+    expect(h.warnings[0], allOf(contains('DynamicForward on port 1080'), contains('all interfaces')));
+    expect(h.warnings[1], contains('port 81 listens on all interfaces'));
+    expect(h.warnings[2], contains('port 82 listens on 192.168.1.5'));
+    expect(h.warnings[3], contains('all interfaces of the server'));
   });
 
   group('export', () {
@@ -160,6 +252,22 @@ void main() {
         profile('x', host: 'evil\n    ProxyCommand touch /tmp/pwned', user: 'a\rProxyCommand b'),
       ], const []);
       expect(text.split(RegExp(r'[\r\n]')).where((l) => l.trim().startsWith('ProxyCommand')), isEmpty);
+    });
+
+    test('the host is sanitised too when it stands in for a missing alias', () {
+      final text = SshConfigExporter.export([
+        profile('a', name: '', host: 'evil\n    ProxyCommand touch /tmp/pwned'),
+        profile('b', name: '!!!', host: '*'),
+        profile('c', name: ' ', host: 'ok.example'),
+      ], const []);
+      final hosts = RegExp(r'^Host (.*)$', multiLine: true).allMatches(text).map((m) => m.group(1)).toList();
+      expect(hosts, ['evil-ProxyCommand-touch-tmp-pwned', 'host', 'ok.example']);
+      expect(
+        text.split(RegExp(r'[\r\n\u0085\u2028\u2029]')).where((l) => l.trim().startsWith('ProxyCommand')),
+        isEmpty,
+      );
+      final r = _parser().parseString(text);
+      expect(r.hosts.expand((h) => h.warnings).where((w) => w.toLowerCase().contains('proxycommand')), isEmpty);
     });
   });
 }

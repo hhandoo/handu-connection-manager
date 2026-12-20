@@ -25,8 +25,9 @@ typedef SudoPasswordSource = Future<String?> Function({required bool retry});
 ///
 /// Each command gets its own channel, so many can run at once on one
 /// connection (OpenSSH allows 10 sessions per connection by default; callers
-/// keep their own concurrency below that). Commands are run through `sh -c`
-/// so they behave the same whatever the user's login shell is.
+/// keep their own concurrency below that). Commands are run through `sh -c`,
+/// handed past the login shell with [loginShellCommand], so they behave the
+/// same whatever the user's login shell is (fish included).
 ///
 /// sudo: a command is first tried with `sudo -n`. Only when sudo says a
 /// password is required is one asked for, and it is written to sudo's
@@ -151,7 +152,7 @@ class SshCommandRunner implements CommandRunner {
       (true, null) => 'sudo -n -- $program',
       (true, final String m) => 'sudo -S -p ${shellQuote(m)} -- $program',
     };
-    final wire = 'sh -c ${shellQuote('echo $pidMarker\$\$ >&2; exec $run')}';
+    final wire = loginShellCommand('echo $pidMarker\$\$ >&2; exec $run');
     final watch = Stopwatch()..start();
     final SSHSession session;
     final opening = connection.client.execute(wire);
@@ -293,7 +294,9 @@ class SshCommandRunner implements CommandRunner {
       throw AppException(FailureKind.disconnected, 'The connection to $label is closed.');
     }
     final quoted = shellQuote(command);
-    final wire = elevation == Elevation.sudo ? 'sudo -n -- sh -c $quoted' : 'sh -c $quoted';
+    final wire = loginShellCommand(
+      elevation == Elevation.sudo ? 'exec sudo -n -- sh -c $quoted' : 'exec sh -c $quoted',
+    );
     final SSHSession session;
     try {
       // A terminal makes the server hang the command up when the channel
