@@ -2,11 +2,11 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/remote/remote_access.dart';
-import 'package:handu_connection_manager/features/server_monitoring/server_monitor.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/remote/remote_access.dart';
+import 'package:handu_link/features/server_monitoring/server_monitor.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
 
 import '../support/test_env.dart';
 import '../support/test_sshd.dart';

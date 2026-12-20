@@ -23,7 +23,7 @@ class HttpCheck {
   HttpCheck({this.timeout = const Duration(seconds: 10), this._context, DateTime Function()? now})
     : _now = now ?? DateTime.now;
 
-  static const userAgent = 'HanduConnectionManager-Check';
+  static const userAgent = 'handuLINK-Check';
 
   final Duration timeout;
 

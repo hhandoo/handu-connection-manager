@@ -12,7 +12,7 @@ umask 077
 
 fail() { echo "Error: $*" >&2; exit 1; }
 
-repo=hhandoo/handuLINK
+repo=hhandoo/handu-link
 alias=handu-connection-manager
 dir=${ANDROID_SIGNING_DIR:-$HOME/handu-android-signing}
 keystore=$dir/release.p12

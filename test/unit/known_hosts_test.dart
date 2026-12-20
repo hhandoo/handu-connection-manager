@@ -2,8 +2,8 @@ import 'dart:convert';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/services/known_hosts.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/services/known_hosts.dart';
 
 void main() {
   const ed = 'AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl';

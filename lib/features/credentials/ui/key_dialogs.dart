@@ -213,7 +213,7 @@ class _GenerateKeyDialog extends ConsumerStatefulWidget {
 class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
   final _label = TextEditingController(text: 'id_ed25519');
   late final _comment = TextEditingController(
-    text: '${PlatformInfo.isAndroid ? 'android' : PlatformInfo.localUserName}@handu-connection-manager',
+    text: '${PlatformInfo.isAndroid ? 'android' : PlatformInfo.localUserName}@handu-link',
   );
   final _passphrase = TextEditingController();
   final _confirm = TextEditingController();

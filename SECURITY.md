@@ -8,7 +8,7 @@ problems are treated as the most urgent kind of bug.
 Please **don't open a public issue** for a security problem. Instead:
 
 - Use GitHub's private reporting: the **Report a vulnerability** button on the
-  [Security tab](https://github.com/hhandoo/handuLINK/security/advisories/new), or
+  [Security tab](https://github.com/hhandoo/handu-link/security/advisories/new), or
 - email [handoo.harsh@gmail.com](mailto:handoo.harsh@gmail.com) with
   "Security" in the subject.
 
@@ -17,7 +17,7 @@ About) and your operating system. You'll get a reply within a few days. Once a
 fix is released, you'll be credited in the release notes unless you'd rather
 not be.
 
-Only the [latest release](https://github.com/hhandoo/handuLINK/releases/latest)
+Only the [latest release](https://github.com/hhandoo/handu-link/releases/latest)
 receives security fixes; the in-app updater offers them to everyone.
 
 ## How the app protects you

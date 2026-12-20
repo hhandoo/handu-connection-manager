@@ -22,16 +22,16 @@ import 'theme/app_theme.dart';
 
 final _log = Logger('app');
 
-class HanduConnectionManagerApp extends ConsumerStatefulWidget {
-  const HanduConnectionManagerApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
+class HanduLinkApp extends ConsumerStatefulWidget {
+  const HanduLinkApp({super.key, required this.initialLocation, this.restoreWorkspace = false});
   final String initialLocation;
   final bool restoreWorkspace;
 
   @override
-  ConsumerState<HanduConnectionManagerApp> createState() => _HanduConnectionManagerAppState();
+  ConsumerState<HanduLinkApp> createState() => _HanduLinkAppState();
 }
 
-class _HanduConnectionManagerAppState extends ConsumerState<HanduConnectionManagerApp> {
+class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
   late final GoRouter _router = buildRouter(initialLocation: widget.initialLocation);
   final _autoStarted = <String>{};
   late final AppLifecycleListener _lifecycle;

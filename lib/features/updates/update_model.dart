@@ -142,7 +142,7 @@ ReleaseAsset? assetFor(ReleaseInfo release, InstallKind kind, {String arch = 'x6
   if (!kind.canInstall) return null;
   final linux = {InstallKind.appImage, InstallKind.deb, InstallKind.rpm, InstallKind.tarball}.contains(kind);
   return release.assets
-      .where((a) => a.name.startsWith('handu-connection-manager-') && a.name.endsWith(kind.suffix))
+      .where((a) => a.name.startsWith('handu-link-') && a.name.endsWith(kind.suffix))
       .where((a) => !linux || a.name.contains('-linux-$arch'))
       .firstOrNull;
 }

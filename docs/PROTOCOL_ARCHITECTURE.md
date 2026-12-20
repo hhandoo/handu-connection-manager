@@ -73,7 +73,7 @@ Each check is recorded in the activity history (`endpoint_check`,
 
 `SshCheck` connects to the port, reads the server's identification line
 (RFC 4253, section 4.2; other lines before it are allowed), sends one line
-of its own, `SSH-2.0-HanduConnectionManager_Check`, so the server logs an
+of its own, `SSH-2.0-handuLINK_Check`, so the server logs an
 ordinary closed connection, and closes. No key exchange, no user name, no
 credential. It reports the connect time and the server's version string,
 with control characters removed.
@@ -87,7 +87,7 @@ device connects to, and the result says so.
 `HttpCheck` sends one `GET` to the saved address:
 
 - directly, without environment proxy settings;
-- with `Host`, `Accept: */*` and `User-Agent: HanduConnectionManager-Check`,
+- with `Host`, `Accept: */*` and `User-Agent: handuLINK-Check`,
   and no cookies or credentials;
 - without following redirects (the target is reported);
 - without downloading the body (the connection is closed after the

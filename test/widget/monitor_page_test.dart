@@ -2,14 +2,14 @@ import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:handu_connection_manager/app/app.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/core/utilities/cancellation.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/server_monitoring/metrics_collector.dart';
-import 'package:handu_connection_manager/features/server_monitoring/monitor_providers.dart';
-import 'package:handu_connection_manager/features/server_monitoring/server_monitor.dart';
-import 'package:handu_connection_manager/features/server_monitoring/ui/server_detail.dart';
+import 'package:handu_link/app/app.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/core/utilities/cancellation.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/server_monitoring/metrics_collector.dart';
+import 'package:handu_link/features/server_monitoring/monitor_providers.dart';
+import 'package:handu_link/features/server_monitoring/server_monitor.dart';
+import 'package:handu_link/features/server_monitoring/ui/server_detail.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
@@ -200,7 +200,7 @@ void main() {
   Future<void> shot(String name) async {
     const dir = String.fromEnvironment('MONITOR_SHOTS');
     if (dir.isEmpty) return;
-    await expectLater(find.byType(HanduConnectionManagerApp), matchesGoldenFile('$dir/$name.png'));
+    await expectLater(find.byType(HanduLinkApp), matchesGoldenFile('$dir/$name.png'));
   }
 
   /// Scrolls a server's page until [target] is on screen: the page builds

@@ -2,15 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_connection.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_connector.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_interaction.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
-import 'package:handu_connection_manager/features/terminal/ui/terminal_workspace.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_model.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/features/ssh/ssh_connection.dart';
+import 'package:handu_link/features/ssh/ssh_connector.dart';
+import 'package:handu_link/features/ssh/ssh_interaction.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
+import 'package:handu_link/features/terminal/ui/terminal_workspace.dart';
+import 'package:handu_link/features/terminal/workspace_controller.dart';
+import 'package:handu_link/features/terminal/workspace_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 

@@ -33,7 +33,7 @@ class GitHubReleaseSource implements ReleaseSource {
   final String repository;
   static final _repository = Uri.parse(AppIdentity.repositoryUrl).path.replaceAll(RegExp(r'^/|/$'), '');
 
-  static const userAgent = 'HanduConnectionManager-Update';
+  static const userAgent = 'handuLINK-Update';
 
   /// The only place that opens an HTTP connection for updates.
   static HttpClient _client() => HttpClient()
@@ -201,8 +201,8 @@ InstallKind detectInstallKind({
 @visibleForTesting
 InstallKind linuxInstallKind(Map<String, String> env, String exe, bool Function(String path) has) {
   if ((env['APPIMAGE'] ?? '').isNotEmpty) return InstallKind.appImage;
-  if (exe.startsWith('/opt/handu-connection-manager/')) {
-    if (has('/var/lib/dpkg/info/handu-connection-manager.list')) return InstallKind.deb;
+  if (exe.startsWith('/opt/handu-link/')) {
+    if (has('/var/lib/dpkg/info/handu-link.list')) return InstallKind.deb;
     if (has('/usr/bin/rpm')) return InstallKind.rpm;
     return InstallKind.manual;
   }
@@ -269,7 +269,7 @@ class UpdateInstaller {
             hint: '${result.stderr}'.trim().isEmpty ? null : '${result.stderr}'.trim(),
           );
         }
-        await _helper(_relaunch('/usr/bin/handu-connection-manager'));
+        await _helper(_relaunch('/usr/bin/handu-link'));
         return InstallOutcome.closeApp;
       case InstallKind.tarball:
         final folder = p.dirname(Platform.resolvedExecutable);
@@ -277,10 +277,10 @@ class UpdateInstaller {
 tmp=\$(mktemp -d)
 tar -xzf ${_q(file.path)} -C "\$tmp"
 new=\$(find "\$tmp" -mindepth 1 -maxdepth 1 -type d | head -n 1)
-[ -x "\$new/handu_connection_manager" ] || exit 1
+[ -x "\$new/handu_link" ] || exit 1
 rm -rf ${_q('$folder.old')}
 mv ${_q(folder)} ${_q('$folder.old')} && mv "\$new" ${_q(folder)} && rm -rf ${_q('$folder.old')} "\$tmp"
-${_relaunch(p.join(folder, 'handu_connection_manager'))}''');
+${_relaunch(p.join(folder, 'handu_link'))}''');
         return InstallOutcome.closeApp;
       case InstallKind.macDmg:
         final exe = Platform.resolvedExecutable;

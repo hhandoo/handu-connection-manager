@@ -9,9 +9,9 @@ import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/features/settings/ui/settings_page.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/features/settings/ui/settings_page.dart';
+import 'package:handu_link/domain/entities/entities.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';

@@ -1,18 +1,18 @@
 # Installing handuLINK
 
 Download the file for your system from the
-[latest release](https://github.com/hhandoo/handuLINK/releases/latest).
+[latest release](https://github.com/hhandoo/handu-link/releases/latest).
 Every release has the same files; only the version number in their names
 changes.
 
 | Your system | File |
 | --- | --- |
-| Windows 10 or 11, 64-bit | `handu-connection-manager-<version>-windows-x64-setup.exe` |
-| macOS 12 or later, Intel or Apple Silicon | `handu-connection-manager-<version>-macos.dmg` |
-| Android 7 or later | `handu-connection-manager-<version>-android.apk` |
-| Ubuntu 24.04 or later, Debian 13 or later | `handu-connection-manager-<version>-linux-x64.deb` |
-| Fedora | `handu-connection-manager-<version>-linux-x64.rpm` |
-| Any other 64-bit Linux | `handu-connection-manager-<version>-linux-x64.AppImage` or `.tar.gz` |
+| Windows 10 or 11, 64-bit | `handu-link-<version>-windows-x64-setup.exe` |
+| macOS 12 or later, Intel or Apple Silicon | `handu-link-<version>-macos.dmg` |
+| Android 7 or later | `handu-link-<version>-android.apk` |
+| Ubuntu 24.04 or later, Debian 13 or later | `handu-link-<version>-linux-x64.deb` |
+| Fedora | `handu-link-<version>-linux-x64.rpm` |
+| Any other 64-bit Linux | `handu-link-<version>-linux-x64.AppImage` or `.tar.gz` |
 
 The app is free and doesn't come from an app store, so each system asks you to
 confirm it the first time. The steps below show what to click.
@@ -48,20 +48,20 @@ To uninstall: drag the app from Applications to the Bin.
 ### Ubuntu and Debian (`.deb`)
 
 ```bash
-sudo apt install ./handu-connection-manager-*-linux-x64.deb
+sudo apt install ./handu-link-*-linux-x64.deb
 ```
 
 ### Fedora (`.rpm`)
 
 ```bash
-sudo dnf install ./handu-connection-manager-*-linux-x64.rpm
+sudo dnf install ./handu-link-*-linux-x64.rpm
 ```
 
 ### Any distribution (AppImage)
 
 ```bash
-chmod +x handu-connection-manager-*-linux-x64.AppImage
-./handu-connection-manager-*-linux-x64.AppImage
+chmod +x handu-link-*-linux-x64.AppImage
+./handu-link-*-linux-x64.AppImage
 ```
 
 If it doesn't start, your system may be missing FUSE 2 (`libfuse2` on Ubuntu and
@@ -71,10 +71,10 @@ Debian, `fuse-libs` on Fedora).
 
 ```bash
 mkdir -p ~/.local/opt
-tar -xzf handu-connection-manager-*-linux-x64.tar.gz -C ~/.local/opt
+tar -xzf handu-link-*-linux-x64.tar.gz -C ~/.local/opt
 ```
 
-Then run `handu_connection_manager` from the extracted folder.
+Then run `handu_link` from the extracted folder.
 
 ### What Linux needs
 
@@ -114,7 +114,7 @@ shasum -a 256 --check --ignore-missing SHA256SUMS  # macOS
 **Windows (PowerShell)**
 
 ```powershell
-Get-FileHash .\handu-connection-manager-*-windows-x64-setup.exe -Algorithm SHA256
+Get-FileHash .\handu-link-*-windows-x64-setup.exe -Algorithm SHA256
 ```
 
 and compare the result with the line for that file in `SHA256SUMS`.

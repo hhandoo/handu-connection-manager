@@ -1055,7 +1055,7 @@ class _Data extends ConsumerWidget {
     final saved = await guarded(
       context,
       () => saveFileAs(
-        fileName: 'handu-connection-manager-$stamp.sqlite',
+        fileName: 'handu-link-$stamp.sqlite',
         directoryTitle: 'Choose a folder for the database backup',
         write: (path) => ref.read(databaseProvider).backupTo(path),
       ),

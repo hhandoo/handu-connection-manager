@@ -395,7 +395,7 @@ Built in step 1.10.
   stack frames) and cuts long text, then keeps it in a 2,000-record memory
   buffer and hands it to the attached `LogFile`, if any.
 - `LogFile` appends one JSON object per line to
-  `logs/handu-connection-manager.log` in the data folder. Before a write
+  `logs/handu-link.log` in the data folder. Before a write
   would take the file past 1 MB it is renamed to `.1` (and `.1` to `.2`), so
   at most three files exist. Writes go through one queue, run in the zone
   the file was made in, and never throw: the first failure closes the file

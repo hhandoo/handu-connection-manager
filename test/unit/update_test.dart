@@ -3,20 +3,20 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/domain/entities/app_settings.dart';
-import 'package:handu_connection_manager/features/updates/update_model.dart';
-import 'package:handu_connection_manager/features/updates/update_providers.dart';
-import 'package:handu_connection_manager/features/updates/update_service.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/domain/entities/app_settings.dart';
+import 'package:handu_link/features/updates/update_model.dart';
+import 'package:handu_link/features/updates/update_providers.dart';
+import 'package:handu_link/features/updates/update_service.dart';
 
 import '../support/test_env.dart';
 
-const _base = 'https://github.com/hhandoo/handuLINK/releases/download/v0.2.0';
+const _base = 'https://github.com/hhandoo/handu-link/releases/download/v0.2.0';
 
 Map<String, Object?> _json({String tag = 'v0.2.0', List<String>? files, bool prerelease = false}) => {
   'tag_name': tag,
-  'html_url': 'https://github.com/hhandoo/handuLINK/releases/tag/$tag',
+  'html_url': 'https://github.com/hhandoo/handu-link/releases/tag/$tag',
   'body': 'Notes',
   'draft': false,
   'prerelease': prerelease,
@@ -25,13 +25,13 @@ Map<String, Object?> _json({String tag = 'v0.2.0', List<String>? files, bool pre
     for (final f
         in files ??
             [
-              'handu-connection-manager-0.2.0-windows-x64-setup.exe',
-              'handu-connection-manager-0.2.0-macos.dmg',
-              'handu-connection-manager-0.2.0-android.apk',
-              'handu-connection-manager-0.2.0-linux-x64.AppImage',
-              'handu-connection-manager-0.2.0-linux-x64.deb',
-              'handu-connection-manager-0.2.0-linux-x64.rpm',
-              'handu-connection-manager-0.2.0-linux-x64.tar.gz',
+              'handu-link-0.2.0-windows-x64-setup.exe',
+              'handu-link-0.2.0-macos.dmg',
+              'handu-link-0.2.0-android.apk',
+              'handu-link-0.2.0-linux-x64.AppImage',
+              'handu-link-0.2.0-linux-x64.deb',
+              'handu-link-0.2.0-linux-x64.rpm',
+              'handu-link-0.2.0-linux-x64.tar.gz',
               'SHA256SUMS',
             ])
       {'name': f, 'browser_download_url': '$_base/$f', 'size': 4},
@@ -95,13 +95,13 @@ void main() {
       expect(
         {for (final k in InstallKind.values) k: assetFor(r, k)?.name},
         {
-          InstallKind.windowsSetup: 'handu-connection-manager-0.2.0-windows-x64-setup.exe',
-          InstallKind.macDmg: 'handu-connection-manager-0.2.0-macos.dmg',
-          InstallKind.androidApk: 'handu-connection-manager-0.2.0-android.apk',
-          InstallKind.appImage: 'handu-connection-manager-0.2.0-linux-x64.AppImage',
-          InstallKind.deb: 'handu-connection-manager-0.2.0-linux-x64.deb',
-          InstallKind.rpm: 'handu-connection-manager-0.2.0-linux-x64.rpm',
-          InstallKind.tarball: 'handu-connection-manager-0.2.0-linux-x64.tar.gz',
+          InstallKind.windowsSetup: 'handu-link-0.2.0-windows-x64-setup.exe',
+          InstallKind.macDmg: 'handu-link-0.2.0-macos.dmg',
+          InstallKind.androidApk: 'handu-link-0.2.0-android.apk',
+          InstallKind.appImage: 'handu-link-0.2.0-linux-x64.AppImage',
+          InstallKind.deb: 'handu-link-0.2.0-linux-x64.deb',
+          InstallKind.rpm: 'handu-link-0.2.0-linux-x64.rpm',
+          InstallKind.tarball: 'handu-link-0.2.0-linux-x64.tar.gz',
           InstallKind.manual: null,
         },
       );
@@ -111,13 +111,10 @@ void main() {
     test('a Linux installation is recognised by where it runs from', () {
       bool none(String _) => false;
       expect(linuxInstallKind({'APPIMAGE': '/home/u/app.AppImage'}, '/tmp/.mount_x/app', none), InstallKind.appImage);
-      const exe = '/opt/handu-connection-manager/handu_connection_manager';
-      expect(linuxInstallKind({}, exe, (p) => p.endsWith('handu-connection-manager.list')), InstallKind.deb);
+      const exe = '/opt/handu-link/handu_link';
+      expect(linuxInstallKind({}, exe, (p) => p.endsWith('handu-link.list')), InstallKind.deb);
       expect(linuxInstallKind({}, exe, (p) => p == '/usr/bin/rpm'), InstallKind.rpm);
-      expect(
-        linuxInstallKind({}, '/home/u/hcm/handu_connection_manager', (p) => p.endsWith('flutter_assets')),
-        InstallKind.tarball,
-      );
+      expect(linuxInstallKind({}, '/home/u/hcm/handu_link', (p) => p.endsWith('flutter_assets')), InstallKind.tarball);
       expect(linuxInstallKind({}, '/home/u/src/build/x', none), InstallKind.manual);
     });
 
@@ -138,7 +135,7 @@ void main() {
     }
 
     test('a file that matches the release checksum is kept, and one that does not is deleted', () async {
-      const name = 'handu-connection-manager-0.2.0-linux-x64.AppImage';
+      const name = 'handu-link-0.2.0-linux-x64.AppImage';
       final good = [1, 2, 3, 4];
       final r = ReleaseInfo.fromJson(_json())!;
       final asset = assetFor(r, InstallKind.appImage)!;
@@ -164,7 +161,7 @@ void main() {
     });
 
     test('a release without checksums is not installed', () async {
-      final r = ReleaseInfo.fromJson(_json(files: ['handu-connection-manager-0.2.0-linux-x64.AppImage']))!;
+      final r = ReleaseInfo.fromJson(_json(files: ['handu-link-0.2.0-linux-x64.AppImage']))!;
       final d = UpdateDownloader(_Source(r), directory: () async => dir);
       await expectLater(d.fetch(r, r.assets.single), throwsA(isA<AppException>()));
     });

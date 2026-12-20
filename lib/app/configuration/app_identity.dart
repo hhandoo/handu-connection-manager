@@ -17,7 +17,7 @@ class AppIdentity {
   static const developerName = 'Harsh Handoo';
   static const developerEmail = 'handoo.harsh@gmail.com';
   static const developerUrl = 'https://github.com/hhandoo';
-  static const repositoryUrl = 'https://github.com/hhandoo/handuLINK';
+  static const repositoryUrl = 'https://github.com/hhandoo/handu-link';
   static const releasesUrl = '$repositoryUrl/releases';
   static const issuesUrl = '$repositoryUrl/issues';
 
@@ -31,5 +31,5 @@ class AppIdentity {
   static const databaseFileName = 'handu_connection_manager.sqlite';
 
   /// SSH identification string sent to servers (RFC 4253 §4.2).
-  static const sshIdent = 'HanduConnectionManager_0.1';
+  static const sshIdent = 'handuLINK_0.3';
 }

@@ -44,7 +44,7 @@ class LogFile {
       assert(keptFiles >= 1);
 
   static const folderName = 'logs';
-  static const fileName = 'handu-connection-manager.log';
+  static const fileName = 'handu-link.log';
 
   final Directory directory;
   final int maxFileBytes;

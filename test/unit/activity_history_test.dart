@@ -3,12 +3,12 @@ import 'dart:async';
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/data/database/app_database.dart';
-import 'package:handu_connection_manager/data/repositories/drift_repositories.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/interfaces/repositories.dart';
-import 'package:handu_connection_manager/features/activity/activity_recorder.dart';
-import 'package:handu_connection_manager/features/activity/retention.dart';
+import 'package:handu_link/data/database/app_database.dart';
+import 'package:handu_link/data/repositories/drift_repositories.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/interfaces/repositories.dart';
+import 'package:handu_link/features/activity/activity_recorder.dart';
+import 'package:handu_link/features/activity/retention.dart';
 
 /// Holds deletes until the test opens [gate].
 class _GatedActivity implements ActivityRepository {

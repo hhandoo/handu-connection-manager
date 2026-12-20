@@ -136,11 +136,11 @@ yourself), so it opens the release page for you to download the right file.
 **An update failed**
 Nothing is installed unless the download matches the release's `SHA256SUMS`.
 Try again later, or download the new version from the
-[releases page](https://github.com/hhandoo/handuLINK/releases/latest)
+[releases page](https://github.com/hhandoo/handu-link/releases/latest)
 and install it over the old one. Your data is kept.
 
 ## Still stuck?
 
-[Open an issue](https://github.com/hhandoo/handuLINK/issues/new/choose).
+[Open an issue](https://github.com/hhandoo/handu-link/issues/new/choose).
 Settings → Diagnostics has a report with secrets removed that you can paste
 into it. For a security problem, follow [SECURITY.md](../SECURITY.md) instead.

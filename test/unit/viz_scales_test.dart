@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/utilities/format.dart';
-import 'package:handu_connection_manager/shared/viz/scales.dart';
+import 'package:handu_link/core/utilities/format.dart';
+import 'package:handu_link/shared/viz/scales.dart';
 
 void main() {
   group('NiceScale', () {

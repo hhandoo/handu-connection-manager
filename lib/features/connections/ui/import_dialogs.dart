@@ -303,7 +303,7 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
         content = await ref
             .read(backupServiceProvider)
             .export(ExportOptions(includeSecrets: _secrets, passphrase: _encrypt || _secrets ? _pass.text : null));
-        fileName = 'handu-connection-manager-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
+        fileName = 'handu-link-$stamp${_encrypt || _secrets ? '.encrypted' : ''}.json';
       }
       final saved = await saveTextAs(fileName: fileName, content: content, title: 'Save export');
       if (saved == null || !mounted) return;

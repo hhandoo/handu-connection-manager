@@ -7,11 +7,11 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/utilities/cancellation.dart';
-import 'package:handu_connection_manager/domain/protocols/check_result.dart';
-import 'package:handu_connection_manager/features/protocols/http_check.dart';
-import 'package:handu_connection_manager/features/protocols/ssh_check.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/utilities/cancellation.dart';
+import 'package:handu_link/domain/protocols/check_result.dart';
+import 'package:handu_link/features/protocols/http_check.dart';
+import 'package:handu_link/features/protocols/ssh_check.dart';
 
 import '../support/test_sshd.dart';
 

@@ -3,12 +3,12 @@ import 'dart:io';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/startup_failure.dart';
-import 'package:handu_connection_manager/core/logging/app_logger.dart';
-import 'package:handu_connection_manager/core/logging/log_file.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/shared/widgets/common.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/startup_failure.dart';
+import 'package:handu_link/core/logging/app_logger.dart';
+import 'package:handu_link/core/logging/log_file.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/shared/widgets/common.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';

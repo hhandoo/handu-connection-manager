@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/services/ssh_config_parser.dart';
-import 'package:handu_connection_manager/features/connections/ssh_config_exporter.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/services/ssh_config_parser.dart';
+import 'package:handu_link/features/connections/ssh_config_exporter.dart';
 import 'package:path/path.dart' as p;
 
 class _FakeFs implements SshConfigFileSystem {

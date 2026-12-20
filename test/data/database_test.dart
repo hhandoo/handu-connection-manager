@@ -5,12 +5,12 @@ import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
-import 'package:handu_connection_manager/app/configuration/app_identity.dart';
-import 'package:handu_connection_manager/data/database/app_database.dart';
-import 'package:handu_connection_manager/data/database/database_opener.dart';
-import 'package:handu_connection_manager/data/migrations/migrations.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/data/repositories/drift_repositories.dart';
+import 'package:handu_link/app/configuration/app_identity.dart';
+import 'package:handu_link/data/database/app_database.dart';
+import 'package:handu_link/data/database/database_opener.dart';
+import 'package:handu_link/data/migrations/migrations.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/data/repositories/drift_repositories.dart';
 
 import 'generated/schema.dart';
 

@@ -1,8 +1,8 @@
 import 'dart:math';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/domain/protocols/reconnect_policy.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/domain/protocols/reconnect_policy.dart';
 
 void main() {
   const exact = ReconnectPolicy(maxAttempts: 10, jitter: 0);

@@ -5,15 +5,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
-import 'package:handu_connection_manager/app/app.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/features/settings/ui/settings_page.dart';
-import 'package:handu_connection_manager/core/platform/platform_info.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/connections/ui/import_dialogs.dart';
-import 'package:handu_connection_manager/shared/dialogs/app_dialogs.dart';
-import 'package:handu_connection_manager/shared/shell/app_shell.dart';
+import 'package:handu_link/app/app.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/features/settings/ui/settings_page.dart';
+import 'package:handu_link/core/platform/platform_info.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/connections/ui/import_dialogs.dart';
+import 'package:handu_link/shared/dialogs/app_dialogs.dart';
+import 'package:handu_link/shared/shell/app_shell.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
@@ -46,7 +46,7 @@ void main() {
   Future<void> shot(WidgetTester tester, String name) async {
     const dir = String.fromEnvironment('PHONE_SHOTS');
     if (dir.isEmpty) return;
-    await expectLater(find.byType(HanduConnectionManagerApp), matchesGoldenFile('$dir/$name.png'));
+    await expectLater(find.byType(HanduLinkApp), matchesGoldenFile('$dir/$name.png'));
   }
 
   /// Lets real file access finish, which fake time cannot do.

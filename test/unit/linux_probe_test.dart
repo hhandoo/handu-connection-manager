@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/security/command_policy.dart';
-import 'package:handu_connection_manager/domain/entities/server_metrics.dart';
-import 'package:handu_connection_manager/domain/services/linux_probe.dart';
+import 'package:handu_link/core/security/command_policy.dart';
+import 'package:handu_link/domain/entities/server_metrics.dart';
+import 'package:handu_link/domain/services/linux_probe.dart';
 
 List<String> lines(String s) => s.split('\n');
 

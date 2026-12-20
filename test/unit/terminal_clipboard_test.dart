@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/features/terminal/terminal_clipboard.dart';
+import 'package:handu_link/features/terminal/terminal_clipboard.dart';
 import 'package:xterm2/xterm.dart';
 
 KeyDownEvent _down(LogicalKeyboardKey key) =>

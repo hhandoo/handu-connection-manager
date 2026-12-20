@@ -3,18 +3,18 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/features/updates/update_providers.dart';
+import 'package:handu_link/features/updates/update_providers.dart';
 
-import 'package:handu_connection_manager/features/updates/update_service.dart';
+import 'package:handu_link/features/updates/update_service.dart';
 
 import 'fake_releases.dart';
 
-import 'package:handu_connection_manager/app/app.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
+import 'package:handu_link/app/app.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/ssh/ui/dialog_ssh_interaction.dart';
+import 'package:handu_link/features/terminal/workspace_controller.dart';
 
 import 'test_env.dart';
 
@@ -228,7 +228,7 @@ Future<TestEnv> pumpApp(
         releaseSourceProvider.overrideWithValue(releases),
         ...overrides,
       ],
-      child: HanduConnectionManagerApp(initialLocation: location),
+      child: HanduLinkApp(initialLocation: location),
     ),
   );
   await settle(tester);

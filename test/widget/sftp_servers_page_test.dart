@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/shared/dialogs/app_dialogs.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/shared/dialogs/app_dialogs.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';

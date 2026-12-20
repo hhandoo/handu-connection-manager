@@ -1,13 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/security/command_policy.dart';
-import 'package:handu_connection_manager/core/security/network_policy.dart';
-import 'package:handu_connection_manager/core/security/path_guard.dart';
-import 'package:handu_connection_manager/core/security/redaction.dart';
-import 'package:handu_connection_manager/core/security/shell.dart';
-import 'package:handu_connection_manager/core/security/validators.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/security/command_policy.dart';
+import 'package:handu_link/core/security/network_policy.dart';
+import 'package:handu_link/core/security/path_guard.dart';
+import 'package:handu_link/core/security/redaction.dart';
+import 'package:handu_link/core/security/shell.dart';
+import 'package:handu_link/core/security/validators.dart';
 import 'package:path/path.dart' as p;
 
 void main() {

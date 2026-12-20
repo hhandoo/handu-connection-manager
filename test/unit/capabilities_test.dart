@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/platform/capabilities.dart';
+import 'package:handu_link/core/platform/capabilities.dart';
 
 void main() {
   CapabilityRegistry registry(HostOs os, {Set<String> files = const {}, Map<String, String>? env}) =>

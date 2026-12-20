@@ -99,7 +99,7 @@ jobs:
           for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg' '*.apk'; do
             compgen -G "$pattern" > /dev/null || { echo "::error::No $pattern was built"; exit 1; }
           done
-          sha256sum handu-connection-manager-* > SHA256SUMS
+          sha256sum handu-link-* > SHA256SUMS
           cat SHA256SUMS
       - name: Publish
         env:

@@ -95,8 +95,12 @@ class BackupService {
   final TerminalProfileRepository terminalProfiles;
   final SecretStore secrets;
 
-  static const plainFormat = 'handu-connection-manager-export';
-  static const encryptedFormat = 'handu-connection-manager-encrypted';
+  static const plainFormat = 'handu-link-export';
+  static const encryptedFormat = 'handu-link-encrypted';
+
+  /// The formats that releases up to 0.3.1 wrote; their files still import.
+  static const _plainFormats = {plainFormat, 'handu-connection-manager-export'};
+  static const _encryptedFormats = {encryptedFormat, 'handu-connection-manager-encrypted'};
 
   Future<String> export(ExportOptions options) async {
     final hasPass = options.passphrase != null && options.passphrase!.isNotEmpty;
@@ -160,7 +164,7 @@ class BackupService {
 
   static bool isEncrypted(String content) {
     try {
-      return (jsonDecode(content) as Map<String, Object?>)['format'] == encryptedFormat;
+      return _encryptedFormats.contains((jsonDecode(content) as Map<String, Object?>)['format']);
     } on Object {
       return false;
     }
@@ -193,7 +197,7 @@ class BackupService {
     } on Object {
       throw AppException(FailureKind.validation, 'The file is not a valid export.');
     }
-    if (doc['format'] != encryptedFormat) {
+    if (!_encryptedFormats.contains(doc['format'])) {
       throw AppException(FailureKind.validation, 'The file is not an encrypted export.');
     }
     final kdf = doc['kdf']! as Map<String, Object?>;
@@ -258,7 +262,9 @@ class BackupService {
     } on Object {
       throw AppException(FailureKind.validation, 'The file is not valid JSON.');
     }
-    if (doc['format'] != plainFormat) throw AppException(FailureKind.validation, 'Not a ${AppIdentity.name} export.');
+    if (!_plainFormats.contains(doc['format'])) {
+      throw AppException(FailureKind.validation, 'Not a ${AppIdentity.name} export.');
+    }
     if ((doc['version'] as num?)?.toInt() != 1) {
       throw AppException(FailureKind.unsupported, 'Unsupported export version.');
     }

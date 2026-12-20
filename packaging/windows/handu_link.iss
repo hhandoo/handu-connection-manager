@@ -1,11 +1,11 @@
 ; Inno Setup 6 script. Build from the repository root after
 ; `flutter build windows --release`:
-;   iscc /DAppVersion=1.0.0 packaging\windows\handu_connection_manager.iss
+;   iscc /DAppVersion=1.0.0 packaging\windows\handu_link.iss
 #ifndef AppVersion
   #define AppVersion "0.0.0"
 #endif
 #define AppName "handuLINK"
-#define AppExe "handu_connection_manager.exe"
+#define AppExe "handu_link.exe"
 
 [Setup]
 ; Never change AppId: it identifies the installation for upgrades.
@@ -23,7 +23,7 @@ ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SourceDir=..\..
 OutputDir=dist
-OutputBaseFilename=handu-connection-manager-{#AppVersion}-windows-x64-setup
+OutputBaseFilename=handu-link-{#AppVersion}-windows-x64-setup
 SetupIconFile=windows\runner\resources\app_icon.ico
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
@@ -32,6 +32,10 @@ WizardStyle=modern
 
 [Tasks]
 Name: "desktopicon"; Description: "{cm:CreateDesktopIcon}"; Flags: unchecked
+
+[InstallDelete]
+; The program file of releases up to 0.3.1, when upgrading one of them.
+Type: files; Name: "{app}\handu_connection_manager.exe"
 
 [Files]
 Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs

@@ -1,13 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/utilities/cancellation.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/interfaces/repositories.dart';
-import 'package:handu_connection_manager/domain/protocols/reconnect_policy.dart';
-import 'package:handu_connection_manager/features/server_monitoring/metrics_collector.dart';
-import 'package:handu_connection_manager/features/server_monitoring/server_monitor.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/utilities/cancellation.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/interfaces/repositories.dart';
+import 'package:handu_link/domain/protocols/reconnect_policy.dart';
+import 'package:handu_link/features/server_monitoring/metrics_collector.dart';
+import 'package:handu_link/features/server_monitoring/server_monitor.dart';
 
 const _linux = HostFacts(kernelName: 'Linux', cpuCount: 2, pageSize: 4096, clockTicks: 100, users: {0: 'root'});
 

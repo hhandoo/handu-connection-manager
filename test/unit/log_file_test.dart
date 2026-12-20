@@ -2,9 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/logging/app_logger.dart';
-import 'package:handu_connection_manager/core/logging/log_file.dart';
-import 'package:handu_connection_manager/core/security/redaction.dart';
+import 'package:handu_link/core/logging/app_logger.dart';
+import 'package:handu_link/core/logging/log_file.dart';
+import 'package:handu_link/core/security/redaction.dart';
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 

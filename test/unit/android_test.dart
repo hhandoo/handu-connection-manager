@@ -1,11 +1,11 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/platform/platform_info.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/sftp/file_source.dart';
-import 'package:handu_connection_manager/features/terminal/background_sessions.dart';
-import 'package:handu_connection_manager/features/terminal/terminal_session.dart';
+import 'package:handu_link/core/platform/platform_info.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/sftp/file_source.dart';
+import 'package:handu_link/features/terminal/background_sessions.dart';
+import 'package:handu_link/features/terminal/terminal_session.dart';
 
 void main() {
   test('Ctrl on the key bar turns a typed character into its control character', () {

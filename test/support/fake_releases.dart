@@ -1,7 +1,7 @@
 import 'dart:io';
 
-import 'package:handu_connection_manager/features/updates/update_model.dart';
-import 'package:handu_connection_manager/features/updates/update_service.dart';
+import 'package:handu_link/features/updates/update_model.dart';
+import 'package:handu_link/features/updates/update_service.dart';
 
 /// A release source with no releases, which opens no connection.
 class NoReleases implements ReleaseSource {

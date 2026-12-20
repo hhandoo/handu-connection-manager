@@ -1,17 +1,17 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/core/errors/app_exception.dart';
-import 'package:handu_connection_manager/core/utilities/cancellation.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/domain/protocols/check_result.dart';
-import 'package:handu_connection_manager/domain/protocols/protocol.dart';
-import 'package:handu_connection_manager/features/endpoints/endpoint_service.dart';
-import 'package:handu_connection_manager/features/protocols/check_support.dart';
-import 'package:handu_connection_manager/features/protocols/connection_check.dart';
-import 'package:handu_connection_manager/features/protocols/http_check.dart';
-import 'package:handu_connection_manager/features/protocols/ssh_check.dart';
-import 'package:handu_connection_manager/features/ssh/ssh_target.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/core/utilities/cancellation.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/domain/protocols/check_result.dart';
+import 'package:handu_link/domain/protocols/protocol.dart';
+import 'package:handu_link/features/endpoints/endpoint_service.dart';
+import 'package:handu_link/features/protocols/check_support.dart';
+import 'package:handu_link/features/protocols/connection_check.dart';
+import 'package:handu_link/features/protocols/http_check.dart';
+import 'package:handu_link/features/protocols/ssh_check.dart';
+import 'package:handu_link/features/ssh/ssh_target.dart';
 
 import '../support/test_env.dart';
 

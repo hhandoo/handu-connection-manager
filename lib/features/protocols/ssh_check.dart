@@ -16,7 +16,7 @@ import 'check_support.dart';
 class SshCheck {
   SshCheck({this.timeout = const Duration(seconds: 10), DateTime Function()? now}) : _now = now ?? DateTime.now;
 
-  static const identification = 'SSH-2.0-HanduConnectionManager_Check';
+  static const identification = 'SSH-2.0-handuLINK_Check';
 
   /// How much a server may send before its identification line.
   static const _maxPreamble = 8192;

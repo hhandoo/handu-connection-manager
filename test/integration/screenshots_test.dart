@@ -11,15 +11,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
-import 'package:handu_connection_manager/app/app.dart';
-import 'package:handu_connection_manager/app/providers.dart';
-import 'package:handu_connection_manager/app/router.dart';
-import 'package:handu_connection_manager/domain/entities/entities.dart';
-import 'package:handu_connection_manager/features/ssh/ui/dialog_ssh_interaction.dart';
-import 'package:handu_connection_manager/features/terminal/terminal_session.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_controller.dart';
-import 'package:handu_connection_manager/features/terminal/workspace_model.dart';
-import 'package:handu_connection_manager/features/updates/update_providers.dart';
+import 'package:handu_link/app/app.dart';
+import 'package:handu_link/app/providers.dart';
+import 'package:handu_link/app/router.dart';
+import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/ssh/ui/dialog_ssh_interaction.dart';
+import 'package:handu_link/features/terminal/terminal_session.dart';
+import 'package:handu_link/features/terminal/workspace_controller.dart';
+import 'package:handu_link/features/terminal/workspace_model.dart';
+import 'package:handu_link/features/updates/update_providers.dart';
 import 'package:xterm2/xterm.dart' show TerminalView;
 
 import '../support/fake_releases.dart';
@@ -108,11 +108,11 @@ void main() {
                 const AppSettings(monitoredServers: ['live'], monitorIntervalSeconds: 2),
               ),
             ],
-            child: const HanduConnectionManagerApp(initialLocation: '/connections'),
+            child: const HanduLinkApp(initialLocation: '/connections'),
           ),
         ),
       );
-      final container = ProviderScope.containerOf(tester.element(find.byType(HanduConnectionManagerApp)));
+      final container = ProviderScope.containerOf(tester.element(find.byType(HanduLinkApp)));
       final workspace = container.read(workspaceProvider.notifier);
       await until(() => find.text('build-server').evaluate().isNotEmpty, 'the connection list');
       await shot('connections');

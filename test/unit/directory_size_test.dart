@@ -2,7 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_connection_manager/features/sftp/directory_size.dart';
+import 'package:handu_link/features/sftp/directory_size.dart';
 import 'package:path/path.dart' as p;
 
 /// A folder tree in memory. A folder listed in [denied] cannot be read.
