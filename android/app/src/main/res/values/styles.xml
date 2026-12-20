@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- Shown from the tap on the icon until Flutter draws its first frame.
-         Dark in both modes because the app's default theme is dark. -->
+    <!-- Shown from the tap on the icon until Flutter draws its first frame:
+         the logo on the app's dark background (Android 12 and later use
+         values-v31/styles.xml). Dark in both modes because the app's default
+         theme is dark. -->
     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
-        <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:windowBackground">@drawable/launch_background</item>
     </style>
     <!-- Behind the Flutter UI while it runs, for example during rotation. -->
     <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">

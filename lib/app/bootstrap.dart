@@ -25,6 +25,7 @@ import 'app.dart';
 import 'configuration/app_identity.dart';
 import 'providers.dart';
 import 'router.dart';
+import 'splash.dart';
 import 'startup_failure.dart';
 
 final _log = Logger('bootstrap');
@@ -47,9 +48,12 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
     return true;
   };
 
-  await _setupWindow();
+  // The window is set up (size, place, title bar) before anything is drawn,
+  // and its first frame is the splash, logo included.
+  await Future.wait([_setupWindow(), Splash.prepare()]);
+  final splash = Splash.show();
   try {
-    await _start(dataDirectory);
+    await _start(dataDirectory, splash);
   } on Object catch (e, st) {
     // Never leave the user with a blank window.
     _log.failure('Startup failed', error: e, stackTrace: st);
@@ -57,11 +61,11 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
     final logFile = AppLogging.file;
     if (logFile != null) await logFile.flush();
     final written = logFile != null && logFile.isActive;
-    runApp(StartupFailureApp(error: e, logPath: written ? logFile.path : null));
+    await splash.finish(StartupFailureApp(error: e, logPath: written ? logFile.path : null));
   }
 }
 
-Future<void> _start(Directory? dataDirectory) async {
+Future<void> _start(Directory? dataDirectory, Splash splash) async {
   final dataDir = dataDirectory ?? await getApplicationSupportDirectory();
   if (dataDirectory == null && PlatformInfo.isWindows) {
     try {
@@ -117,7 +121,7 @@ Future<void> _start(Directory? dataDirectory) async {
   }
   _log.event('Started', {'version': version, 'os': Platform.operatingSystem});
 
-  runApp(
+  await splash.finish(
     ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(opened.database),

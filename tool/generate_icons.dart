@@ -10,6 +10,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_link/app/splash.dart' show splashLogoSize;
 
 /// The logo every icon is made from: the 512 px PNG of the favicon package
 /// in `assets/branding`.
@@ -85,6 +86,9 @@ void main() {
         File('$dir/ic_launcher.png').writeAsBytesSync(await _render(logo, (48 * scale).round()));
         File('$dir/ic_launcher_foreground.png')
             .writeAsBytesSync(await _render(logo, (108 * scale).round(), inset: 0.2));
+        // The splash screen's logo, as big as lib/app/splash.dart draws it.
+        final splash = Directory('android/app/src/main/res/drawable-$density')..createSync();
+        File('${splash.path}/splash_logo.png').writeAsBytesSync(await _render(logo, (splashLogoSize * scale).round()));
       }
     });
   });
