@@ -69,7 +69,7 @@ void main() {
       );
       expect(File(at('README.md')).readAsStringSync(), 'upper');
       expect(File(at('readme.md')).readAsStringSync(), 'lower');
-    });
+    }, skip: Platform.isLinux ? false : 'needs a file system that tells names apart by case');
 
     test('refuses a second name of the same file', () async {
       File(at('a')).writeAsStringSync('x');

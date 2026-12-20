@@ -610,7 +610,7 @@ if tmp=\$(mktemp -d ${_q('$folder.new.XXXXXX')}) && tar -xzf ${_q(archive)} -C "
 fi
 rm -rf -- ${_q(download)}
 ${_failed(marker)}
-${_relaunch(p.join(folder, 'handu_link'))}''';
+${_relaunch(p.posix.join(folder, 'handu_link'))}''';
 
   /// Copies the app in the disk [image] over the app [bundle], putting the
   /// old one back if that fails, and creates [marker] when anything failed.
