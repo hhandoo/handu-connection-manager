@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
@@ -6,6 +7,7 @@ import 'package:handu_link/core/errors/app_exception.dart';
 import 'package:handu_link/core/utilities/cancellation.dart';
 import 'package:handu_link/domain/entities/execution_policy.dart';
 import 'package:handu_link/domain/entities/server_metrics.dart';
+import 'package:handu_link/domain/services/linux_probe.dart';
 import 'package:handu_link/domain/services/server_readings.dart';
 import 'package:handu_link/features/remote/command_runner.dart';
 import 'package:handu_link/features/remote/local_process_runner.dart';
@@ -104,6 +106,51 @@ void main() {
     final s = await collector(runner).snapshot({ProbeSection.load});
     expect(s.load, isNull);
     expect(s.problems, ['The load average could not be read.']);
+  });
+
+  test('a long process list is read off the window\'s thread, and read in full', () async {
+    const count = 6000;
+    String answer(String nonce) => [
+      '@@hcm-$nonce:uptime',
+      '86400.00 100000.00',
+      '@@hcm-$nonce:stat',
+      'cpu  100 0 100 1000 0 0 0 0 0 0',
+      '@@hcm-$nonce:procstat',
+      for (var pid = 1; pid <= count; pid++)
+        '$pid (worker $pid) S 1 $pid $pid 0 -1 4194560 100 0 0 0 ${pid % 97} ${pid % 13} 0 0 20 0 1 0 '
+            '${1000 + pid} 10485760 ${200 + pid % 50} 18446744073709551615 1 1 0 0 0 0 0 0 0 0 0 0 17 0 0 0 0 0 0',
+      '@@hcm-$nonce:procuid',
+      for (var pid = 1; pid <= count; pid++) '${pid % 3 * 1000} /proc/$pid',
+      '@@hcm-$nonce:end',
+    ].join('\n');
+    final runner = _ScriptedRunner(
+      (script) => (answer(RegExp(r'@@hcm-([a-z0-9]+):uptime').firstMatch(script)!.group(1)!), ''),
+    );
+    // How long reading it takes on this thread, for comparison.
+    final parsing = Stopwatch()..start();
+    LinuxProbe.parseSnapshot(answer('abcdefgh12345678'), 'abcdefgh12345678', {
+      ProbeSection.processes,
+    }, at: DateTime(2026));
+    final onThisThread = parsing.elapsedMilliseconds;
+
+    // A timer stands in for the window's frames: it must keep firing.
+    var longestGap = 0;
+    final gap = Stopwatch()..start();
+    final frames = Timer.periodic(const Duration(milliseconds: 4), (_) {
+      longestGap = max(longestGap, gap.elapsedMilliseconds);
+      gap.reset();
+    });
+    final s = await collector(runner, policy: ExecutionPolicy.readOnly).snapshot({ProbeSection.processes});
+    frames.cancel();
+    longestGap = max(longestGap, gap.elapsedMilliseconds);
+
+    expect(s.processes, hasLength(count));
+    expect(s.processes!.last.name, 'worker $count');
+    expect(s.processes!.last.uid, count % 3 * 1000);
+    expect(s.problems, isEmpty);
+    if (onThisThread > 80) {
+      expect(longestGap, lessThan(onThisThread ~/ 2), reason: 'reading took $onThisThread ms on this thread');
+    }
   });
 
   test('other systems are reported as not supported', () async {

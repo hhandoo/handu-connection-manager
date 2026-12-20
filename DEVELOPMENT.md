@@ -53,7 +53,7 @@ Elsewhere, install OpenSSH server or point `SSHD_ROOT` at a folder that contains
 `usr/sbin/sshd` and `usr/lib/openssh`.
 
 A server without root cannot check passwords, so successful password login is
-tested only when these are set (CI does this):
+tested only when these are set (the release workflow does this):
 
 ```bash
 SSH_TEST_HOST=127.0.0.1 SSH_TEST_PORT=2222 SSH_TEST_USER=someone SSH_TEST_PASSWORD=… flutter test test/integration/password_auth_test.dart

@@ -9,7 +9,6 @@ import 'package:xterm2/xterm.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
-import '../../core/platform/platform_info.dart';
 import '../../domain/protocols/reconnect_policy.dart';
 import '../ssh/connection_manager.dart';
 import '../ssh/ssh_connection.dart';
@@ -92,14 +91,11 @@ class TerminalSession extends ChangeNotifier {
     terminal.onBell = () => onBell?.call();
     terminal.onOutput = (data) => _sendToRemote(_applySticky(data));
     terminal.onResize = (w, h, pw, ph) {
-      // The Android keyboard slides in over many frames. Tell the server the
-      // final size once instead of making it redraw for each.
+      // Dragging the window's edge, the sidebar sliding and the Android
+      // keyboard resize the view over many frames. Tell the server the final
+      // size once instead of making it redraw the screen for each.
       _resizeTimer?.cancel();
-      if (PlatformInfo.isAndroid) {
-        _resizeTimer = Timer(const Duration(milliseconds: 120), () => _shell?.resizeTerminal(w, h, pw, ph));
-      } else {
-        _shell?.resizeTerminal(w, h, pw, ph);
-      }
+      _resizeTimer = Timer(const Duration(milliseconds: 120), () => _shell?.resizeTerminal(w, h, pw, ph));
       _size = (w, h);
       // Resizing happens during layout, when widgets may not be rebuilt.
       scheduleMicrotask(() {

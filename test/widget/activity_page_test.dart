@@ -1,8 +1,10 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/router.dart';
 import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/activity/activity_page.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
@@ -32,6 +34,19 @@ void main() {
     await tester.tap(find.text('Close'));
     await settle(tester);
     expect(find.text('Copy'), findsNothing);
+
+    // The category filter offers only what the app records: no Jobs (removed
+    // after 0.3.0) and no categories of modules that don't exist yet.
+    await tester.tap(find.text('All categories'));
+    await settle(tester);
+    expect(find.text('File transfers'), findsOneWidget);
+    for (final unused in ['Jobs', 'Commands', 'Services', 'Containers', 'Databases', 'Automation']) {
+      expect(find.text(unused), findsNothing, reason: unused);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    expect(activityFilterCategories, isNot(contains(ActivityCategory.job)));
+    expect(activityFilterCategories, contains(ActivityCategory.system));
+    await settle(tester);
 
     // Turning recording off says so on the page.
     final container = ProviderScope.containerOf(rootNavigatorKey.currentContext!);

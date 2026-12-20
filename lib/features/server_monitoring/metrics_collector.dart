@@ -1,3 +1,4 @@
+import 'dart:isolate';
 import 'dart:math';
 
 import '../../core/errors/app_exception.dart';
@@ -88,7 +89,17 @@ class ShellMetricsCollector implements MetricsCollector {
     final nonce = _nonce();
     final limit = sections.contains(ProbeSection.processes) ? 8 << 20 : 1 << 20;
     final result = await _run(LinuxProbe.snapshotScript(nonce, sections), snapshotTimeout, limit, cancel);
-    return LinuxProbe.parseSnapshot(result.stdout, nonce, sections, at: _clock());
+    final at = _clock();
+    if (!sections.contains(ProbeSection.processes)) {
+      return LinuxProbe.parseSnapshot(result.stdout, nonce, sections, at: at);
+    }
+    // Every process's line is read: tens of milliseconds on a busy server,
+    // every few seconds while the list is open, so not on the window's thread.
+    final output = result.stdout;
+    return Isolate.run(
+      () => LinuxProbe.parseSnapshot(output, nonce, sections, at: at),
+      debugName: 'Reading the process list',
+    );
   }
 
   Future<CommandResult> _run(String script, Duration timeout, int limit, CancellationToken? cancel) async {

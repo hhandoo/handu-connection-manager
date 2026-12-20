@@ -1,11 +1,11 @@
 # Development status
 
-Last updated: 2026-12-13, version 0.2.0.
+Last updated: 2026-12-20, version 0.3.2.
 
 **Summary:** every feature below is implemented on Linux, macOS, Windows and
 Android. Linux and Android have been used by hand as well as tested. The macOS
 and Windows builds pass their tests and package in CI, but nobody has used them
-on a real computer yet. Released versions: 0.1.0 and 0.2.0
+on a real computer yet. Released versions: 0.1.0 to 0.3.2
 ([releases](https://github.com/hhandoo/handu-link/releases)).
 
 Work toward the infrastructure workstation ([PRODUCT_VISION.md](PRODUCT_VISION.md))
@@ -70,7 +70,7 @@ OpenSSH server.
 | --- | --- |
 | Local-only: inventory of every network call, offline start with sockets trapped, local-endpoint policy | Tested |
 | Shell quoting, input validators, command risk classification, path guard against `../` in downloads | Tested |
-| Platform capabilities (Settings → Platform) | Tested |
+| Platform capabilities (Settings → Platform support) | Tested |
 | Running commands over SSH: output limits, time limits, cancel, sudo with a password that never appears on a command line; a stopped command's process group is killed on the server | Tested against OpenSSH with a stand-in `sudo` |
 | Database version 2 with a copy of the old database before upgrading | Tested: every v1 row kept, three copies kept |
 | Activity history: recording, search, filters, details, CSV and JSON export, retention, off switch | Tested (unit, widget, OpenSSH) |
@@ -85,7 +85,7 @@ OpenSSH server.
 | Log file: the redacted log also goes to `logs/` in the data folder, at most 3 files of 1 MB; Diagnostics shows earlier sessions, can turn the file off and delete it; the report includes earlier sessions and leaves the computer only when copied or saved | Tested (unit, widget with real files); looked at in light and dark. Not yet checked by hand after a real crash |
 | Redaction of long texts: a 20 KB hex dump took 3 s (time grew with the square of the length); now milliseconds, and a log record redacts at most 32,000 characters | Tested (unit) |
 | Commands from the app, per saved server: ask before changes (default), read-only, or off. An import never loosens a server's setting | Tested (unit). Since background jobs were removed after 0.3.0, the Server Monitor is the only feature that runs commands outside a terminal |
-| Fixed: on a phone that opened on a page without a connection list (Snippets, Settings), "Run in the background" said "Save a connection first." and the command palette listed no connections or snippets the first time; both now read the saved lists from the database. The palette problem was in 0.1.0 | Tested (phone widget tests) |
+| Fixed: on a phone that opened on a page without a connection list (Snippets, Settings), the command palette listed no connections or snippets the first time; it now reads the saved lists from the database. The problem was in 0.1.0 | Tested (phone widget tests) |
 
 ## Phase 2 (released in 0.2.0)
 
@@ -101,7 +101,7 @@ OpenSSH server.
 | Names that other people on a server choose cannot pass for other entries: a program that renames itself with a line break cannot pose as another process or hide one, and a FUSE mount point cannot add a made-up disk row. Text from servers (process names, mount points, SSH greetings, HTTP status text) is shown without control characters or characters that reorder text | Tested (unit, and a process renamed on this computer) |
 
 Recorded activity: connections, drops and failed logins, host key decisions,
-transfers, port forwards, jobs, credential and key changes, connection changes,
+transfers, port forwards, credential and key changes, connection changes,
 export, import and database backup, endpoint changes and checks, reachability
 checks, and certificates trusted or forgotten. Typed terminal input is never
 recorded.

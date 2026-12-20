@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/app/providers.dart';
@@ -78,6 +80,17 @@ void main() {
     expect(find.text('Media library'), findsOneWidget, reason: 'listed even with no SSH connections');
     expect(find.text('Welcome to handuLINK'), findsNothing);
     expectNoOverflow(tester);
+    await finish(tester, env);
+  });
+
+  testApp('the welcome page shows only once the saved connections are read', (tester) async {
+    final connections = StreamController<List<ConnectionProfile>>();
+    addTearDown(connections.close);
+    final env = await pumpApp(tester, overrides: [connectionsProvider.overrideWith((ref) => connections.stream)]);
+    expect(find.text('Welcome to handuLINK'), findsNothing, reason: 'still reading them');
+    connections.add(const []);
+    await settle(tester);
+    expect(find.text('Welcome to handuLINK'), findsOneWidget, reason: 'there are none');
     await finish(tester, env);
   });
 }

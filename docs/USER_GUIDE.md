@@ -88,9 +88,9 @@ In a connection's editor:
 | Jump host | Connect through another saved server first (like `ssh -J`). Jump hosts can be chained |
 | Startup command | Runs as soon as the terminal opens, for example `cd /var/www && git status` |
 | Keep-alive | How often to tell the server you're still there, so idle connections aren't dropped |
-| Compression | Useful on slow links; costs some processor time |
+| Request compression | Saved and written to an exported ssh_config, but it has no effect yet: the SSH library the app uses does not support compression |
 | Terminal profile | Font, size, colours and cursor for this server |
-| Command policy | What the app may run on this server outside a terminal (the Server Monitor): ask before changes (the default), read-only, or nothing |
+| Commands from the app | What the app may run on this server outside a terminal (the Server Monitor): Ask before changes (the default), Read-only, or Off |
 
 **Check reachability** (in a connection's menu) tests whether the server
 answers, and how fast, without logging in.
@@ -154,8 +154,13 @@ for when every server you use is already known.
 - **Split panes**: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> splits right,
   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> splits down. Panes on the same
   server share one connection, so splitting is instant and doesn't log in again.
+- **Picking up where you left off**: with Settings → General → On startup set
+  to **Restore previous workspace**, your tabs reopen and every server is
+  reconnected at once. A passphrase or password several of them share is asked
+  for once, and so is a new host key they all present.
 - **Find**: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> searches the output,
-  with match case, whole word and regular expressions.
+  with match case, whole word and regular expressions. In a long scrollback the
+  search runs once you pause typing; <kbd>Enter</kbd> searches at once.
 - **Copy and paste** work like a desktop terminal:
   - With text selected, <kbd>Ctrl</kbd>+<kbd>C</kbd> copies it and clears the
     selection. With nothing selected, <kbd>Ctrl</kbd>+<kbd>C</kbd> interrupts the
@@ -227,13 +232,16 @@ connection.
   permissions** or **copy its path**.
 - Type a path into the address bar to jump to it. The eye button shows hidden
   files.
+- Each pane remembers its folder: go to another page and back, and both panes
+  are where you left them. The house button goes back to the start folder.
 
 ### Transfers
 
 The **transfer panel** at the bottom shows each transfer's percentage, speed
 and time left. Filter it by running, queued, completed or failed; cancel a
 transfer, retry one that failed, or clear finished ones. Settings → SFTP &
-transfers sets how many run at once.
+transfers sets how many run at once. While files arrive, the pane they go to
+is updated a few times a second, and once more when the last one is done.
 
 ### Folder sizes
 
@@ -309,7 +317,7 @@ installed on the server, and nothing runs there while the page is closed.
 3. **Live** shows the last 15 minutes. **1 hour** to **7 days** show the saved
    history; Settings → Backup & data sets how long it is kept.
 4. **Compare** puts several servers on the same charts. **Export** saves the
-   figures as CSV or JSON.
+   figures as CSV, JSON or a Markdown summary.
 
 Every chart has a table view (the grid button), and can be read with the
 keyboard. The monitor reads every 5 seconds by default; the menu at the top
@@ -334,9 +342,9 @@ Grafana…) so you can check them and open them in your browser.
 ## Activity
 
 **Activity** is a history of what happened: connections and sign-ins, host
-key decisions, file transfers, tunnels, commands and changes to your
-credentials, keys and configuration. Search it, filter it by server or
-type, and export it as CSV or JSON. Settings → Backup & data sets how long it
+key decisions, file transfers, tunnels, endpoint and reachability checks,
+and changes to your credentials, keys and configuration. Search it, filter
+it by server or type, and export it as CSV or JSON. Settings → Backup & data sets how long it
 is kept, or turns it off.
 
 ## Backups, export and moving to a new computer
@@ -362,7 +370,7 @@ of the old one first.
 | General | What opens at start-up, the command palette key, automatic reconnect |
 | Appearance | Light, dark or system theme (also in the top bar), the title bar, accent colour, sidebar density |
 | Terminal | Terminal profiles, bell, copy on select, <kbd>Ctrl</kbd>+<kbd>V</kbd>, paste confirmation |
-| SSH | Default port and user, timeouts, keep-alive, compression, host key policy |
+| SSH | Default port and user, connect timeout, keep-alive, unknown host keys, OpenSSH config import |
 | SFTP & transfers | Default conflict policy, modification times, hidden files, transfers at once |
 | Security | Where secrets are stored, app lock with a passphrase, and auto-lock time |
 | Backup & data | Where the database is, export, import, database backups, how long history is kept |
@@ -382,6 +390,11 @@ resize it.
 
 If you prefer your system's title bar and buttons, choose
 **Settings → Appearance → Title bar → System**.
+
+While the app starts, the window shows its logo; the app fades in as soon
+as it is ready. Closing the window takes it off the screen at once: servers
+are told that your connections are ending, and the app does not wait for
+their answer.
 
 ## Updates
 
@@ -429,7 +442,7 @@ On a Mac, read <kbd>⌘</kbd> for <kbd>Ctrl</kbd>+<kbd>Shift</kbd>.
 | Close pane | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>W</kbd> |
 | Split right | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> |
 | Split down | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> (Mac: <kbd>⌘</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd>) |
-| Next / previous tab | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> |
+| Next / previous tab | <kbd>Ctrl</kbd>+<kbd>Tab</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>Tab</kbd> (Mac: <kbd>⌃</kbd>+<kbd>Tab</kbd> / <kbd>⌃</kbd>+<kbd>⇧</kbd>+<kbd>Tab</kbd>) |
 | Next / previous pane | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>]</kbd> / <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>[</kbd> |
 | Find in terminal | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> |
 | Copy / paste / select all (terminal) | <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>C</kbd> / <kbd>V</kbd> / <kbd>A</kbd> |

@@ -17,11 +17,14 @@ new version.
 | Branch | Purpose | Runs |
 | --- | --- | --- |
 | `main` | Default branch. Every merge publishes a release | Release workflow: tests, builds for all four systems, publishes |
-| `dev` | Day-to-day development: push changes here | Nothing |
+| `dev` | Day-to-day development: push changes here | Nothing, ever |
 
 The cycle: push to `dev`, open a pull request from `dev` into `main`, and merge
-it. The pull request runs the CI checks on all four systems, so a broken build
-shows before it reaches `main`; merging publishes the release.
+it. Merging publishes the release. GitHub Actions run only on `main`: not on
+`dev`, and not for the pull request. So run the checks on your computer before
+merging (`dart format`, `flutter analyze`, `flutter test`). On `main`, the
+release workflow tests and builds everything again, and if anything fails,
+nothing is published.
 
 ## Every release
 
@@ -32,15 +35,14 @@ macOS and Android, and, if all of that succeeds, tags the commit and publishes
 the release. Installed copies then offer it through the in-app updater.
 
 - To start a new minor or major version, raise `version:` in `pubspec.yaml`
-  (for example to `0.3.0`) in the push, or run `tool/release.sh 0.3.0` on
-  `main`: a version higher than the latest release is used as it is.
+  on `dev` (for example to `0.4.0`) and merge it into `main` with the pull
+  request: a version higher than the latest release is used as it is.
 - Pushes that change only documentation (`*.md`, `docs/`) publish nothing,
   nor does a commit whose message contains `[skip release]`.
-- Pushes to `dev` (or any branch but `main`) run no workflow. Pull requests
-  into `main` are tested and built on all four systems
-  (`.github/workflows/ci.yml`), but their installers are not kept and nothing
-  is published. Pushing a `v…` tag does nothing either: the workflow creates
-  the tags itself.
+- Pushes to `dev` (or any branch but `main`) and pull requests run no
+  workflow. `.github/workflows/ci.yml` holds the test and build jobs, and only
+  the release workflow on `main` starts them. Pushing a `v…` tag does nothing
+  either: the workflow creates the tags itself.
 - To retry a release, run the Release workflow by hand on `main` (Actions →
   Release → Run workflow). It refuses any other branch.
 
@@ -50,9 +52,9 @@ The workflows refuse to release anything but `main`, but anyone with write
 access could still publish a release by hand on the Releases page, and the
 app would offer it. In **Settings → Rules → Rulesets** on GitHub:
 
-1. Add a branch ruleset for `main`: require a pull request and the CI checks
-   (Analyze and test, build-linux, build-windows, build-macos, build-android),
-   and block force pushes and deletion.
+1. Add a branch ruleset for `main`: require a pull request, and block force
+   pushes and deletion. (Do not require status checks: pull requests run no
+   workflow, so they would never arrive.)
 2. Optionally, add a tag ruleset for `v*` that blocks updates and deletion,
    so a published version's tag can never be moved to other code. (Do not
    restrict creation unless GitHub Actions can bypass the rule: the release
@@ -96,6 +98,7 @@ about once a day and offer the new version. For that to keep working:
   refuses the update.
 - Never change the Windows installer's `AppId`.
 
-Copies released before the updater existed (0.1.0) cannot check for updates:
-their users install the new version once by hand, over the old one. Their
-data is kept, and the database is upgraded with a copy made first.
+Copies of 0.3.1 and earlier cannot install current releases on their own
+(0.1.0 had no updater; later ones look for the file names used before the
+rename): their users install the new version once by hand, over the old
+one. Their data is kept, and the database is upgraded with a copy made first.

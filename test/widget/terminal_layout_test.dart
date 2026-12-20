@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -9,6 +10,7 @@ import 'package:handu_link/features/ssh/ssh_connector.dart';
 import 'package:handu_link/features/ssh/ssh_interaction.dart';
 import 'package:handu_link/features/ssh/ssh_target.dart';
 import 'package:handu_link/features/terminal/ui/terminal_workspace.dart';
+import 'package:handu_link/shared/shell/app_shortcuts.dart';
 import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:handu_link/features/terminal/workspace_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -93,5 +95,138 @@ void main() {
         await finish(tester, env);
       }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
     }
+  }
+
+  testWidgets('only terminals on screen follow the window\'s size; the others catch up once shown', (tester) async {
+    final env = await pumpApp(
+      tester,
+      size: desktop,
+      location: '/terminal',
+      overrides: [sshConnectorProvider.overrideWithValue(_PendingConnector())],
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(TerminalWorkspace)));
+    final workspace = container.read(workspaceProvider.notifier);
+    const target = SshTarget(label: 'server', host: 'server.example.com', username: 'u');
+    final behind = workspace.openTarget(target);
+    final behindTab = workspace.state.activeTabId!;
+    await settle(tester);
+    rootNavigatorKey.currentContext!.go('/terminal');
+    await settle(tester);
+    final front = workspace.openTarget(target);
+    await settle(tester);
+    final (behindWidth, _) = behind.size;
+    final (frontWidth, _) = front.size;
+    expect(behindWidth, frontWidth);
+
+    // Dragging the window narrower over several frames.
+    final sizes = <(int, int)>{};
+    for (var width = 1300.0; width >= 1000; width -= 60) {
+      await tester.binding.setSurfaceSize(Size(width, desktop.height));
+      tester.view.physicalSize = Size(width, desktop.height);
+      await tester.pump();
+      sizes.add(behind.size);
+    }
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    await settle(tester);
+    expect(front.size.$1, lessThan(frontWidth), reason: 'the terminal on screen follows');
+    expect(sizes, {(behindWidth, behind.size.$2)}, reason: 'the one behind it is not laid out meanwhile');
+
+    // Shown again, it takes the window's size at once.
+    workspace.activateTab(behindTab);
+    await tester.pump();
+    expect(behind.size, front.size);
+
+    // While another page covers the terminals, none of them is resized.
+    rootNavigatorKey.currentContext!.go('/settings');
+    await settle(tester);
+    final covered = behind.size;
+    await tester.binding.setSurfaceSize(desktop);
+    tester.view.physicalSize = desktop;
+    await settle(tester);
+    expect(behind.size, covered);
+    rootNavigatorKey.currentContext!.go('/terminal');
+    await tester.pump();
+    expect(behind.size.$1, frontWidth);
+
+    workspace.closeAll();
+    await settle(tester);
+    expect(tester.takeException(), isNull);
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('a terminal takes its new size once the sidebar has slid, not on every frame', (tester) async {
+    final env = await pumpApp(
+      tester,
+      size: desktop,
+      location: '/terminal',
+      overrides: [sshConnectorProvider.overrideWithValue(_PendingConnector())],
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(TerminalWorkspace)));
+    final session = container
+        .read(workspaceProvider.notifier)
+        .openTarget(const SshTarget(label: 'server', host: 'server.example.com', username: 'u'));
+    await settle(tester);
+    rootNavigatorKey.currentContext!.go('/terminal');
+    await settle(tester);
+    final (width, _) = session.size;
+
+    final sizes = <int>{};
+    container.read(commandDispatcherProvider).run(AppCommand.toggleSidebar);
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      sizes.add(session.size.$1);
+    }
+    expect(sizes, {width}, reason: 'held while the sidebar slides');
+    await settle(tester);
+    expect(session.size.$1, greaterThan(width), reason: 'wider once it has slid shut');
+
+    container.read(workspaceProvider.notifier).closeAll();
+    await settle(tester);
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('restoring the workspace connects to every server at once', (tester) async {
+    final connector = _RecordingConnector();
+    final env = await pumpApp(
+      tester,
+      data: true,
+      overrides: [sshConnectorProvider.overrideWithValue(connector)],
+      before: (env) async {
+        Map<String, Object?> tab(String profile) => {
+          'root': PaneLeaf('p-$profile', 's-$profile', profileId: profile).toJson(),
+        };
+        // Two panes on one server, one on another.
+        await env.settings.write(
+          'workspace.layout',
+          jsonEncode({
+            'tabs': [tab('c1'), tab('c1'), tab('c2')],
+          }),
+        );
+      },
+    );
+    final container = ProviderScope.containerOf(rootNavigatorKey.currentContext!);
+    unawaited(container.read(workspaceProvider.notifier).restore());
+    await settle(tester);
+    // The first server never answers; the second is asked all the same.
+    expect(connector.hosts, ['host-1.example.com', 'host-2.example.com']);
+    container.read(workspaceProvider.notifier).closeAll();
+    await settle(tester);
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+}
+
+/// Records which servers it is asked to connect to; none ever answers.
+class _RecordingConnector extends Fake implements SshConnector {
+  final hosts = <String>[];
+
+  @override
+  Future<SshConnection> connect(
+    SshTarget target,
+    SshInteraction interaction, {
+    ConnectCancellation? cancellation,
+    ConnectProgress? onProgress,
+  }) {
+    hosts.add(target.host);
+    return Completer<SshConnection>().future;
   }
 }

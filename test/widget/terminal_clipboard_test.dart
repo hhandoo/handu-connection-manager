@@ -4,7 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart' show State, StatefulWidget, Size;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shadcn_flutter/shadcn_flutter.dart' show LucideIcons;
+import 'package:shadcn_flutter/shadcn_flutter.dart' show LucideIcons, TextField;
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/core/platform/platform_info.dart';
 import 'package:handu_link/domain/entities/app_settings.dart';
@@ -252,6 +252,62 @@ void main() {
     await tester.pump();
     expect(() => second.controller.addListener(() {}), throwsA(anything), reason: 'disposed once its view is gone');
     handle.dispose();
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('a selected web address can be opened; a large selection is not read to find one', (tester) async {
+    final (env, s) = await open(tester);
+    final buffer = s.terminal.buffer;
+    s.terminal.write('\r\nhttps://example.com/docs\r\n');
+    await settle(tester);
+    final row = buffer.absoluteCursorY - 1;
+    s.controller.setSelection(buffer.createAnchor(0, row), buffer.createAnchor(24, row));
+    expect(selectedLink(s), 'https://example.com/docs');
+
+    // Thousands of lines selected while dragging: not read out for the menu.
+    for (var i = 0; i < 2000; i++) {
+      s.terminal.write('line $i\r\n');
+    }
+    s.controller.setSelection(buffer.createAnchor(0, 0), buffer.createAnchor(10, buffer.absoluteCursorY));
+    expect(selectedLink(s), isNull);
+    // A long signed address wraps over many lines, and is still a link.
+    final long = 'https://example.com/${'a' * (s.terminal.viewWidth * 12)}';
+    s.terminal.write('$long\r\n');
+    final end = buffer.absoluteCursorY - 1;
+    s.controller.setSelection(buffer.createAnchor(0, end - 12), buffer.createAnchor(s.terminal.viewWidth, end));
+    expect(selectedLink(s), long);
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('find searches as you type, and a long scrollback once typing pauses', (tester) async {
+    final (env, s) = await open(tester);
+    final container = ProviderScope.containerOf(tester.element(find.byType(TerminalWorkspace)));
+    container.read(terminalViewStateProvider.notifier).toggleFind(s.id);
+    await settle(tester);
+    final field = find.descendant(of: find.byType(TerminalPane), matching: find.byType(TextField));
+
+    // A short scrollback: every key searches.
+    await tester.enterText(field, 'make');
+    await tester.pump();
+    expect(s.controller.searchHighlights, hasLength(1));
+
+    for (var i = 0; i < 3000; i++) {
+      s.terminal.write('line $i\r\n');
+    }
+    await tester.enterText(field, 'line 29');
+    await tester.pump();
+    expect(s.controller.searchHighlights, hasLength(1), reason: 'still the earlier query while typing');
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(s.controller.searchHighlights, hasLength(111));
+    expect(find.text('111 of 111'), findsOneWidget);
+
+    // Enter right after typing steps through the new query's matches.
+    await tester.enterText(field, 'line 2999');
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await tester.pump();
+    expect(s.controller.searchHighlights, hasLength(1));
+    expect(find.text('1 of 1'), findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 200));
     await finish(tester, env);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 }

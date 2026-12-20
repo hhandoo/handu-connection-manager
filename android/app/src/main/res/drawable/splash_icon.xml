@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and later: the system splash draws this in a 288 dp square
+     and shows only a 192 dp circle of it. The 152 dp logo reaches 83 dp from
+     the middle, so none of it is cut off. -->
+<inset xmlns:android="http://schemas.android.com/apk/res/android"
+    android:drawable="@drawable/splash_logo"
+    android:inset="68dp" />

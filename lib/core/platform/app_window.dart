@@ -45,6 +45,10 @@ class AppWindow {
         windowButtonVisibility: !customFrame,
       );
       await windowManager.waitUntilReadyToShow(options, () async {
+        // The Windows and Linux runners show the window when Flutter has drawn
+        // its first frame (the splash screen), so an empty window is never
+        // seen. macOS shows it at launch.
+        if (!PlatformInfo.isMacOS) return;
         await windowManager.show();
         await windowManager.focus();
       });
@@ -80,6 +84,12 @@ class AppWindow {
   }
 
   static Future<void> minimize() => _guard('minimize', windowManager.minimize);
+
+  /// Takes the window off the screen (the app is quitting).
+  static Future<void> hide() async {
+    if (!hasDesktopWindow) return;
+    await _guard('hide', windowManager.hide);
+  }
 
   /// Maximizes, or restores a maximized or full-screen window.
   static Future<void> toggleMaximize() => _guard('maximize', () async {

@@ -139,6 +139,29 @@ void main() {
     await finish(tester, env);
   });
 
+  testApp('nothing under the lock screen is drawn or animated, and it is all there once unlocked', (tester) async {
+    final env = await pumpApp(tester, settings: lockOn, before: setPassphrase);
+    await tester.runAsync(() => containerOf(tester).read(appLockProvider.notifier).unlock(passphrase));
+    await settle(tester);
+    final page = find.byType(Navigator).first;
+    final before = tester.state(page);
+    expect(TickerMode.valuesOf(tester.element(page)).enabled, isTrue);
+
+    containerOf(tester).read(appLockProvider.notifier).lock();
+    await settle(tester);
+    expect(locked, findsOneWidget);
+    expect(find.byType(Navigator), findsNothing, reason: 'not drawn');
+    expect(find.byType(Navigator, skipOffstage: false), findsWidgets, reason: 'but kept');
+    final under = tester.element(find.byType(Navigator, skipOffstage: false).first);
+    expect(TickerMode.valuesOf(under).enabled, isFalse, reason: 'and not animated');
+
+    await tester.runAsync(() => containerOf(tester).read(appLockProvider.notifier).unlock(passphrase));
+    await settle(tester);
+    expect(tester.state(page), same(before));
+    expect(TickerMode.valuesOf(tester.element(page)).enabled, isTrue);
+    await finish(tester, env);
+  });
+
   Future<void> leaveAndReturn(WidgetTester tester) async {
     for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
       tester.binding.handleAppLifecycleStateChanged(s);

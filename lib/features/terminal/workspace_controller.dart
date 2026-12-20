@@ -306,18 +306,23 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     }
     if (tabs.isEmpty) return 0;
     state = WorkspaceState(tabs: [...state.tabs, ...tabs], activeTabId: tabs.first.id);
-    // Sessions sharing a profile reuse the first connection.
-    final firstByProfile = <String, TerminalSession>{};
+    // Each server is connected at the same time as the others, so a slow or
+    // unreachable one holds up no other. Sessions sharing a profile reuse the
+    // first one's connection. Questions (passwords, host keys) still come
+    // one at a time.
+    final byProfile = <String, List<TerminalSession>>{};
     for (final s in toStart) {
-      final pid = s.target.profileId!;
-      final first = firstByProfile[pid];
-      if (first == null) {
-        firstByProfile[pid] = s;
-        await s.start();
-      } else {
-        unawaited(s.start(reuse: first.connection));
-      }
+      (byProfile[s.target.profileId!] ??= []).add(s);
     }
+    await Future.wait(
+      byProfile.values.map((sessions) async {
+        final first = sessions.first;
+        await first.start();
+        for (final s in sessions.skip(1)) {
+          unawaited(s.start(reuse: first.connection));
+        }
+      }),
+    );
     return toStart.length;
   }
 

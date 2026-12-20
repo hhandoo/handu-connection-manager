@@ -30,7 +30,7 @@ handing any of it to a cloud service.
    a phone), the platform capability registry decides what is shown.
 5. **Modular.** Each area (monitoring, containers, databases, automation, …) is
    its own module with its own tests, on top of shared services: connections,
-   remote execution, jobs, activity history and the credential vault.
+   remote execution, activity history and the credential vault.
 6. **Fast with many servers.** Hundreds of saved servers must not slow the app.
    Nothing connects until it is needed; lists are virtualised; polling is
    bounded and stops when nobody looks.

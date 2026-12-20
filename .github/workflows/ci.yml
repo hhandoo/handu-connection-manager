@@ -1,16 +1,13 @@
 name: CI
 
-# Checks pull requests into main (from dev) on all four systems. Pushes to
-# dev run nothing. Pushes to main are built by release.yml, which runs these
-# same jobs and then publishes the release, so installers only ever come from
-# main.
+# Tests and builds the app on all four systems. Nothing starts it on its own:
+# release.yml calls it for each push to main, and publishes the release only
+# if every job passes. No other branch runs a workflow, and pull requests run
+# none either.
 on:
-  pull_request:
-    branches: [main]
-  workflow_dispatch:
   workflow_call:
     inputs:
-      # The release's version, `1.2.3+45`; empty for an ordinary CI run.
+      # The release's version, `1.2.3+45`.
       version: { type: string, required: false, default: '' }
     secrets:
       ANDROID_KEYSTORE_BASE64: { required: false }
@@ -18,12 +15,6 @@ on:
 
 permissions:
   contents: read
-
-concurrency:
-  # A release runs these jobs too; it must not cancel the CI run of the same
-  # push, or be cancelled by it.
-  group: ${{ inputs.version != '' && 'release' || 'ci' }}-${{ github.ref }}
-  cancel-in-progress: true
 
 env:
   FLUTTER_VERSION: 3.50.3
@@ -131,6 +122,9 @@ jobs:
           foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
             if (-not (Test-Path "build\windows\x64\runner\Release\$dll")) { throw "$dll is missing; the app would not start on a clean Windows" }
           }
+      - name: Check that the app starts and closes quickly
+        shell: pwsh
+        run: tool/check_close_time.ps1 -LimitMs 3000
       - name: Build installer
         shell: pwsh
         run: |

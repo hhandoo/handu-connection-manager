@@ -33,10 +33,12 @@ enum MonitorRange {
 }
 
 /// Saved samples of a server over [range], read again whenever the monitor
-/// saves another ([written] changes), so the view stays current.
+/// saves another, so the view stays current. The figures already shown stay
+/// up while they are read again: the charts never go blank.
 final monitorHistoryProvider = FutureProvider.autoDispose
-    .family<List<MetricSample>, (String connectionId, MonitorRange range, int written)>((ref, q) {
-      final (id, range, _) = q;
+    .family<List<MetricSample>, (String connectionId, MonitorRange range)>((ref, q) {
+      final (id, range) = q;
+      ref.watch(serverMonitorProvider(id).select((s) => s.samplesWritten));
       final to = DateTime.now();
       return ref.read(metricRepositoryProvider).range(id, to.subtract(range.span), to);
     });
@@ -101,7 +103,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
     if (_range == MonitorRange.live) {
       data = MetricSeries.live(s.recent, interval: interval, window: _range.span);
     } else {
-      final history = ref.watch(monitorHistoryProvider((_id, _range, s.samplesWritten)));
+      final history = ref.watch(monitorHistoryProvider((_id, _range)));
       final end = DateTime.now();
       data = MetricSeries.history(history.value ?? const [], start: end.subtract(_range.span), end: end);
       historyError = history.hasError ? '${history.error}' : '';

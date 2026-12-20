@@ -12,6 +12,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/security/path_guard.dart';
+import '../../../core/utilities/batches.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -39,6 +40,9 @@ class SftpPage extends ConsumerStatefulWidget {
 
   @override
   ConsumerState<SftpPage> createState() => _SftpPageState();
+
+  /// How often the panes are read again while transfers keep finishing.
+  static const refreshEvery = Duration(milliseconds: 400);
 }
 
 /// Survives navigation away from the SFTP page so the browser stays
@@ -81,8 +85,13 @@ class _SftpPageState extends ConsumerState<SftpPage> {
 
   /// Phone only: which side is visible.
   bool _showRemote = true;
-  int _refresh = 0;
-  int _lastCompleted = 0;
+  int _localRefresh = 0;
+  int _remoteRefresh = 0;
+  int _uploadsSeen = 0;
+  int _downloadsSeen = 0;
+  bool _localStale = false;
+  bool _remoteStale = false;
+  Timer? _refreshTimer;
   StreamSubscription<AppException?>? _closedWatch;
   late final TransferQueue _queue = ref.read(transferQueueProvider);
 
@@ -100,6 +109,9 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     }
     _useLocalStart(ref.read(sftpSessionProvider).server);
     ref.listenManual(sftpSessionProvider, (_, next) => setState(() => _useLocalStart(next.server)));
+    // Set now, not on first use: the first notification may be a completion.
+    _uploadsSeen = _queue.uploadsCompleted;
+    _downloadsSeen = _queue.downloadsCompleted;
     _queue.addListener(_onQueue);
   }
 
@@ -137,16 +149,41 @@ class _SftpPageState extends ConsumerState<SftpPage> {
   @override
   void dispose() {
     _queue.removeListener(_onQueue);
+    _refreshTimer?.cancel();
     unawaited(_closedWatch?.cancel());
     super.dispose();
   }
 
+  /// A finished upload changes the remote side and a finished download the
+  /// local one, so only that pane is read again. Many small files can finish
+  /// many times a second: while transfers run, the panes are read at most
+  /// every [SftpPage.refreshEvery], and at once when the last one ends.
   void _onQueue() {
-    final done = _queue.tasks.where((t) => t.status == TransferStatus.completed).length;
-    if (done != _lastCompleted && mounted) {
-      _lastCompleted = done;
-      setState(() => _refresh++);
+    if (_queue.uploadsCompleted != _uploadsSeen) {
+      _uploadsSeen = _queue.uploadsCompleted;
+      _remoteStale = true;
     }
+    if (_queue.downloadsCompleted != _downloadsSeen) {
+      _downloadsSeen = _queue.downloadsCompleted;
+      _localStale = true;
+    }
+    if (!_localStale && !_remoteStale) return;
+    if (_queue.activeCount == 0) {
+      _refreshPanes();
+    } else {
+      _refreshTimer ??= Timer(SftpPage.refreshEvery, _refreshPanes);
+    }
+  }
+
+  void _refreshPanes() {
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+    if (!mounted || (!_localStale && !_remoteStale)) return;
+    setState(() {
+      if (_localStale) _localRefresh++;
+      if (_remoteStale) _remoteRefresh++;
+      _localStale = _remoteStale = false;
+    });
   }
 
   /// Connects to `sftp:<id>` (a saved SFTP server) or `ssh:<id>` (browsing
@@ -219,10 +256,13 @@ class _SftpPageState extends ConsumerState<SftpPage> {
   Future<List<(FileEntry, String)>?> _resolveConflicts(List<FileEntry> entries, FileSource dest, String dir) async {
     final policy =
         ref.read(sftpSessionProvider).server?.conflictPolicy ?? ref.read(settingsProvider).sftpConflictPolicy;
-    final clashes = <FileEntry>{};
-    for (final e in entries) {
-      if (await dest.exists(dest.pathContext.join(dir, e.name))) clashes.add(e);
-    }
+    // One round trip each, so asked together: a large selection does not
+    // wait for hundreds of them in turn before anything starts.
+    final exists = await inBatches(entries, (e) => dest.exists(dest.pathContext.join(dir, e.name)));
+    final clashes = {
+      for (var i = 0; i < entries.length; i++)
+        if (exists[i]) entries[i],
+    };
     if (clashes.isEmpty) return [for (final e in entries) (e, e.name)];
     switch (policy) {
       case TransferConflictPolicy.overwrite:
@@ -336,7 +376,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       title: 'LOCAL',
       source: _local,
       transferLabel: 'Upload',
-      refreshToken: _refresh,
+      refreshToken: _localRefresh,
       onTransfer: _upload,
     );
     final remotePane = FilePane(
@@ -344,7 +384,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       title: 'REMOTE',
       source: connected ? session.source : null,
       transferLabel: 'Download',
-      refreshToken: _refresh,
+      refreshToken: _remoteRefresh,
       onTransfer: _download,
       onOsDrop: PlatformInfo.isAndroid ? null : _osDrop,
       initialShowHidden: session.server?.showHiddenFiles ?? ref.watch(settingsProvider).sftpShowHiddenFiles,

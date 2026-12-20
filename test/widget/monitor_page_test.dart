@@ -366,6 +366,31 @@ void main() {
     await finish(tester, env);
   });
 
+  testApp('saved figures stay on screen while newer ones are read', (tester) async {
+    final source = _Source();
+    final env = await pumpApp(
+      tester,
+      location: '/monitor?server=web',
+      settings: watching,
+      before: _servers,
+      overrides: [monitorSourceProvider.overrideWithValue(source)],
+    );
+    await readings(tester, 2);
+    await reveal(tester, find.text('1 hour'));
+    await tester.tap(find.text('1 hour'));
+    await readings(tester, 1);
+    // Several minutes, each saving another sample to read back: what is on
+    // screen stays while they are read.
+    final reading = <int>[];
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(seconds: 5));
+      if (find.text('Reading saved figures…').evaluate().isNotEmpty) reading.add(i * 5);
+    }
+    expect(source.polls, greaterThan(30));
+    expect(reading, isEmpty);
+    await finish(tester, env);
+  });
+
   testApp('nothing is polled while the app is hidden', (tester) async {
     final source = _Source();
     final env = await pumpApp(

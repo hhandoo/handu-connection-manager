@@ -50,8 +50,13 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     if (widget.restoreWorkspace) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         // Wait for unlock so prompts are not hidden behind the lock screen.
-        while (mounted && ref.read(appLockProvider).locked) {
-          await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (ref.read(appLockProvider).locked) {
+          final unlocked = Completer<void>();
+          final watch = ref.listenManual(appLockProvider.select((s) => s.locked), (_, locked) {
+            if (!locked && !unlocked.isCompleted) unlocked.complete();
+          });
+          await unlocked.future;
+          watch.close();
         }
         if (!mounted) return;
         try {
@@ -71,14 +76,24 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     super.dispose();
   }
 
-  /// The app is closing (desktop window closed, Quit): connections are
-  /// closed, for at most
-  /// a few seconds. The exit itself is never refused.
+  /// The app is closing (window closed, Quit, an update): the window goes at
+  /// once, and servers are told the connections are ending, without waiting
+  /// for their answer. The exit itself is never refused.
   Future<AppExitResponse> _onExitRequested() async {
+    final took = Stopwatch()..start();
+    await AppWindow.hide();
+    final manager = ref.read(connectionManagerProvider);
+    _log.event('Closing', {'connections': manager.active.length});
     try {
-      await ref.read(connectionManagerProvider).disconnectAll().timeout(const Duration(seconds: 4));
+      await manager.shutdownAll().timeout(const Duration(milliseconds: 600));
     } on Object catch (e) {
       _log.warn('Shutting down did not finish', error: e);
+    }
+    _log.event('Closed', {'ms': took.elapsedMilliseconds});
+    try {
+      await AppLogging.file?.flush().timeout(const Duration(milliseconds: 300));
+    } on Object {
+      // The log is not worth waiting for.
     }
     return AppExitResponse.exit;
   }

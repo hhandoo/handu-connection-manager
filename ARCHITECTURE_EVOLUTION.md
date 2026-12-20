@@ -16,7 +16,6 @@ handuLINK (one local process, no server-side component)
 ├── Local services      features/*
 │   ├── SQLite / Drift          data/ (schema v2+, migrations, repositories)
 │   ├── OS credential vault     data/secure, features/credentials
-│   ├── Job engine              features/jobs
 │   ├── Activity history        features/activity_history
 │   ├── Remote execution        features/remote
 │   ├── Monitoring history      features/server_monitoring
@@ -375,13 +374,14 @@ Built in step 1.6.
   dropped connections), `HostKeyVerifier` (every decision except a match
   with a trusted key), `TransferQueue`, `ForwardingService`,
   `CredentialVault` (credentials and keys added, changed, removed; never
-  their values), `BackupService` (export, import) and the job engine. The
+  their values), `BackupService` (export, import), `EndpointService`
+  (endpoint changes and checks) and `ConnectionChecker` (reachability checks). The
   connection editor, quick connect, delete and database backup record
   configuration changes.
 - Interactive terminal input is never recorded: it can contain passwords
   typed at prompts.
 - The Activity page searches and filters by text, time range, category,
-  outcome and server, shows details, links to the job, and exports CSV
+  outcome and server, shows details, and exports CSV
   (cells that a spreadsheet would run as formulas are escaped) or JSON to a
   file the user picks.
 - Recording can be turned off, and `RetentionService` prunes events, finished
@@ -442,7 +442,7 @@ One table answers "does this work here, and if not, why": SSH agent, local
 terminal, serial ports, RDP client, VNC, Mosh, desktop notifications, the MCP
 bridge, Ansible, Git, ping and traceroute binaries, background sessions.
 Static facts per platform are combined with a runtime probe for external
-tools. Pages use it to hide or disable what cannot work; Settings → Platform
+tools. Pages use it to hide or disable what cannot work; Settings → Platform support
 shows the whole table.
 
 ## Local AI (`features/ai_assistant`)

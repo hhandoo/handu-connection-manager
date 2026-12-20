@@ -1,4 +1,7 @@
+import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
@@ -44,6 +47,31 @@ void main() {
     expect(() => SshKeyCodec.decode(key.privatePem, passphrase: 'wrong'), isPass);
     expect(() => SshKeyCodec.decode(key.privatePem), isPass);
   });
+
+  test('an encrypted key is unlocked on another isolate, and the window keeps drawing', () async {
+    for (final alg in KeyAlgorithmChoice.values) {
+      final key = await SshKeyCodec.generate(alg, comment: 'me@box', passphrase: 'right');
+      // The UI isolate stays free: a timer keeps firing while the key unlocks.
+      var ticks = 0;
+      final timer = Timer.periodic(const Duration(milliseconds: 10), (_) => ticks++);
+      final unlocking = Stopwatch()..start();
+      final pairs = await SshKeyCodec.decodeInBackground(key.privatePem, passphrase: 'right');
+      timer.cancel();
+      expect(pairs, hasLength(1));
+      if (unlocking.elapsedMilliseconds > 100) expect(ticks, greaterThan(2), reason: alg.name);
+
+      // The key pairs come back whole: they sign for the original key.
+      final data = Uint8List.fromList(utf8.encode('signed'));
+      final here = SshKeyCodec.decode(key.privatePem, passphrase: 'right').single;
+      expect(pairs.single.toPublicKey().encode(), here.toPublicKey().encode(), reason: alg.name);
+      final public = here.toPublicKey() as dynamic;
+      expect(public.verify(data, pairs.single.sign(data)), isTrue, reason: alg.name);
+
+      final isPass = throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.keyPassphrase));
+      await expectLater(SshKeyCodec.decodeInBackground(key.privatePem, passphrase: 'wrong'), isPass);
+      await expectLater(SshKeyCodec.decodeInBackground(key.privatePem), isPass);
+    }
+  }, timeout: const Timeout(Duration(minutes: 2)));
 
   test('garbage and public keys are rejected without echoing content', () {
     expect(() => SshKeyCodec.inspect('ssh-ed25519 AAAA me'), throwsA(isA<AppException>()));

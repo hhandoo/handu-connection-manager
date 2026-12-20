@@ -57,6 +57,13 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   bool get _onTerminal => widget.location == '/terminal';
 
+  /// True while the sidebar slides open or shut. The terminals keep their
+  /// size meanwhile and re-wrap their lines once it stops, instead of on
+  /// every frame of the slide.
+  bool _sidebarSliding = false;
+  bool? _wasCollapsed;
+  Timer? _slideEnd;
+
   @override
   void initState() {
     super.initState();
@@ -65,6 +72,7 @@ class _AppShellState extends ConsumerState<AppShell> {
 
   @override
   void dispose() {
+    _slideEnd?.cancel();
     _focus.dispose();
     super.dispose();
   }
@@ -161,13 +169,29 @@ class _AppShellState extends ConsumerState<AppShell> {
     });
     final compact = ref.watch(settingsProvider.select((s) => s.sidebarDensity == SidebarDensity.compact));
     final collapsed = _sidebarCollapsed || compact;
+    if (_wasCollapsed != null && _wasCollapsed != collapsed) {
+      _sidebarSliding = true;
+      _slideEnd?.cancel();
+      _slideEnd = Timer(Sidebar.slide + const Duration(milliseconds: 20), () {
+        if (mounted) setState(() => _sidebarSliding = false);
+      });
+    }
+    _wasCollapsed = collapsed;
     final content = Stack(
       key: _contentKey,
       fit: StackFit.expand,
       children: [
         Offstage(
           offstage: !_onTerminal,
-          child: TerminalWorkspace(active: _onTerminal),
+          // The same instance while nothing it depends on changes, so the
+          // shell rebuilding (a page change, a window resize) rebuilds no
+          // terminal.
+          child: switch ((_onTerminal, _sidebarSliding)) {
+            (true, false) => const TerminalWorkspace(),
+            (true, true) => const TerminalWorkspace(holdSize: true),
+            (false, false) => const TerminalWorkspace(active: false),
+            (false, true) => const TerminalWorkspace(active: false, holdSize: true),
+          },
         ),
         // Stays in place behind the terminals: the router asks this navigator
         // first when Back is pressed, and without it Android closes the app.
@@ -385,7 +409,7 @@ class PhoneNavBar extends ConsumerWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final tabs = ref.watch(workspaceProvider.select((s) => s.tabs.length));
-    final transfers = ref.watch(transferQueueProvider).activeCount;
+    final transfers = ref.watch(transferQueueProvider.select((q) => q.activeCount));
     final current = AppDestination.fromLocation(location);
 
     Widget item(String label, IconData icon, {required bool selected, required VoidCallback onTap, int badge = 0}) {
@@ -477,6 +501,9 @@ class Sidebar extends ConsumerWidget {
   const Sidebar({super.key, required this.location, required this.collapsed, required this.onNavigate});
   final String location;
   final bool collapsed;
+
+  /// How long opening or shutting takes.
+  static const slide = Duration(milliseconds: 160);
   final ValueChanged<String> onNavigate;
 
   @override
@@ -491,8 +518,8 @@ class Sidebar extends ConsumerWidget {
     final snippets = ref.watch(snippetsProvider).value ?? const [];
     final endpoints = ref.watch(endpointsProvider).value ?? const [];
     final tabs = ref.watch(workspaceProvider.select((s) => s.tabs.length));
-    final forwards = ref.watch(forwardingServiceProvider).activeCount;
-    final transfers = ref.watch(transferQueueProvider).activeCount;
+    final forwards = ref.watch(forwardingServiceProvider.select((f) => f.activeCount));
+    final transfers = ref.watch(transferQueueProvider.select((q) => q.activeCount));
     final folded = ref.watch(settingsProvider.select((s) => s.collapsedNavSections));
 
     int? count(AppDestination d) => switch (d) {
@@ -564,7 +591,7 @@ class Sidebar extends ConsumerWidget {
     }
 
     return AnimatedContainer(
-      duration: const Duration(milliseconds: 160),
+      duration: slide,
       width: collapsed ? Chrome.sidebarCompactWidth : Chrome.sidebarWidth,
       color: theme.colorScheme.card,
       child: ListView(
@@ -1060,8 +1087,12 @@ class StatusBar extends ConsumerWidget {
     final theme = Theme.of(context);
     ref.watch(workspaceProvider);
     final session = ref.read(workspaceProvider.notifier).focusedSession;
-    final transfers = ref.watch(transferQueueProvider);
-    final forwards = ref.watch(forwardingServiceProvider).activeCount;
+    // What the bar shows, not the queue: a transfer notifies many times a
+    // second, while the rate as shown changes far less often.
+    final (transferCount, transferRate) = ref.watch(
+      transferQueueProvider.select((q) => (q.activeCount, q.activeCount == 0 ? '' : formatRate(q.totalRate))),
+    );
+    final forwards = ref.watch(forwardingServiceProvider.select((f) => f.activeCount));
     final connections = ref.watch(activeConnectionsProvider).value?.length ?? 0;
     final storage = ref.watch(secretStoreStatusProvider);
 
@@ -1128,16 +1159,13 @@ class StatusBar extends ConsumerWidget {
                 ),
               ),
             ),
-          if (transfers.activeCount > 0)
+          if (transferCount > 0)
             seg(
               Row(
                 children: [
                   const Icon(LucideIcons.arrowUpDown, size: 12),
                   const SizedBox(width: 4),
-                  Text(
-                    '${transfers.activeCount} transfer${transfers.activeCount == 1 ? '' : 's'} · ${formatRate(transfers.totalRate)}',
-                    style: style(),
-                  ),
+                  Text('$transferCount transfer${transferCount == 1 ? '' : 's'} · $transferRate', style: style()),
                 ],
               ),
             ),

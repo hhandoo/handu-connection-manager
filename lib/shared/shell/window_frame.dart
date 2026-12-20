@@ -88,22 +88,26 @@ class _FrameState extends State<_Frame> with WindowListener {
         ),
       ],
     );
-    if (_maximized) return body;
+    // The tree keeps one shape, maximized or not: only the border and the
+    // resize edges come and go. Changing a parent above the app instead would
+    // rebuild everything in it from scratch on each maximize and restore.
     if (PlatformInfo.isLinux) {
       // Without a system frame there is no border to grab or see.
       body = DecoratedBox(
         position: DecorationPosition.foreground,
-        decoration: BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.border)),
+        decoration: _maximized
+            ? const BoxDecoration()
+            : BoxDecoration(border: Border.all(color: Theme.of(context).colorScheme.border)),
         child: body,
       );
-      return DragToResizeArea(resizeEdgeSize: 6, child: body);
+      return DragToResizeArea(resizeEdgeSize: 6, enableResizeEdges: _maximized ? const [] : null, child: body);
     }
     if (PlatformInfo.isWindows) {
       // Windows keeps the left, right and bottom borders; the top one went
       // with the title bar.
       return DragToResizeArea(
         resizeEdgeSize: 5,
-        enableResizeEdges: const [ResizeEdge.topLeft, ResizeEdge.top, ResizeEdge.topRight],
+        enableResizeEdges: _maximized ? const [] : const [ResizeEdge.topLeft, ResizeEdge.top, ResizeEdge.topRight],
         child: body,
       );
     }

@@ -154,7 +154,7 @@ before.
 - the wait starts at 2 s and doubles with each attempt, up to 1 minute;
 - each wait moves by up to ±20 % at random, so sessions that dropped
   together do not reconnect at the same moment;
-- the number of attempts comes from Settings → Terminal ("Reconnect
+- the number of attempts comes from Settings → General ("Reconnect
   attempts");
 - only failures that `AppException.isRetryable` accepts are retried:
   network errors, timeouts and dropped connections. A rejected login, a

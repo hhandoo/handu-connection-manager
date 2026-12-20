@@ -19,12 +19,14 @@ import '../data/migrations/data_folder_migration.dart';
 import '../data/repositories/drift_repositories.dart';
 import '../data/secure/secure_secret_store.dart';
 import '../domain/entities/app_settings.dart';
+import '../domain/interfaces/secret_store.dart' show SecretStoreStatus;
 import '../features/ssh/ui/dialog_ssh_interaction.dart';
 import '../features/terminal/workspace_controller.dart';
 import 'app.dart';
 import 'configuration/app_identity.dart';
 import 'providers.dart';
 import 'router.dart';
+import 'splash.dart';
 import 'startup_failure.dart';
 
 final _log = Logger('bootstrap');
@@ -47,9 +49,12 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
     return true;
   };
 
-  await _setupWindow();
+  // The window is set up (size, place, title bar) before anything is drawn,
+  // and its first frame is the splash, logo included.
+  await Future.wait([_setupWindow(), Splash.prepare()]);
+  final splash = Splash.show();
   try {
-    await _start(dataDirectory);
+    await _start(dataDirectory, splash);
   } on Object catch (e, st) {
     // Never leave the user with a blank window.
     _log.failure('Startup failed', error: e, stackTrace: st);
@@ -57,11 +62,11 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
     final logFile = AppLogging.file;
     if (logFile != null) await logFile.flush();
     final written = logFile != null && logFile.isActive;
-    runApp(StartupFailureApp(error: e, logPath: written ? logFile.path : null));
+    await splash.finish(StartupFailureApp(error: e, logPath: written ? logFile.path : null));
   }
 }
 
-Future<void> _start(Directory? dataDirectory) async {
+Future<void> _start(Directory? dataDirectory, Splash splash) async {
   final dataDir = dataDirectory ?? await getApplicationSupportDirectory();
   if (dataDirectory == null && PlatformInfo.isWindows) {
     try {
@@ -74,6 +79,9 @@ Future<void> _start(Directory? dataDirectory) async {
     }
   }
   final logFile = LogFile(Directory(p.join(dataDir.path, LogFile.folderName)));
+  // Neither needs the database: both get going while it opens.
+  final credentialStore = _openCredentialStore()..ignore();
+  final appVersion = _version();
   final AppSettings settings;
   final DatabaseOpenResult opened;
   try {
@@ -95,29 +103,11 @@ Future<void> _start(Directory? dataDirectory) async {
   // The window opened with the app's title bar; some people prefer the system's.
   if (settings.systemTitleBar) await AppWindow.setCustomFrame(false);
 
-  // Without a keyring the Linux store aborts the process at its first use.
-  if (PlatformInfo.isLinux && await linuxSecretServiceAvailable() == false) {
-    throw AppException(
-      FailureKind.secureStorageUnavailable,
-      'No system keyring is available. Install and start GNOME Keyring or KWallet.',
-    );
-  }
-  final secrets = SecureSecretStore();
-  final status = await secrets.probe();
-  if (!status.isAvailable) _log.warn('Credential store unavailable', context: {'detail': status.detail});
-
-  var version = '0.1.0';
-  var build = '1';
-  try {
-    final pkg = await PackageInfo.fromPlatform();
-    version = pkg.version;
-    build = pkg.buildNumber;
-  } on Object {
-    // Version is cosmetic; keep defaults.
-  }
+  final (secrets, status) = await credentialStore;
+  final (version, build) = await appVersion;
   _log.event('Started', {'version': version, 'os': Platform.operatingSystem});
 
-  runApp(
+  await splash.finish(
     ProviderScope(
       overrides: [
         databaseProvider.overrideWithValue(opened.database),
@@ -145,3 +135,27 @@ Future<void> _start(Directory? dataDirectory) async {
 }
 
 Future<void> _setupWindow() => AppWindow.configure(title: AppIdentity.name);
+
+Future<(SecureSecretStore, SecretStoreStatus)> _openCredentialStore() async {
+  // Without a keyring the Linux store aborts the process at its first use.
+  if (PlatformInfo.isLinux && await linuxSecretServiceAvailable() == false) {
+    throw AppException(
+      FailureKind.secureStorageUnavailable,
+      'No system keyring is available. Install and start GNOME Keyring or KWallet.',
+    );
+  }
+  final secrets = SecureSecretStore();
+  final status = await secrets.probe();
+  if (!status.isAvailable) _log.warn('Credential store unavailable', context: {'detail': status.detail});
+  return (secrets, status);
+}
+
+/// The version and build number; the defaults when they cannot be read.
+Future<(String, String)> _version() async {
+  try {
+    final pkg = await PackageInfo.fromPlatform();
+    return (pkg.version, pkg.buildNumber);
+  } on Object {
+    return ('0.1.0', '1'); // Cosmetic only.
+  }
+}

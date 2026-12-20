@@ -77,7 +77,7 @@ ask, with progress and a cancel button.
 Live CPU, memory, disk, network and load for your Linux servers, read over
 the SSH connection you already have: nothing to install on the server.
 Per-processor usage, the busiest processes, history up to 7 days, side-by-side
-comparison and CSV or JSON export.
+comparison and CSV, JSON or Markdown export.
 
 <img src="docs/screenshots/server-monitor.png" alt="The server monitor showing live CPU, memory, network and load charts" width="900">
 
@@ -114,7 +114,8 @@ on a Mac) to reach any server, page or action by typing.
   passphrase.
 - App lock, and exports that can only include secrets when encrypted
   (AES-256-GCM with an Argon2id key).
-- An activity history of what you ran and changed, kept on your device.
+- An activity history of your connections, host key decisions, transfers,
+  tunnels and changes, kept on your device.
 
 More in [SECURITY.md](SECURITY.md).
 
@@ -130,7 +131,9 @@ More in [SECURITY.md](SECURITY.md).
 
 ### And more
 
-- **Dashboard** with your recent and favourite servers and what is running.
+- **Activity**: a searchable history of connections, host key decisions,
+  transfers, tunnels and changes, kept on your device and exportable as CSV
+  or JSON.
 - **Endpoints**: save the web services your servers run and check them in
   one click, including self-signed HTTPS certificates you choose to trust.
 - **Backups**: export your servers, keys and snippets to one file, or back up
@@ -193,7 +196,7 @@ call in the code.
 
 ## Build it yourself
 
-You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50 or later.
+You need [Flutter](https://docs.flutter.dev/get-started/install) 3.50.3 or later.
 
 ```bash
 git clone https://github.com/hhandoo/handu-link.git

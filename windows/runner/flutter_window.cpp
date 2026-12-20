@@ -7,7 +7,11 @@
 FlutterWindow::FlutterWindow(const flutter::DartProject& project)
     : project_(project) {}
 
-FlutterWindow::~FlutterWindow() {}
+// Normally the controller is gone already (WM_DESTROY). If not, it goes
+// here, through the assignment: unlike the member's own destructor, it clears
+// the pointer before deleting, so a window message that arrives meanwhile
+// sees no controller instead of a half-destroyed one.
+FlutterWindow::~FlutterWindow() { flutter_controller_ = nullptr; }
 
 bool FlutterWindow::OnCreate() {
   if (!Win32Window::OnCreate()) {
@@ -63,7 +67,9 @@ FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
 
   switch (message) {
     case WM_FONTCHANGE:
-      flutter_controller_->engine()->ReloadSystemFonts();
+      if (flutter_controller_) {
+        flutter_controller_->engine()->ReloadSystemFonts();
+      }
       break;
   }
 

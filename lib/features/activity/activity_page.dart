@@ -48,6 +48,23 @@ IconData activityIcon(ActivityCategory c) => switch (c) {
   ActivityCategory.system => LucideIcons.monitor,
 };
 
+/// The categories the filter offers: those the app records. Jobs were removed
+/// after 0.3.0, and commands, services, containers, databases and automation
+/// belong to modules that don't exist yet. Old events of any category still
+/// show under "All categories".
+final List<ActivityCategory> activityFilterCategories = ActivityCategory.values
+    .where(
+      (c) => !const {
+        ActivityCategory.job,
+        ActivityCategory.command,
+        ActivityCategory.service,
+        ActivityCategory.container,
+        ActivityCategory.database,
+        ActivityCategory.automation,
+      }.contains(c),
+    )
+    .toList(growable: false);
+
 Color _outcomeColor(ActivityOutcome o, ThemeData theme) => switch (o) {
   ActivityOutcome.success => StatusColors.success,
   ActivityOutcome.failure => StatusColors.danger,
@@ -204,7 +221,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
               ),
               AppSelect<ActivityCategory?>(
                 value: _category,
-                options: [null, ...ActivityCategory.values],
+                options: [null, ...activityFilterCategories],
                 label: (c) => c?.label ?? 'All categories',
                 onChanged: (c) => setState(() => _category = c),
               ),

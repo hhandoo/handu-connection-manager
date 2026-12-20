@@ -62,7 +62,7 @@ If the server is only reachable through another one, set that one as the
 
 **My connection drops when idle**
 Lower **Keep-alive** in the connection's editor (or Settings → SSH for all
-servers), for example to 30 seconds.
+servers) from its default of 30 seconds, for example to 15 seconds.
 
 **Can I connect through a bastion / jump host?**
 Yes: set **Jump host** in the connection's editor. Jump hosts can be chained,
@@ -84,6 +84,14 @@ and reattach.
 **Pasting asks me to confirm**
 Pasting several lines at once asks first, so a stray paste can't run a list of
 commands. Settings → Terminal turns this off.
+
+## Files
+
+**Transfers are slower than with other tools**
+The app agrees on the fastest encryption that both sides support: on Windows
+AES-GCM, which Windows speeds up, and elsewhere ChaCha20-Poly1305, or AES-CTR
+on servers without it (some FIPS setups). Many small files go faster with
+more transfers at once: Settings → SFTP & transfers.
 
 ## Linux
 

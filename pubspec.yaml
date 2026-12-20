@@ -84,6 +84,8 @@ flutter:
     # The logo next to the app name. Platform icons are made from
     # assets/branding/logo.png by tool/generate_icons.dart.
     - assets/branding/app_mark.png
+    # The splash screen's logo (lib/app/splash.dart).
+    - assets/branding/logo.png
 
   # To add assets to your application, add an assets section, like this:
   # assets:

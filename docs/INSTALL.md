@@ -130,8 +130,10 @@ installs it and restarts. Your connections, keys and settings are kept.
 You can also install a newer version over the old one by hand, the same way
 you installed it the first time.
 
-Version 0.1.0 had no updater: if you have it, install the latest version by
-hand once. Updates are automatic from then on.
+Copies of 0.3.1 or earlier cannot update themselves to the current releases
+(0.1.0 had no updater, and the file names changed after 0.3.1): install the
+latest version by hand once, over your copy. Updates are automatic from
+0.3.2 on.
 
 ## Your data when you update or uninstall
 

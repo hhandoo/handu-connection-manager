@@ -124,14 +124,31 @@ class SshConnection {
     _closing = true;
     _log.event('Disconnecting', {'connectionId': id, 'host': target.host});
     try {
-      final sftp = _sftp;
-      if (sftp != null) await (await sftp).close().timeout(const Duration(seconds: 2));
+      // Opening and closing SFTP together get two seconds.
+      await _sftp?.then((s) => s.close()).timeout(const Duration(seconds: 2));
     } on Object {
       // The connection is going away regardless.
     }
     unawaited(client.close());
     for (final j in jumpClients.reversed) {
       unawaited(j.close());
+    }
+  }
+
+  /// Ends the connection when the app quits: tells the server it is going
+  /// (SSH_MSG_DISCONNECT) and closes the socket, without waiting for any
+  /// answer. SFTP and the other channels end with the connection.
+  Future<void> shutdown() async {
+    if (_closing || !isConnected) return;
+    _closing = true;
+    _log.event('Disconnecting', {'connectionId': id, 'host': target.host});
+    // This connection first: it may run through the jump hosts.
+    for (final c in [client, ...jumpClients.reversed]) {
+      try {
+        await c.disconnect();
+      } on Object {
+        // Going away regardless.
+      }
     }
   }
 

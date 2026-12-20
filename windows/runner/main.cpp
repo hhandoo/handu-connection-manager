@@ -38,6 +38,17 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
     ::DispatchMessage(&msg);
   }
 
+  // When the app asks Flutter to quit (its own close button, the updater),
+  // the loop above ends with the window still open. Close it here, exactly as
+  // closing the window does (DestroyWindow hides it, then Flutter shuts down
+  // in WM_DESTROY), while COM is still up. Left to ~FlutterWindow, Flutter
+  // shut down from inside a destructor: window messages reached a
+  // half-destroyed controller and the process crashed (0xC000041D), and
+  // Windows kept the frozen window up while it reported the crash.
+  if (HWND hwnd = window.GetHandle()) {
+    ::DestroyWindow(hwnd);
+  }
+
   ::CoUninitialize();
   return EXIT_SUCCESS;
 }
