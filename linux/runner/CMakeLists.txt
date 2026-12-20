@@ -20,6 +20,11 @@ apply_standard_settings(${BINARY_NAME})
 add_definitions(-DAPPLICATION_ID="${APPLICATION_ID}")
 
 # Add dependency libraries. Add any application-specific dependencies here.
+# libgcc_s goes before the Flutter engine, which exports its own copy of the
+# C++ unwinder: with the engine's copy, an exception a plugin throws and
+# catches itself (libsecret's, when a keyring prompt is cancelled) can't be
+# caught, and the app aborts.
+target_link_libraries(${BINARY_NAME} PRIVATE "-Wl,--push-state,--no-as-needed" gcc_s "-Wl,--pop-state")
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
 
