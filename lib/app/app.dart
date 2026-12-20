@@ -71,15 +71,16 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     super.dispose();
   }
 
-  /// The app is closing (desktop window closed, Quit): connections are
-  /// closed, for at most
-  /// a few seconds. The exit itself is never refused.
+  /// The app is closing (window closed, Quit, an update): the window goes at
+  /// once, and servers are told the connections are ending, without waiting
+  /// for their answer. The exit itself is never refused.
   Future<AppExitResponse> _onExitRequested() async {
     final took = Stopwatch()..start();
+    await AppWindow.hide();
     final manager = ref.read(connectionManagerProvider);
     _log.event('Closing', {'connections': manager.active.length});
     try {
-      await manager.disconnectAll().timeout(const Duration(seconds: 4));
+      await manager.shutdownAll().timeout(const Duration(milliseconds: 600));
     } on Object catch (e) {
       _log.warn('Shutting down did not finish', error: e);
     }

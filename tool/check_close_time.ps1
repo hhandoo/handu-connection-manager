@@ -8,8 +8,8 @@
 #
 #   pwsh tool/check_close_time.ps1
 #
-# Prints the times and the end of the app's log, and fails if a close takes
-# longer than -LimitMs.
+# Prints the times and the end of the app's log, and fails if the app does
+# not exit cleanly or a close takes longer than -LimitMs.
 param(
   [string]$Exe = 'build\windows\x64\runner\Release\handu_link.exe',
   [int]$Runs = 2,
@@ -108,7 +108,13 @@ if (Test-Path $logFile) {
   Write-Host 'End of the app log:'
   Get-Content $logFile -Tail 12 | Write-Host
 }
+# A crash while shutting down (0xC000041D and the like) shows as a non-zero
+# exit code; Windows reports it while the window hangs.
+$crashed = @($results | Where-Object { $_.ExitCode -ne 0 })
 $slow = @($results | Where-Object { $_.ExitedMs -gt $LimitMs })
+if ($crashed.Count -gt 0) {
+  Write-Error "The app did not exit cleanly in $($crashed.Count) of $($results.Count) runs (exit code $($crashed[0].ExitCode))"
+}
 if ($slow.Count -gt 0) {
   Write-Error "Closing took longer than $LimitMs ms in $($slow.Count) of $($results.Count) runs"
 }

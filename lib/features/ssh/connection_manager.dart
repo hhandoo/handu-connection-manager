@@ -109,6 +109,11 @@ class ConnectionManager {
     await Future.wait(_active.values.toList().map((c) => c.close()));
   }
 
+  /// Ends every connection when the app quits, waiting for no server.
+  Future<void> shutdownAll() async {
+    await Future.wait(_active.values.toList().map((c) => c.shutdown()));
+  }
+
   void _emit() {
     if (!_changes.isClosed) _changes.add(active);
   }

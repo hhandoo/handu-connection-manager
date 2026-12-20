@@ -383,6 +383,11 @@ resize it.
 If you prefer your system's title bar and buttons, choose
 **Settings → Appearance → Title bar → System**.
 
+While the app starts, the window shows its logo; the app fades in as soon
+as it is ready. Closing the window takes it off the screen at once: servers
+are told that your connections are ending, and the app does not wait for
+their answer.
+
 ## Updates
 
 The app checks GitHub for a new version about once a day, and shows a banner
