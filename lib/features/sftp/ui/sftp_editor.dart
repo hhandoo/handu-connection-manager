@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/security/path_guard.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
@@ -104,6 +105,9 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
     final remote = _remotePath.text.trim();
     if (remote.isNotEmpty && !remote.startsWith('/') && !remote.startsWith('~')) {
       _errors['remotePath'] = 'Use an absolute path such as /var/www, or leave empty.';
+    }
+    if (PathGuard.isNetworkPath(_localPath.text.trim())) {
+      _errors['localPath'] = 'Use a folder on this computer, not a network path.';
     }
     setState(() {});
     return _errors.isEmpty;
@@ -385,6 +389,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
               _field(
                 'Local start folder',
                 _localPath,
+                errorKey: 'localPath',
                 mono: true,
                 placeholder: 'Home folder',
                 trailing: PlatformInfo.isAndroid

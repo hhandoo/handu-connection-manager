@@ -85,6 +85,11 @@ class _SftpPageState extends ConsumerState<SftpPage> {
   StreamSubscription<AppException?>? _closedWatch;
   late final TransferQueue _queue = ref.read(transferQueueProvider);
 
+  /// The local side, and the server it was chosen for. Kept while the server
+  /// stays the same, so the pane keeps its folder when the page rebuilds.
+  LocalFileSource _local = _home;
+  SftpProfile? _localServer;
+
   @override
   void initState() {
     super.initState();
@@ -92,6 +97,8 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     if (initial != null && ref.read(sftpSessionProvider).choice != initial) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _connect(initial));
     }
+    _useLocalStart(ref.read(sftpSessionProvider).server);
+    ref.listenManual(sftpSessionProvider, (_, next) => setState(() => _useLocalStart(next.server)));
     _queue.addListener(_onQueue);
   }
 
@@ -108,11 +115,22 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       ? 'sftp:${w.initialServerId}'
       : (w.initialSshProfileId != null ? 'ssh:${w.initialSshProfileId}' : null);
 
-  /// The local side: the server's local start folder when it has one.
-  LocalFileSource _localFor(SftpProfile? server) {
+  /// Chooses the local side for [server]: its local start folder when it has
+  /// one. Nothing is read from disk here: the pane checks that the folder
+  /// exists when it opens it, and falls back to the home folder.
+  void _useLocalStart(SftpProfile? server) {
+    if (identical(server, _localServer)) return;
+    _localServer = server;
     final path = server?.localPath.trim() ?? '';
-    if (path.isEmpty || !Directory(path).existsSync()) return _home;
-    return LocalFileSource(startPath: path);
+    // Never touched: on Windows, looking at a network path sends the user's
+    // sign-in to that host.
+    final network = PathGuard.isNetworkPath(path);
+    if (network) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) showInfo(context, 'The local start folder is a network path, so the home folder is shown.');
+      });
+    }
+    _local = path.isEmpty || network ? _home : LocalFileSource(startPath: path);
   }
 
   @override
@@ -272,7 +290,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final conn = s.connection;
     final dir = _localKey.currentState?.currentDir;
     if (conn == null || dir == null) return;
-    final list = await _resolveConflicts(entries, _localFor(s.server), dir);
+    final list = await _resolveConflicts(entries, _local, dir);
     if (list == null) return;
     final queue = ref.read(transferQueueProvider);
     for (final (e, name) in list) {
@@ -314,7 +332,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final localPane = FilePane(
       key: _localKey,
       title: 'LOCAL',
-      source: _localFor(session.server),
+      source: _local,
       transferLabel: 'Upload',
       refreshToken: _refresh,
       onTransfer: _upload,
@@ -662,7 +680,9 @@ class _TransferRow extends StatelessWidget {
             ' · ${formatRate(t.bytesPerSecond)}'
             '${t.remaining == null ? '' : ' · ${formatDuration(t.remaining!)} left'}'
             '${t.filesTotal > 1 ? ' · ${t.filesDone}/${t.filesTotal} files' : ''}',
-      TransferStatus.completed => '${formatBytes(t.totalBytes)}${t.filesTotal > 1 ? ' · ${t.filesTotal} files' : ''}',
+      TransferStatus.completed =>
+        '${formatBytes(t.totalBytes)}${t.filesTotal > 1 ? ' · ${t.filesTotal} files' : ''}'
+            '${t.skippedNote == null ? '' : ' · ${t.skippedNote}'}',
       TransferStatus.failed => t.error ?? 'Failed',
       TransferStatus.cancelled => 'Cancelled',
     };

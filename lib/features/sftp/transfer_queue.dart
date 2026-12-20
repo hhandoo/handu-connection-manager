@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/path_guard.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/activity_event.dart';
 import '../activity/activity_recorder.dart';
 import '../ssh/ssh_connection.dart';
@@ -49,6 +50,17 @@ class TransferTask {
   int filesDone = 0;
   String? currentFile;
   String? error;
+
+  /// Remote paths left out of a folder download because they are not
+  /// regular files (devices, pipes, sockets), shown with the result.
+  final skipped = <String>[];
+
+  /// "skipped 2 special files", or null when nothing was skipped.
+  String? get skippedNote {
+    final n = skipped.length;
+    return n == 0 ? null : 'skipped $n special file${n == 1 ? '' : 's'}';
+  }
+
   DateTime? startedAt;
   DateTime? finishedAt;
 
@@ -88,7 +100,14 @@ class TransferTask {
 /// success, so a cancelled or failed download never leaves a truncated file
 /// under the real name.
 class TransferQueue extends ChangeNotifier {
-  TransferQueue({int maxConcurrent = 2, this.activity}) : _maxConcurrent = maxConcurrent.clamp(1, 8);
+  TransferQueue({int maxConcurrent = 2, this.activity, this.maxDepth = 64, this.maxEntries = 100000})
+    : _maxConcurrent = maxConcurrent.clamp(1, 8);
+
+  /// How deep a folder transfer may go below the folder being copied.
+  final int maxDepth;
+
+  /// How many files and folders a folder transfer may hold in all.
+  final int maxEntries;
 
   int _maxConcurrent;
 
@@ -230,7 +249,11 @@ class TransferQueue extends ChangeNotifier {
       _ => ActivityOutcome.failure,
     };
     final summary = switch (task.status) {
-      TransferStatus.completed => up ? 'Uploaded ${task.name} to $server' : 'Downloaded ${task.name} from $server',
+      TransferStatus.completed =>
+        up
+            ? 'Uploaded ${task.name} to $server'
+            : 'Downloaded ${task.name} from $server'
+                  '${task.skippedNote == null ? '' : ' (${task.skippedNote})'}',
       TransferStatus.cancelled => '${up ? 'Upload' : 'Download'} of ${task.name} cancelled',
       _ => '${up ? 'Upload' : 'Download'} of ${task.name} failed: ${task.error ?? 'unknown error'}',
     };
@@ -243,7 +266,12 @@ class TransferQueue extends ChangeNotifier {
       connectionId: task.connection.target.profileId,
       target: task.remotePath,
       duration: started == null ? null : task.finishedAt?.difference(started),
-      details: {'local': task.localPath, 'bytes': task.transferredBytes, if (task.isDirectory) 'files': task.filesDone},
+      details: {
+        'local': task.localPath,
+        'bytes': task.transferredBytes,
+        if (task.isDirectory) 'files': task.filesDone,
+        if (task.skipped.isNotEmpty) 'skipped': task.skipped.length,
+      },
     );
   }
 
@@ -269,10 +297,13 @@ class TransferQueue extends ChangeNotifier {
     final root = Directory(task.localPath);
     final files = <File>[];
     final dirs = <Directory>[];
+    var count = 0;
     await for (final e in root.list(recursive: true, followLinks: false)) {
+      if (++count > maxEntries) throw _tooMany();
       if (e is File) {
         files.add(e);
       } else if (e is Directory) {
+        if (p.split(p.relative(e.path, from: root.path)).length > maxDepth) throw _tooDeep();
         dirs.add(e);
       }
     }
@@ -342,58 +373,129 @@ class TransferQueue extends ChangeNotifier {
   Future<void> _download(TransferTask task, SftpClient sftp, RemoteFs fs) async {
     if (!task.isDirectory) {
       final st = await sftp.stat(task.remotePath);
+      if (!_isRegularFile(st)) {
+        throw AppException(FailureKind.validation, 'Not downloaded: ${task.name} is not a regular file.');
+      }
       task.totalBytes = st.size ?? 0;
       task.filesTotal = 1;
-      await _downloadFile(task, sftp, task.remotePath, task.localPath, 0);
+      await _downloadFile(task, sftp, task.remotePath, task.localPath, 0, st);
       task.filesDone = 1;
       return;
     }
     final files = <(String, String, int)>[];
-    Future<void> walk(String remoteDir, String localDir) async {
+    var count = 0;
+    Future<void> walk(String remoteDir, String localDir, int depth) async {
+      if (depth > maxDepth) throw _tooDeep();
+      await _refuseLink(localDir);
       await Directory(localDir).create(recursive: true);
-      for (final e in await fs.list(remoteDir)) {
+      final entries = await fs.list(remoteDir);
+      count += entries.length;
+      if (count > maxEntries) throw _tooMany();
+      for (final e in entries) {
         if (task._cancelRequested) return;
         // Names come from the server: never let one leave the target folder.
         final local = PathGuard.child(localDir, e.name);
         if (e.isDirectory && !e.isSymlink) {
-          await walk(e.path, local);
+          await walk(e.path, local, depth + 1);
         } else if (!e.isDirectory) {
           files.add((e.path, local, e.size ?? 0));
         }
       }
     }
 
-    await walk(task.remotePath, task.localPath);
+    await walk(task.remotePath, task.localPath, 0);
     task.filesTotal = files.length;
     task.totalBytes = files.fold(0, (s, f) => s + f.$3);
     var base = 0;
-    for (final (remote, local, size) in files) {
+    for (final (remote, local, listed) in files) {
       if (task._cancelRequested) return;
-      await _downloadFile(task, sftp, remote, local, base);
+      // Links are followed, so this is what would be read.
+      final st = await sftp.stat(remote);
+      if (!_isRegularFile(st)) {
+        // A device, pipe or socket: reading one may never end or never start.
+        task.skipped.add(remote);
+        task.filesTotal--;
+        task.totalBytes -= listed;
+        _log.warn('Skipped an entry that is not a regular file', context: {'name': posix.basename(remote)});
+        continue;
+      }
+      // A link is listed with its own size, not its target's.
+      final size = st.size ?? 0;
+      task.totalBytes += size - listed;
+      await _downloadFile(task, sftp, remote, local, base, st);
       base += size;
       task.filesDone++;
     }
   }
 
-  Future<void> _downloadFile(TransferTask task, SftpClient sftp, String remote, String local, int base) async {
-    task.currentFile = posix.basename(remote);
-    int? modified;
-    if (task.preserveTimestamps) {
-      try {
-        modified = (await sftp.stat(remote)).modifyTime;
-      } on Object {
-        modified = null;
-      }
+  /// Regular files are downloaded; so is a file of unknown type, from a
+  /// server that does not send it. Reading stops at the stat'd size anyway.
+  static bool _isRegularFile(SftpFileAttrs st) {
+    final type = st.mode?.type;
+    return type == null || type == SftpFileType.regularFile || type == SftpFileType.unknown;
+  }
+
+  /// Refuses to write through a link already at [path]: it could point
+  /// anywhere, such as a file elsewhere in the user's home folder.
+  static Future<void> _refuseLink(String path) async {
+    if (await FileSystemEntity.type(path, followLinks: false) == FileSystemEntityType.link) {
+      throw AppException(
+        FailureKind.validation,
+        'Not written: ${p.basename(path)} is a link.',
+        hint: 'Downloads never write through links. Remove the link or choose another folder.',
+      );
     }
+  }
+
+  AppException _tooDeep() => AppException(
+    FailureKind.validation,
+    'Stopped: folders are nested more than $maxDepth levels deep.',
+    hint: 'Transfer a folder further down instead.',
+  );
+
+  AppException _tooMany() => AppException(
+    FailureKind.validation,
+    'Stopped: the folder holds more than ${formatCount(maxEntries)} items.',
+    hint: 'Transfer smaller folders one at a time.',
+  );
+
+  /// Downloads the regular file [remote], whose stat (links followed) is
+  /// [attrs]. Reads no more than the stat'd size, so a file that never ends
+  /// cannot fill the disk.
+  Future<void> _downloadFile(
+    TransferTask task,
+    SftpClient sftp,
+    String remote,
+    String local,
+    int base,
+    SftpFileAttrs attrs,
+  ) async {
+    task.currentFile = posix.basename(remote);
+    final size = attrs.size;
+    if (size == null) {
+      throw AppException(FailureKind.sftp, 'The server did not give the size of ${posix.basename(remote)}.');
+    }
+    final modified = task.preserveTimestamps ? attrs.modifyTime : null;
     final partial = File('$local.part');
+    await _refuseLink(local);
+    await _refuseLink(partial.path);
+    // Left behind by an earlier download that did not finish.
+    if (await FileSystemEntity.type(partial.path, followLinks: false) == FileSystemEntityType.file) {
+      await partial.delete();
+    }
+    // Exclusive: fails on anything that appeared there since the checks
+    // above, a link included, rather than writing through it.
+    await partial.create(exclusive: true);
     final sink = partial.openWrite();
-    final handle = await sftp.open(remote, mode: SftpFileOpenMode.read);
+    SftpFile? handle;
     final done = Completer<void>();
     StreamSubscription<Uint8List>? sub;
     var ok = false;
     try {
+      handle = await sftp.open(remote, mode: SftpFileOpenMode.read);
       sub = handle
           .read(
+            length: size,
             onProgress: (read) {
               task.transferredBytes = base + read;
               _progress();
@@ -417,7 +519,7 @@ class TransferQueue extends ChangeNotifier {
       ok = !task._cancelRequested;
     } finally {
       await sink.close();
-      await handle.close();
+      await handle?.close();
       if (ok) {
         if (await File(local).exists()) await File(local).delete();
         await partial.rename(local);
