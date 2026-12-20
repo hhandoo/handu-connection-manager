@@ -4,6 +4,7 @@ import 'package:path/path.dart' as p;
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/utilities/batches.dart';
 
 final posix = p.posix;
 final _log = Logger('sftp.fs');
@@ -62,9 +63,8 @@ class RemoteFs {
 
   Future<List<RemoteEntry>> list(String dir) async {
     try {
-      final names = await client.listdir(dir);
-      final entries = <RemoteEntry>[];
-      for (final n in names) {
+      final names = <SftpName>[];
+      for (final n in await client.listdir(dir)) {
         if (n.filename == '.' || n.filename == '..') continue;
         // An SFTP file name never contains "/" or NUL. A server that sends
         // one is broken or hostile; the entry is left out rather than joined
@@ -73,16 +73,17 @@ class RemoteFs {
           _log.warn('Ignored an invalid file name in a listing', context: {'dir': dir});
           continue;
         }
+        names.add(n);
+      }
+      final linkToDir = await _linksToFolders([
+        for (final n in names)
+          if (n.attr.isSymbolicLink) posix.join(dir, n.filename),
+      ]);
+      final entries = <RemoteEntry>[];
+      for (final n in names) {
         final path = posix.join(dir, n.filename);
-        var isDir = n.attr.isDirectory;
         final isLink = n.attr.isSymbolicLink;
-        if (isLink) {
-          try {
-            isDir = (await client.stat(path)).isDirectory;
-          } on Object {
-            isDir = false; // dangling link
-          }
-        }
+        final isDir = isLink ? linkToDir[path]! : n.attr.isDirectory;
         final (owner, group) = _ownerFromLongname(n.longname);
         entries.add(
           RemoteEntry(
@@ -110,10 +111,27 @@ class RemoteFs {
     }
   }
 
+  /// Whether each link points to a folder; a dangling one does not. Each
+  /// takes a round trip, so they are asked together: a folder full of links
+  /// (as /usr/lib often is) opens in about the time of one, not hundreds.
+  Future<Map<String, bool>> _linksToFolders(List<String> links) async {
+    final dirs = await inBatches(links, (path) async {
+      try {
+        return (await client.stat(path)).isDirectory;
+      } on Object {
+        return false; // dangling link
+      }
+    });
+    return {for (var i = 0; i < links.length; i++) links[i]: dirs[i]};
+  }
+
+  static final _blanks = RegExp(r'\s+');
+  static final _modeColumn = RegExp(r'^[dlcbps-][rwxsStT-]{9}');
+
   static (String?, String?) _ownerFromLongname(String longname) {
     // e.g. "-rw-r--r--    1 alice    staff        1234 Jan  1 12:00 file"
-    final parts = longname.trim().split(RegExp(r'\s+'));
-    if (parts.length >= 4 && RegExp(r'^[dlcbps-][rwxsStT-]{9}').hasMatch(parts[0])) {
+    final parts = longname.trim().split(_blanks);
+    if (parts.length >= 4 && _modeColumn.hasMatch(parts[0])) {
       return (parts[2], parts[3]);
     }
     return (null, null);

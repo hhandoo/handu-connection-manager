@@ -128,6 +128,16 @@ class TransferQueue extends ChangeNotifier {
   Timer? _notifyTimer;
   static const _uuid = Uuid();
 
+  int _uploadsCompleted = 0;
+  int _downloadsCompleted = 0;
+
+  /// How many uploads have completed since the queue was made. It only grows,
+  /// so a listener can tell a new completion from a cleared list.
+  int get uploadsCompleted => _uploadsCompleted;
+
+  /// How many downloads have completed since the queue was made.
+  int get downloadsCompleted => _downloadsCompleted;
+
   List<TransferTask> get tasks => List.unmodifiable(_tasks);
   List<TransferTask> get active => _tasks.where((t) => t.isActive).toList();
   int get activeCount => _tasks.where((t) => t.isActive).length;
@@ -235,6 +245,13 @@ class TransferQueue extends ChangeNotifier {
     task.status = status;
     task.finishedAt = DateTime.now();
     task._abortCurrent = null;
+    if (status == TransferStatus.completed) {
+      if (task.direction == TransferDirection.upload) {
+        _uploadsCompleted++;
+      } else {
+        _downloadsCompleted++;
+      }
+    }
     unawaited(task.connection.release());
     notifyListeners();
     unawaited(_record(task));

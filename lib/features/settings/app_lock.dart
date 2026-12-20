@@ -265,12 +265,20 @@ class _AppLockGateState extends ConsumerState<AppLockGate> {
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // Excluded from focus and semantics while locked.
-          ExcludeFocus(
-            excluding: locked,
-            child: ExcludeSemantics(
-              excluding: locked,
-              child: ToastHold(held: _toastsHeld, child: widget.child),
+          // While locked, out of focus and semantics, and not drawn or
+          // animated: the lock screen covers it all anyway. The wrappers stay
+          // in place either way, so nothing below loses its state.
+          TickerMode(
+            enabled: !locked,
+            child: Offstage(
+              offstage: locked,
+              child: ExcludeFocus(
+                excluding: locked,
+                child: ExcludeSemantics(
+                  excluding: locked,
+                  child: ToastHold(held: _toastsHeld, child: widget.child),
+                ),
+              ),
             ),
           ),
           // The gate sits above the app's navigator, so the passphrase field

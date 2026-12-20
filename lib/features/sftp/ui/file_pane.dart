@@ -27,6 +27,26 @@ class FileDragData {
   final List<FileEntry> entries;
 }
 
+/// Where a pane was left, and what it showed there.
+typedef _Visit = ({String dir, List<FileEntry> entries});
+
+/// The last visit of each local start folder, and of each server while it
+/// stays connected (a new connection starts afresh). Going to another page
+/// and back opens the pane where it was, its listing shown at once while it
+/// is read again.
+final _localVisits = <String, _Visit>{};
+final _remoteVisits = Expando<_Visit>('file pane visit');
+
+_Visit? _lastVisit(FileSource src) => src is LocalFileSource ? _localVisits[src.startPath] : _remoteVisits[src];
+
+void _keepVisit(FileSource src, _Visit visit) {
+  if (src is LocalFileSource) {
+    _localVisits[src.startPath] = visit;
+  } else {
+    _remoteVisits[src] = visit;
+  }
+}
+
 /// A browsable file list with path bar, selection, context menu and
 /// drag-and-drop. Transfers are delegated to [onTransfer].
 class FilePane extends ConsumerStatefulWidget {
@@ -68,6 +88,10 @@ class FilePaneState extends ConsumerState<FilePane> {
   final _selected = <String>{};
   int? _anchor;
   bool _loading = false;
+  int _loads = 0;
+
+  /// The folder the latest read is for, until it answers.
+  String? _opening;
   AppException? _error;
   late bool _showHidden = widget.initialShowHidden;
   bool _dropHover = false;
@@ -95,11 +119,12 @@ class FilePaneState extends ConsumerState<FilePane> {
       _cancelSize(dismiss: true);
       _showHidden = widget.initialShowHidden;
       _dir = null;
+      _opening = null;
       _entries = const [];
       _selected.clear();
       _init();
-    } else if (old.refreshToken != widget.refreshToken && _dir != null) {
-      _load(_dir!, keepSelection: true);
+    } else if (old.refreshToken != widget.refreshToken) {
+      refresh();
     }
   }
 
@@ -111,26 +136,51 @@ class FilePaneState extends ConsumerState<FilePane> {
     super.dispose();
   }
 
+  /// Opens the folder the pane was left in, or else the start folder.
   Future<void> _init() async {
+    final src = widget.source;
+    if (src == null) return;
+    final last = _lastVisit(src);
+    if (last != null) {
+      setState(() {
+        _dir = last.dir;
+        _pathField.text = _shown(last.dir);
+        _entries = last.entries;
+      });
+      final load = _loads + 1;
+      await _load(last.dir, keepSelection: true);
+      // Gone meanwhile (or unreadable now): the start folder instead, unless
+      // the user has opened another folder since.
+      if (!mounted || src != widget.source || _error == null || _loads != load) return;
+    }
+    await _goHome();
+  }
+
+  Future<void> _goHome() async {
     final src = widget.source;
     if (src == null) return;
     try {
       await _load(await src.home());
     } on Object catch (e) {
-      setState(() => _error = AppException.from(e));
+      if (mounted) setState(() => _error = AppException.from(e));
     }
   }
 
   Future<void> _load(String dir, {bool keepSelection = false}) async {
     final src = widget.source;
     if (src == null) return;
+    // Only the latest read is shown: a slow refresh of the old folder must
+    // not replace the folder the user has since opened.
+    final load = ++_loads;
+    _opening = dir;
     setState(() {
       _loading = true;
       _error = null;
     });
     try {
       final entries = await src.list(dir);
-      if (!mounted || src != widget.source) return;
+      if (!mounted || src != widget.source || load != _loads) return;
+      _keepVisit(src, (dir: dir, entries: entries));
       setState(() {
         _dir = dir;
         _pathField.text = _shown(dir);
@@ -143,14 +193,18 @@ class FilePaneState extends ConsumerState<FilePane> {
         }
       });
     } on Object catch (e) {
-      if (mounted) setState(() => _error = AppException.from(e));
+      if (mounted && load == _loads) setState(() => _error = AppException.from(e));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (load == _loads) _opening = null;
+      if (mounted && load == _loads) setState(() => _loading = false);
     }
   }
 
+  /// Reads the folder again; while another folder is opening, that one, so
+  /// a refresh never takes the user back to the folder they were leaving.
   void refresh() {
-    if (_dir != null) _load(_dir!, keepSelection: true);
+    final dir = _opening ?? _dir;
+    if (dir != null) _load(dir, keepSelection: dir == _dir);
   }
 
   List<FileEntry> get _visible => _showHidden ? _entries : _entries.where((e) => !e.isHidden).toList();
@@ -388,8 +442,11 @@ class FilePaneState extends ConsumerState<FilePane> {
     return FileEntry(name: name.isEmpty ? dir : name, path: dir, isDirectory: true);
   }
 
-  List<MenuItem> _menu(FileEntry? e) {
-    final sel = selection;
+  /// [selected] is the selection when the caller has it already: the list
+  /// builds a menu for each row it shows, and working the selection out
+  /// again for each would cost as much as the whole folder per row.
+  List<MenuItem> _menu(FileEntry? e, [List<FileEntry>? selected]) {
+    final sel = selected ?? selection;
     final targets = e != null && !_selected.contains(e.path) ? [e] : sel;
     return [
       if (e != null && e.isDirectory) MenuButton(onPressed: (_) => _open(e), child: const Text('Open')),
@@ -600,6 +657,10 @@ class FilePaneState extends ConsumerState<FilePane> {
     final cs = theme.colorScheme;
     final src = widget.source;
     final visible = _visible;
+    final selected = [
+      for (final e in visible)
+        if (_selected.contains(e.path)) e,
+    ];
     final remote = src?.isRemote ?? false;
 
     final touch = Layout.isTouch(context);
@@ -624,7 +685,7 @@ class FilePaneState extends ConsumerState<FilePane> {
             tooltip: 'Parent folder (Backspace)',
             onPressed: src == null ? null : _up,
           ),
-          IconAction(icon: LucideIcons.house, tooltip: 'Home', onPressed: src == null ? null : _init),
+          IconAction(icon: LucideIcons.house, tooltip: 'Home', onPressed: src == null ? null : _goHome),
           Expanded(
             child: SizedBox(
               height: touch ? 36 : 28,
@@ -795,9 +856,9 @@ class FilePaneState extends ConsumerState<FilePane> {
               ),
             ),
           );
-          final dragEntries = sel ? selection : [e];
+          final dragEntries = sel ? selected : [e];
           return ContextMenu(
-            items: _menu(e),
+            items: _menu(e, selected),
             child: Draggable<FileDragData>(
               data: FileDragData(remote: remote, entries: dragEntries),
               dragAnchorStrategy: pointerDragAnchorStrategy,
@@ -830,7 +891,7 @@ class FilePaneState extends ConsumerState<FilePane> {
             width: 1.5,
           ),
         ),
-        child: touch ? body : ContextMenu(items: src == null ? const [] : _menu(null), child: body),
+        child: touch ? body : ContextMenu(items: src == null ? const [] : _menu(null, selected), child: body),
       ),
     );
 
@@ -878,7 +939,7 @@ class FilePaneState extends ConsumerState<FilePane> {
               src == null
                   ? ''
                   : '${visible.length == 1 ? '1 item' : '${visible.length} items'}${_selected.isEmpty ? '' : ' · ${_selected.length} selected'}'
-                        '${_selected.isEmpty ? '' : ' · ${formatBytes(selection.fold<int>(0, (s, e) => s + (e.size ?? 0)))}'}',
+                        '${_selected.isEmpty ? '' : ' · ${formatBytes(selected.fold<int>(0, (s, e) => s + (e.size ?? 0)))}'}',
             ).xSmall().muted(),
           ),
         ],

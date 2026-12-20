@@ -149,4 +149,13 @@ void main() {
       SSHHostkeyType.ecdsa384,
     ]);
   });
+
+  test('ciphers: off Windows, AES-CTR comes before the slow Dart AES-GCM; nothing is added or dropped', () {
+    expect(SshConnector.cipherPreference(windows: true), isNull, reason: 'Windows keeps the default, with GCM first');
+    final offered = SshConnector.cipherPreference(windows: false)!;
+    expect(offered.first, SSHCipherType.chacha20poly1305);
+    expect(offered.indexOf(SSHCipherType.aes128ctr), lessThan(offered.indexOf(SSHCipherType.aes256gcm)));
+    expect(offered.toSet(), const SSHAlgorithms().cipher.toSet());
+    expect(offered, hasLength(offered.toSet().length));
+  });
 }

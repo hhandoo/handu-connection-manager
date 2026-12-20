@@ -11,6 +11,7 @@ import 'package:handu_link/features/settings/app_lock.dart';
 import 'package:handu_link/shared/shell/app_shell.dart';
 import 'package:handu_link/shared/shell/window_frame.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+import 'package:window_manager/window_manager.dart' show DragToResizeArea;
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
@@ -113,9 +114,91 @@ void main() {
     await finish(tester, env);
   });
 
+  testApp('maximizing and restoring the window keep everything it shows', (tester) async {
+    var maximized = false;
+    const channel = MethodChannel('window_manager');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async => call.method == 'isMaximized' ? maximized : false);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    Future<void> windowEvent(String name) async {
+      await messenger.handlePlatformMessage(
+        channel.name,
+        const StandardMethodCodec().encodeMethodCall(MethodCall('onEvent', {'eventName': name})),
+        (_) {},
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await tester.pumpWidget(
+      ShadcnApp(
+        theme: const ThemeData(colorScheme: ColorSchemes.darkZinc),
+        builder: (context, child) => WindowFrame(child: child!),
+        home: const _Typed(),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'half-typed command');
+    final state = tester.state(find.byType(_Typed));
+    Rect edge() => tester.getRect(find.byType(DragToResizeArea));
+
+    maximized = true;
+    await windowEvent('maximize');
+    expect(find.byType(DragToResizeArea), findsOneWidget);
+    expect(tester.state(find.byType(_Typed)), same(state), reason: 'nothing is rebuilt from scratch');
+    expect(find.text('half-typed command'), findsOneWidget);
+    // No resize edges and no border while maximized.
+    final hits = HitTestResult();
+    tester.binding.hitTestInView(hits, edge().topCenter + const Offset(0, 2), tester.view.viewId);
+    expect(
+      hits.path.any(
+        (e) => e.target is RenderMouseRegion && (e.target as RenderMouseRegion).cursor == SystemMouseCursors.resizeUp,
+      ),
+      isFalse,
+    );
+
+    maximized = false;
+    await windowEvent('unmaximize');
+    expect(tester.state(find.byType(_Typed)), same(state));
+    expect(find.text('half-typed command'), findsOneWidget);
+    final restored = HitTestResult();
+    tester.binding.hitTestInView(restored, edge().topCenter + const Offset(0, 2), tester.view.viewId);
+    expect(
+      restored.path.any(
+        (e) => e.target is RenderMouseRegion && (e.target as RenderMouseRegion).cursor == SystemMouseCursors.resizeUp,
+      ),
+      isTrue,
+      reason: 'the edges are back',
+    );
+  });
+
   test('the title bar choice is saved with the settings', () {
     expect(const AppSettings().systemTitleBar, isFalse);
     expect(AppSettings.fromJson(const AppSettings(systemTitleBar: true).toJson()).systemTitleBar, isTrue);
     expect(AppSettings.fromJson(const {}).systemTitleBar, isFalse, reason: 'settings saved before it existed');
   });
+}
+
+class _Typed extends StatefulWidget {
+  const _Typed();
+  @override
+  State<_Typed> createState() => _TypedState();
+}
+
+class _TypedState extends State<_Typed> {
+  final _field = TextEditingController();
+
+  @override
+  void dispose() {
+    _field.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(80),
+    child: Align(
+      alignment: Alignment.topLeft,
+      child: SizedBox(width: 300, child: TextField(controller: _field)),
+    ),
+  );
 }

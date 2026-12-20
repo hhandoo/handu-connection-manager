@@ -154,8 +154,13 @@ for when every server you use is already known.
 - **Split panes**: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> splits right,
   <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>E</kbd> splits down. Panes on the same
   server share one connection, so splitting is instant and doesn't log in again.
+- **Picking up where you left off**: with Settings → General → On startup set
+  to **Restore previous workspace**, your tabs reopen and every server is
+  reconnected at once. A passphrase or password several of them share is asked
+  for once, and so is a new host key they all present.
 - **Find**: <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>F</kbd> searches the output,
-  with match case, whole word and regular expressions.
+  with match case, whole word and regular expressions. In a long scrollback the
+  search runs once you pause typing; <kbd>Enter</kbd> searches at once.
 - **Copy and paste** work like a desktop terminal:
   - With text selected, <kbd>Ctrl</kbd>+<kbd>C</kbd> copies it and clears the
     selection. With nothing selected, <kbd>Ctrl</kbd>+<kbd>C</kbd> interrupts the
@@ -227,13 +232,16 @@ connection.
   permissions** or **copy its path**.
 - Type a path into the address bar to jump to it. The eye button shows hidden
   files.
+- Each pane remembers its folder: go to another page and back, and both panes
+  are where you left them. The house button goes back to the start folder.
 
 ### Transfers
 
 The **transfer panel** at the bottom shows each transfer's percentage, speed
 and time left. Filter it by running, queued, completed or failed; cancel a
 transfer, retry one that failed, or clear finished ones. Settings → SFTP &
-transfers sets how many run at once.
+transfers sets how many run at once. While files arrive, the pane they go to
+is updated a few times a second, and once more when the last one is done.
 
 ### Folder sizes
 

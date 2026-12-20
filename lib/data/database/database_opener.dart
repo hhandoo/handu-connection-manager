@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:drift/drift.dart' show driftRuntimeOptions;
 import 'package:drift/native.dart';
@@ -69,7 +70,10 @@ class DatabaseOpener {
 
     String? recoveredFrom;
     if (await file.exists()) {
-      final problem = _check(file.path);
+      // On another isolate: checking a large database takes a while, and the
+      // splash screen keeps animating meanwhile.
+      final path = file.path;
+      final problem = await Isolate.run(() => _check(path), debugName: 'Checking the database');
       if (problem != null) {
         final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
         final aside = '${file.path}.corrupt-$stamp';
@@ -108,24 +112,33 @@ class DatabaseOpener {
   static Future<String?> _copyBeforeUpgrade(File file) async {
     if (!await file.exists()) return null;
     try {
-      final db = _openReadOnly(file.path);
-      String? copy;
-      try {
-        final version = db.select('PRAGMA user_version').first.values.first as int;
-        if (version == 0 || version >= AppMigrations.currentVersion) return null;
-        final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
-        copy = '${file.path}.pre-v${AppMigrations.currentVersion}-$stamp';
-        db.execute('VACUUM INTO ?', [copy]);
-        _log.event('Copied the database before upgrading it', {'from': version, 'to': AppMigrations.currentVersion});
-      } finally {
-        db.close();
-      }
+      final path = file.path;
+      final copied = await Isolate.run(() => _copyIfOlder(path), debugName: 'Copying the database');
+      if (copied == null) return null;
+      final (:copy, :from) = copied;
+      _log.event('Copied the database before upgrading it', {'from': from, 'to': AppMigrations.currentVersion});
       await PrivateFiles.restrict([copy]);
       await _pruneUpgradeCopies(file);
       return copy;
     } on Object catch (e) {
       _log.warn('Could not copy the database before upgrading it', error: e);
       return null;
+    }
+  }
+
+  /// Copies the database at [path] when its schema is older than this
+  /// build's. Synchronous SQLite: runs on another isolate.
+  static ({String copy, int from})? _copyIfOlder(String path) {
+    final db = _openReadOnly(path);
+    try {
+      final version = db.select('PRAGMA user_version').first.values.first as int;
+      if (version == 0 || version >= AppMigrations.currentVersion) return null;
+      final stamp = DateTime.now().toUtc().toIso8601String().replaceAll(':', '-');
+      final copy = '$path.pre-v${AppMigrations.currentVersion}-$stamp';
+      db.execute('VACUUM INTO ?', [copy]);
+      return (copy: copy, from: version);
+    } finally {
+      db.close();
     }
   }
 
@@ -155,6 +168,7 @@ class DatabaseOpener {
         final base = name.endsWith('-wal') || name.endsWith('-shm') ? name.substring(0, name.length - 4) : name;
         byCopy.putIfAbsent(base, () => []).add(entry);
       }
+      if (byCopy.length <= keptAsideCopies) return;
       final names = byCopy.keys.toList()..sort();
       for (final old in names.take(names.length - keptAsideCopies)) {
         for (final f in byCopy[old]!) {

@@ -50,8 +50,13 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     if (widget.restoreWorkspace) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         // Wait for unlock so prompts are not hidden behind the lock screen.
-        while (mounted && ref.read(appLockProvider).locked) {
-          await Future<void>.delayed(const Duration(milliseconds: 300));
+        if (ref.read(appLockProvider).locked) {
+          final unlocked = Completer<void>();
+          final watch = ref.listenManual(appLockProvider.select((s) => s.locked), (_, locked) {
+            if (!locked && !unlocked.isCompleted) unlocked.complete();
+          });
+          await unlocked.future;
+          watch.close();
         }
         if (!mounted) return;
         try {

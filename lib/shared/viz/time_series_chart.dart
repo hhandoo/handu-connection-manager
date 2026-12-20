@@ -374,39 +374,43 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
             for (final s in widget.series)
               if (_pointAt(s, hover) case final p?) (s, p),
           ];
-    return MouseRegion(
-      onHover: (e) => _hoverAt(e.localPosition.dx),
-      onExit: (_) {
-        if (!_focused && _hover != null) setState(() => _hover = null);
-      },
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTapDown: (d) => _hoverAt(d.localPosition.dx),
-        onHorizontalDragUpdate: (d) => _hoverAt(d.localPosition.dx),
-        child: Stack(
-          children: [
-            Positioned.fill(
-              child: CustomPaint(
-                painter: TimeSeriesPainter(
-                  geometry: g,
-                  series: widget.series,
-                  colors: colors,
-                  labelStyle: labelStyle,
-                  yTicks: yTicks,
-                  yLabels: yLabels,
-                  xTicks: xTicks.ticks,
-                  xLabels: [for (final t in xTicks.ticks) xTicks.label(t)],
-                  references: widget.references,
-                  referenceLabels: [for (final r in widget.references) '${r.label} ${widget.format(r.value)}'],
-                  area: widget.area && widget.series.length == 1,
-                  maxGap: widget.maxGap,
-                  hover: hover,
-                  hovered: hovered,
+    // Its own layer: hovering one chart repaints that chart, not every chart
+    // on the page with it.
+    return RepaintBoundary(
+      child: MouseRegion(
+        onHover: (e) => _hoverAt(e.localPosition.dx),
+        onExit: (_) {
+          if (!_focused && _hover != null) setState(() => _hover = null);
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTapDown: (d) => _hoverAt(d.localPosition.dx),
+          onHorizontalDragUpdate: (d) => _hoverAt(d.localPosition.dx),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CustomPaint(
+                  painter: TimeSeriesPainter(
+                    geometry: g,
+                    series: widget.series,
+                    colors: colors,
+                    labelStyle: labelStyle,
+                    yTicks: yTicks,
+                    yLabels: yLabels,
+                    xTicks: xTicks.ticks,
+                    xLabels: [for (final t in xTicks.ticks) xTicks.label(t)],
+                    references: widget.references,
+                    referenceLabels: [for (final r in widget.references) '${r.label} ${widget.format(r.value)}'],
+                    area: widget.area && widget.series.length == 1,
+                    maxGap: widget.maxGap,
+                    hover: hover,
+                    hovered: hovered,
+                  ),
                 ),
               ),
-            ),
-            if (hover != null && hovered.isNotEmpty) _tooltip(context, g, size, hover, hovered, colors),
-          ],
+              if (hover != null && hovered.isNotEmpty) _tooltip(context, g, size, hover, hovered, colors),
+            ],
+          ),
         ),
       ),
     );

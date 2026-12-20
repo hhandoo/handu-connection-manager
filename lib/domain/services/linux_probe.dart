@@ -523,6 +523,7 @@ abstract final class LinuxProbe {
 
   static final _procStart = RegExp(r'^\d+ \(');
   static final _procRecord = RegExp(r'^(\d+) \((.*)\) (\S) (.*)$', dotAll: true);
+  static final _procOwner = RegExp(r'^(\d+) /proc/(\d+)$');
 
   /// The fewest numbers after the state in a `/proc/<pid>/stat` line: 36
   /// since Linux 2.2, 49 today. A process name cannot hold that many.
@@ -539,7 +540,7 @@ abstract final class LinuxProbe {
   static List<ProcessStat> parseProcesses(List<String> stat, {List<String> owners = const []}) {
     final uids = <int, int>{};
     for (final line in owners) {
-      final m = RegExp(r'^(\d+) /proc/(\d+)$').firstMatch(line.trim());
+      final m = _procOwner.firstMatch(line.trim());
       if (m != null) uids[int.parse(m.group(2)!)] = int.parse(m.group(1)!);
     }
     final out = <ProcessStat>[];

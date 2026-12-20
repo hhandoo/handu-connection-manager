@@ -26,13 +26,16 @@ class DashboardPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final connections = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
+    final connectionsRead = ref.watch(connectionsProvider);
+    final connections = connectionsRead.value ?? const <ConnectionProfile>[];
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final history = ref.watch(recentHistoryProvider).value ?? const <SessionHistoryEntry>[];
-    final sftpServers = ref.watch(sftpProfilesProvider).value ?? const <SftpProfile>[];
+    final sftpRead = ref.watch(sftpProfilesProvider);
+    final sftpServers = sftpRead.value ?? const <SftpProfile>[];
     final openSftp = ref.watch(sftpOpenServerProvider);
-    final transfers = ref.watch(transferQueueProvider);
-    final activity = ref.watch(activityEventsProvider(_recentActivity)).value ?? const <ActivityEvent>[];
+    // Only the count: a running transfer notifies many times a second.
+    final activeTransfers = ref.watch(transferQueueProvider.select((q) => q.activeCount));
+    final activity = ref.watch(_recentActivityProvider).value ?? const <ActivityEvent>[];
     final active = ref.watch(activeConnectionsProvider).value ?? const [];
     final keymap = ref.watch(keymapProvider);
     final tree = GroupTree(groups);
@@ -59,6 +62,10 @@ class DashboardPage extends ConsumerWidget {
     final sftpList = recentSftp.isEmpty ? (sftpServers.toList()..sort((a, b) => a.name.compareTo(b.name))) : recentSftp;
 
     if (connections.isEmpty && sftpServers.isEmpty) {
+      // Nothing until both lists are read: the welcome page would otherwise
+      // flash up for everyone as the app opens.
+      bool read(AsyncValue<Object?> v) => v.hasValue || v.hasError;
+      if (!read(connectionsRead) || !read(sftpRead)) return const SizedBox.shrink();
       return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
     }
 
@@ -121,8 +128,8 @@ class DashboardPage extends ConsumerWidget {
               width: tileWidth,
               icon: LucideIcons.arrowUpDown,
               label: 'Transfers running',
-              value: '${transfers.activeCount}',
-              accent: transfers.activeCount == 0 ? null : StatusColors.online,
+              value: '$activeTransfers',
+              accent: activeTransfers == 0 ? null : StatusColors.online,
               onTap: () => context.go('/sftp'),
             ),
             StatTile(
@@ -284,6 +291,12 @@ class DashboardPage extends ConsumerWidget {
 }
 
 const _recentActivity = ActivityFilter(limit: 8);
+
+/// Kept while the app runs (one small query), so coming back to the
+/// overview shows the recent activity at once instead of loading it again.
+final _recentActivityProvider = StreamProvider<List<ActivityEvent>>(
+  (ref) => ref.watch(activityRepositoryProvider).watch(_recentActivity),
+);
 
 class _SftpLine extends ConsumerWidget {
   const _SftpLine({required this.server, required this.open});

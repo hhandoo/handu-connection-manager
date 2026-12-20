@@ -15,6 +15,7 @@ import '../../../shared/layout.dart';
 import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../shared/widgets/hold_size.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
@@ -56,13 +57,17 @@ final terminalViewStateProvider = NotifierProvider<TerminalViewController, Termi
 );
 
 class TerminalWorkspace extends ConsumerWidget {
-  const TerminalWorkspace({super.key, this.active = true});
+  const TerminalWorkspace({super.key, this.active = true, this.holdSize = false});
 
   /// False while another page covers the terminals. The panes then stop
   /// animating and pause their listeners, but the pane tree itself keeps
   /// following the workspace, so a pane closed meanwhile is unmounted at
   /// once instead of outliving its session.
   final bool active;
+
+  /// True while the space for the terminals is animating (the sidebar
+  /// sliding): they keep their size until it settles, then take the new one.
+  final bool holdSize;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -75,14 +80,18 @@ class TerminalWorkspace extends ConsumerWidget {
       );
     }
     final index = state.tabs.indexWhere((t) => t.id == state.activeTabId).clamp(0, state.tabs.length - 1);
-    // Every tab stays mounted so terminal views keep their state.
+    // Every tab stays mounted so terminal views keep their state. The ones
+    // not on screen keep their size until they are shown: resizing a
+    // terminal re-wraps all of its scrollback, and a hidden tab would
+    // otherwise do that on every frame of a window resize.
     final stack = IndexedStack(
       index: index,
       sizing: StackFit.expand,
       children: [
-        for (final tab in state.tabs)
-          KeyedSubtree(
+        for (final (i, tab) in state.tabs.indexed)
+          HoldSize(
             key: ValueKey(tab.id),
+            hold: !active || holdSize || i != index,
             child: _PaneNodeView(tab: tab, node: tab.root, multiplePanes: tab.leaves.length > 1),
           ),
       ],
@@ -263,8 +272,16 @@ void scrollTerminalToBottom(TerminalSession session) {
 
 final _urlPattern = RegExp(r'^(https?://|ftp://)[^\s]+$');
 
+/// The most cells a selected link may cover: a long signed address wraps
+/// over a dozen lines or more, and no link comes near this.
+const _linkCells = 8192;
+
 /// The selected text when it is exactly one web address.
 String? selectedLink(TerminalSession session) {
+  // The menu follows the selection as it is dragged. A larger selection than
+  // any link is not read out of the scrollback at all.
+  final range = session.controller.selection?.normalized;
+  if (range == null || (range.end.y - range.begin.y + 1) * session.terminal.viewWidth > _linkCells) return null;
   final text = TerminalClipboardText.selection(session.terminal, session.controller)?.trim();
   if (text == null || !_urlPattern.hasMatch(text)) return null;
   return text;
@@ -490,14 +507,18 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
 
   @override
   Widget build(BuildContext context) {
-    final settings = ref.watch(settingsProvider);
+    // Only the settings this build uses: any other setting saved must not
+    // rebuild every terminal. The menu and the keys read theirs when used.
+    final (copyOnSelect, rightClickPaste) = ref.watch(
+      settingsProvider.select((s) => (s.copyOnSelect, s.rightClickPaste)),
+    );
     final profile = ref.watch(terminalProfileForProvider(s.target.terminalProfileId));
     final zoom = ref.watch(terminalViewStateProvider.select((v) => v.zoom));
     final findOpen = ref.watch(terminalViewStateProvider.select((v) => v.findOpen.contains(s.id)));
     final spec = TerminalThemes.byId(profile.themeId);
     final theme = Theme.of(context);
 
-    if (settings.copyOnSelect) {
+    if (copyOnSelect) {
       // Registered lazily; TerminalController notifies on selection change.
       s.controller.removeListener(_copyOnSelect);
       s.controller.addListener(_copyOnSelect);
@@ -525,7 +546,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       onKeyEvent: (_, event) => _onKey(event),
       onPaste: _paste,
       onSecondaryTapDown: (details, _) {
-        if (settings.rightClickPaste) {
+        if (rightClickPaste) {
           unawaited(s.controller.selection != null ? _copy(clear: true) : _paste());
         }
       },
@@ -546,7 +567,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     // The wrapper stays when the menu is off: the view below has a global
     // key, and moving it to another parent while it is off screen (a window
     // turning into the phone layout) upsets the semantics tree.
-    final menuOn = !settings.rightClickPaste && !Layout.isTouch(context);
+    final menuOn = !rightClickPaste && !Layout.isTouch(context);
     final menu = ListenableBuilder(
       listenable: Listenable.merge([s.controller, s]),
       builder: (context, _) => ContextMenu(enabled: menuOn, items: menuOn ? _menuItems() : const [], child: body),
@@ -729,15 +750,31 @@ class _FindBarState extends State<_FindBar> {
   List<TerminalSearchMatch> _matches = const [];
   int _current = 0;
   String? _error;
+  Timer? _pending;
+
+  /// Up to this many lines are searched at each key typed. A search reads
+  /// every line, so a longer scrollback is searched once typing pauses.
+  static const _searchAsYouType = 2000;
 
   @override
   void dispose() {
+    _pending?.cancel();
     widget.session.controller.clearSearchHighlights();
     _query.dispose();
     super.dispose();
   }
 
+  void _typed() {
+    _pending?.cancel();
+    if (widget.session.terminal.buffer.lines.length <= _searchAsYouType) {
+      _search();
+    } else {
+      _pending = Timer(const Duration(milliseconds: 150), _search);
+    }
+  }
+
   void _search() {
+    _pending?.cancel();
     final t = widget.session.terminal;
     try {
       _matches = t.search(_query.text, caseSensitive: _caseSensitive, wholeWord: _wholeWord, useRegex: _regex);
@@ -776,6 +813,8 @@ class _FindBarState extends State<_FindBar> {
   }
 
   void _step(int d) {
+    // Enter right after typing steps through the new query's matches.
+    if (_pending?.isActive ?? false) _search();
     if (_matches.isEmpty) return;
     _current = (_current + d) % _matches.length;
     if (_current < 0) _current += _matches.length;
@@ -828,7 +867,7 @@ class _FindBarState extends State<_FindBar> {
                 controller: _query,
                 autofocus: true,
                 placeholder: const Text('Find'),
-                onChanged: (_) => _search(),
+                onChanged: (_) => _typed(),
                 onSubmitted: (_) => _step(HardwareKeyboard.instance.isShiftPressed ? 1 : -1),
               ),
             ),

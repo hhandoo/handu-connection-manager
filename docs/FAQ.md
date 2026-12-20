@@ -85,6 +85,14 @@ and reattach.
 Pasting several lines at once asks first, so a stray paste can't run a list of
 commands. Settings → Terminal turns this off.
 
+## Files
+
+**Transfers are slower than with other tools**
+The app agrees on the fastest encryption that both sides support: on Windows
+AES-GCM, which Windows speeds up, and elsewhere ChaCha20-Poly1305, or AES-CTR
+on servers without it (some FIPS setups). Many small files go faster with
+more transfers at once: Settings → SFTP & transfers.
+
 ## Linux
 
 **"No system keyring is available" at start-up / passwords aren't saved**

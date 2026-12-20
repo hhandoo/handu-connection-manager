@@ -142,7 +142,7 @@ class CredentialVault {
     final info = SshKeyCodec.inspect(privatePem, passphrase: passphrase);
     if (info.encrypted && passphrase != null && passphrase.isNotEmpty) {
       // Validate the passphrase now rather than at the first connection.
-      SshKeyCodec.decode(privatePem, passphrase: passphrase);
+      await SshKeyCodec.decodeInBackground(privatePem, passphrase: passphrase);
     }
     final existing = (await keys.getAll()).where((k) => k.fingerprint == info.fingerprint).firstOrNull;
     if (existing != null) {

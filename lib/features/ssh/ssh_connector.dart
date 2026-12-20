@@ -13,6 +13,7 @@ import '../../core/security/redaction.dart';
 import '../../domain/entities/activity_event.dart';
 import '../../domain/entities/connection_profile.dart';
 import '../../domain/entities/session_history.dart';
+import '../../domain/entities/ssh_key.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/known_hosts.dart';
 import '../../domain/services/ssh_key_codec.dart';
@@ -212,12 +213,20 @@ class SshConnector {
     ConnectCancellation? cancellation, {
     SSHClient? previous,
   }) async {
+    var ciphers = cipherPreference();
     var attempt = 0;
     while (true) {
       attempt++;
       final auth = _AuthState(target, attempt > 1);
       try {
-        return await _openOnce(target, interaction, cancellation, auth, previous);
+        return await _openOnce(target, interaction, cancellation, auth, previous, ciphers);
+      } on _NoCommonMac {
+        // The server takes AES-CTR only with MACs this client lacks. AES-GCM
+        // needs no MAC, so ask again in the library's own order, GCM first.
+        _log.event('Retrying with AES-GCM first', {'host': target.host});
+        ciphers = null;
+        attempt--;
+        continue;
       } on AppException catch (e) {
         final passwordWasTried = auth.passwordOffered;
         if (e.kind == FailureKind.authentication &&
@@ -240,6 +249,7 @@ class SshConnector {
     ConnectCancellation? cancellation,
     _AuthState auth,
     SSHClient? previous,
+    List<SSHCipherType>? ciphers,
   ) async {
     if (cancellation?.isCancelled == true) throw AppException(FailureKind.cancelled, 'Connection cancelled.');
     final watchdog = _Watchdog(target.connectTimeout);
@@ -274,18 +284,24 @@ class SshConnector {
       socket,
       username: target.username,
       ident: AppIdentity.sshIdent,
-      algorithms: SSHAlgorithms(hostkey: hostKeyPreference(trustedTypes)),
+      algorithms: SSHAlgorithms(hostkey: hostKeyPreference(trustedTypes), cipher: ciphers),
       keepAliveInterval: target.keepAlive == null || target.keepAlive == Duration.zero ? null : target.keepAlive,
       identities: identities,
       onVerifyHostKey: (type, fingerprintBytes) async {
         hostKeySeen = true;
         final fingerprint = utf8.decode(fingerprintBytes);
-        final (ok, why) = await verifier.verify(
-          host: target.host,
-          port: target.port,
-          algorithm: type,
-          fingerprint: fingerprint,
-          interaction: guardedUi,
+        // Connections meeting the same new key at once ask once: the others
+        // then find it trusted (or still unknown, if it was rejected).
+        final (ok, why) = await _oneAtATime(
+          'host:${target.host.toLowerCase()}:${target.port}',
+          guardedUi,
+          () => verifier.verify(
+            host: target.host,
+            port: target.port,
+            algorithm: type,
+            fingerprint: fingerprint,
+            interaction: guardedUi,
+          ),
         );
         rejection = why;
         return ok;
@@ -319,6 +335,8 @@ class SshConnector {
           hint: 'The server accepted the TCP connection but did not complete the SSH handshake in time.',
         );
       }
+      // Nothing was exchanged yet: no key was seen and nothing was asked.
+      if (ciphers != null && !hostKeySeen && _noCommonMac(e)) throw const _NoCommonMac();
       if (rejection != null) {
         throw AppException(
           rejection!.status == HostKeyStatus.changed ? FailureKind.hostKeyChanged : FailureKind.hostKeyRejected,
@@ -350,6 +368,58 @@ class SshConnector {
     const all = SSHAlgorithms();
     bool known(SSHHostkeyType t) => trustedTypes.contains(KnownHostsMatcher.normalizeKeyType(t.name));
     return [...all.hostkey.where(known), ...all.hostkey.where((t) => !known(t))];
+  }
+
+  /// The ciphers to offer, fastest first for this device.
+  ///
+  /// On Windows the library's default stands: AES-GCM runs on the system's
+  /// own crypto there and leads. Elsewhere every cipher runs in Dart, where
+  /// AES-GCM moves 1-2 MB/s against about 10 MB/s for AES-CTR with an
+  /// encrypt-then-MAC HMAC, so a server without ChaCha20-Poly1305 gets CTR
+  /// rather than a transfer that crawls and keeps the window busy. Every one
+  /// of these is in OpenSSH's default set; none is weaker than the others.
+  static List<SSHCipherType>? cipherPreference({bool? windows}) => (windows ?? PlatformInfo.isWindows)
+      ? null
+      : const [
+          SSHCipherType.chacha20poly1305,
+          SSHCipherType.aes256ctr,
+          SSHCipherType.aes128ctr,
+          SSHCipherType.aes256gcm,
+          SSHCipherType.aes128gcm,
+        ];
+
+  /// The server and this client agreed on a cipher that needs a MAC, but on
+  /// no MAC: dartssh2 stops before the key exchange.
+  static bool _noCommonMac(Object e) {
+    final reason = e is SSHAuthAbortError ? e.reason : null;
+    final inner = reason is SSHInternalError ? reason.error : null;
+    return inner is StateError && inner.message.contains('MAC algorithm');
+  }
+
+  /// For each secret, the turn of the last connection waiting for it.
+  final _turns = <String, Future<void>>{};
+
+  /// Runs [body] for one connection at a time among those that need the same
+  /// [secret], so a later one finds the earlier one's answer instead of asking
+  /// again. Waiting for a turn, like answering, does not count against the
+  /// connect timeout.
+  Future<T> _oneAtATime<T>(String secret, SshInteraction ui, Future<T> Function() body) async {
+    final previous = _turns[secret];
+    final done = Completer<void>();
+    final mine = done.future;
+    _turns[secret] = mine;
+    try {
+      if (previous != null && ui is _GuardedInteraction) {
+        await ui.guard.run(() => previous);
+      } else if (previous != null) {
+        await previous;
+      }
+      return await body();
+    } finally {
+      done.complete();
+      // The last in line leaves nothing behind.
+      _turns.removeWhere((key, turn) => key == secret && identical(turn, mine));
+    }
   }
 
   bool _usesPassword(SshTarget t) => t.authMethod == AuthMethod.password || t.tryAgentAndPassword;
@@ -417,7 +487,7 @@ class SshConnector {
   }
 
   Future<List<SSHKeyPair>> _keyPairs(String keyId, SshInteraction ui) async {
-    var key = await keys.getById(keyId);
+    final key = await keys.getById(keyId);
     if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
     final pem = await vault.readPrivateKey(keyId);
     if (pem == null) {
@@ -428,7 +498,13 @@ class SshConnector {
       );
     }
     if (!key.encrypted) return SshKeyCodec.decode(pem);
+    // Several connections may need this key at once (restoring the
+    // workspace): one asks for the passphrase, the others use its answer.
+    return _oneAtATime('key:$keyId', ui, () => _unlock(keyId, key, pem, ui));
+  }
 
+  Future<List<SSHKeyPair>> _unlock(String keyId, SshKeyMetadata stale, String pem, SshInteraction ui) async {
+    SshKeyMetadata? key = await keys.getById(keyId) ?? stale;
     var passphrase = await vault.readSavedPassphrase(key);
     var retry = false;
     for (var i = 0; i < 4; i++) {
@@ -458,15 +534,17 @@ class SshConnector {
     throw AppException(FailureKind.keyPassphrase, 'The private key passphrase is incorrect.');
   }
 
-  /// bcrypt-pbkdf for encrypted OpenSSH keys is CPU heavy. Decoded key
-  /// pairs cannot cross isolates, so yield first to let the UI paint the
-  /// "authenticating" state, then decode.
-  Future<List<SSHKeyPair>> _decode(String pem, String passphrase) async {
-    await Future<void>.delayed(Duration.zero);
-    return SshKeyCodec.decode(pem, passphrase: passphrase);
-  }
+  /// Unlocking an encrypted key (bcrypt-pbkdf) takes a third of a second or
+  /// more, so it runs on another isolate and the window keeps drawing.
+  Future<List<SSHKeyPair>> _decode(String pem, String passphrase) =>
+      SshKeyCodec.decodeInBackground(pem, passphrase: passphrase);
 
-  Future<String?> _password(SshTarget target, SshInteraction ui, _AuthState auth) async {
+  /// One connection at a time asks for a given password, so connections
+  /// through the same jump host, say, are asked once.
+  Future<String?> _password(SshTarget target, SshInteraction ui, _AuthState auth) =>
+      _oneAtATime('password:${target.cacheKey}', ui, () => _askPassword(target, ui, auth));
+
+  Future<String?> _askPassword(SshTarget target, SshInteraction ui, _AuthState auth) async {
     final stored = await _storedPassword(target, auth);
     if (stored != null) {
       auth.passwordOffered = true;
@@ -562,6 +640,10 @@ class _AuthState {
 
 /// Connection timeout that does not count time spent waiting for the user
 /// (host-key confirmation, password prompts).
+class _NoCommonMac implements Exception {
+  const _NoCommonMac();
+}
+
 class _Watchdog {
   _Watchdog(this.timeout);
   final Duration timeout;
@@ -611,23 +693,23 @@ class _PromptGuard {
 }
 
 class _GuardedInteraction implements SshInteraction {
-  _GuardedInteraction(this._inner, this._guard);
+  _GuardedInteraction(this._inner, this.guard);
   final SshInteraction _inner;
-  final _PromptGuard _guard;
+  final _PromptGuard guard;
 
   @override
   Future<HostKeyDecision> confirmHostKey(HostKeyPromptRequest request) =>
-      _guard.run(() => _inner.confirmHostKey(request));
+      guard.run(() => _inner.confirmHostKey(request));
 
   @override
   Future<List<String>?> keyboardInteractive(PromptTarget target, SSHUserInfoRequest request) =>
-      _guard.run(() => _inner.keyboardInteractive(target, request));
+      guard.run(() => _inner.keyboardInteractive(target, request));
 
   @override
   Future<SecretAnswer?> requestPassphrase(String keyLabel, {bool retry = false}) =>
-      _guard.run(() => _inner.requestPassphrase(keyLabel, retry: retry));
+      guard.run(() => _inner.requestPassphrase(keyLabel, retry: retry));
 
   @override
   Future<SecretAnswer?> requestPassword(PromptTarget target, {bool retry = false}) =>
-      _guard.run(() => _inner.requestPassword(target, retry: retry));
+      guard.run(() => _inner.requestPassword(target, retry: retry));
 }

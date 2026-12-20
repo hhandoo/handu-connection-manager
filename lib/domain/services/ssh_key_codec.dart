@@ -144,6 +144,13 @@ class SshKeyCodec {
     }
   }
 
+  /// [decode] on another isolate: unlocking an encrypted OpenSSH key runs
+  /// bcrypt-pbkdf, which takes a third of a second or more and would
+  /// otherwise freeze the window. The key pairs are plain data and come back
+  /// whole; so do the [AppException]s that [decode] throws.
+  static Future<List<SSHKeyPair>> decodeInBackground(String pem, {String? passphrase}) =>
+      Isolate.run(() => decode(pem, passphrase: passphrase), debugName: 'Unlocking SSH key');
+
   /// Generates a new key pair off the UI isolate.
   static Future<GeneratedKey> generate(KeyAlgorithmChoice algorithm, {String comment = '', String? passphrase}) {
     return Isolate.run(() => _generateSync(algorithm, comment, passphrase));

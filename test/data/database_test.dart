@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:drift/native.dart';
 import 'package:drift_dev/api/migrations_native.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart' show Database, sqlite3;
 import 'package:handu_link/app/configuration/app_identity.dart';
@@ -259,6 +260,19 @@ void main() {
       expect(left, hasLength(DatabaseOpener.keptAsideCopies * 2), reason: marker);
       expect(left.first, contains('$marker-2026-03-01'), reason: 'the oldest two went, with their -wal files');
     }
+  });
+
+  test('with few or no copies set aside, opening warns of nothing', () async {
+    File('${file.path}.corrupt-2026-01-01T00-00-00.000Z').writeAsStringSync('copy');
+    final warnings = <LogRecord>[];
+    final sub = Logger.root.onRecord.where((r) => r.level >= Level.WARNING).listen(warnings.add);
+    addTearDown(sub.cancel);
+    for (var i = 0; i < 2; i++) {
+      final r = await DatabaseOpener.open(dir);
+      await r.database.close();
+    }
+    expect(warnings.map((w) => w.message), isEmpty);
+    expect(File('${file.path}.corrupt-2026-01-01T00-00-00.000Z').existsSync(), isTrue);
   });
 
   test('the data folder and its files are private to the user', () async {
