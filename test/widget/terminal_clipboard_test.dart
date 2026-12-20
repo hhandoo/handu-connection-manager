@@ -149,6 +149,43 @@ void main() {
     await finish(tester, env);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
 
+  testWidgets('a paste ending in a lone carriage return is held for Enter', (tester) async {
+    final (env, s) = await open(tester);
+    clipboard = 'rm -rf ~\r';
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.textContaining(RegExp(r'^Paste \d')), findsNothing, reason: 'nothing would run');
+    expect(sent.join(), 'rm -rf ~');
+
+    sent.clear();
+    clipboard = 'cd /\rrm -rf ~';
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.text('Paste 2 lines?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(sent, isEmpty);
+
+    s.terminal.onOutput = null;
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  testWidgets('without trimming, any line break asks first', (tester) async {
+    final (env, s) = await open(tester, settings: const AppSettings(trimPasteTrailingNewline: false));
+    clipboard = 'rm -rf ~\r';
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    expect(find.text('Paste 1 line?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(sent, isEmpty);
+
+    await ctrl(tester, LogicalKeyboardKey.keyV);
+    await tester.tap(find.text('Paste').last);
+    await settle(tester);
+    expect(sent.join(), 'rm -rf ~\r');
+
+    s.terminal.onOutput = null;
+    await finish(tester, env);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
   testWidgets('the toolbar copies the selection and disconnects', (tester) async {
     final (env, s) = await open(tester);
     selectFirstLine(s);

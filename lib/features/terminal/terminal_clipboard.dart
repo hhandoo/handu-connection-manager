@@ -95,12 +95,13 @@ class TerminalClipboardKeys {
 class TerminalClipboardText {
   const TerminalClipboardText._();
 
-  /// Prepares clipboard text for the shell: line endings become the
-  /// carriage return a terminal sends for Enter, and a single trailing line
-  /// break is dropped when [trimTrailingNewline] so the last line waits for
-  /// Enter. Every other character, Unicode included, is kept as it is.
+  /// Prepares clipboard text for the shell: every line ending (`\r\n`, `\n`
+  /// or a lone `\r`) becomes the carriage return a terminal sends for Enter,
+  /// and the line breaks at the end are dropped when [trimTrailingNewline]
+  /// so the last line waits for Enter. Every other character, Unicode
+  /// included, is kept as it is.
   static String forPaste(String text, {required bool trimTrailingNewline}) {
-    var t = text.replaceAll('\r\n', '\n');
+    var t = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     if (trimTrailingNewline) {
       while (t.endsWith('\n')) {
         t = t.substring(0, t.length - 1);
@@ -109,11 +110,16 @@ class TerminalClipboardText {
     return t.replaceAll('\n', '\r');
   }
 
+  /// Whether text prepared by [forPaste] holds a line break, which may run
+  /// a command, so the paste needs confirming.
+  static bool hasLineBreak(String prepared) => prepared.contains('\r') || prepared.contains('\n');
+
   /// Lines a paste would send; a trailing break does not start a new one.
   static int lineCount(String text) {
-    final t = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').trimRight();
+    final t = text.replaceAll('\r\n', '\n').replaceAll('\r', '\n');
     if (t.isEmpty) return 0;
-    return '\n'.allMatches(t).length + 1;
+    final breaks = '\n'.allMatches(t).length;
+    return t.endsWith('\n') ? breaks : breaks + 1;
   }
 
   /// The selected text, or null when nothing is selected. Trailing spaces

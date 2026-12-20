@@ -68,6 +68,7 @@ class AppSettings {
     this.confirmMultilinePaste = true,
     this.ctrlVPastes = true,
     this.trimPasteTrailingNewline = true,
+    this.programsCanSetClipboard = false,
     this.sftpConflictPolicy = TransferConflictPolicy.ask,
     this.sftpPreserveTimestamps = true,
     this.sftpShowHiddenFiles = false,
@@ -133,6 +134,11 @@ class AppSettings {
   /// A paste that ends in a line break would run the line at once; drop the
   /// break so the command waits for Enter.
   final bool trimPasteTrailingNewline;
+
+  /// Programs in a terminal may set the local clipboard (OSC 52). Off by
+  /// default: any output can ask, a file shown with cat included, and a
+  /// replaced clipboard can run a command when pasted into a local shell.
+  final bool programsCanSetClipboard;
 
   /// What to do when a transfer would replace a file, for new SFTP
   /// connections and for browsing over an SSH connection.
@@ -205,6 +211,7 @@ class AppSettings {
     bool? confirmMultilinePaste,
     bool? ctrlVPastes,
     bool? trimPasteTrailingNewline,
+    bool? programsCanSetClipboard,
     TransferConflictPolicy? sftpConflictPolicy,
     bool? sftpPreserveTimestamps,
     bool? sftpShowHiddenFiles,
@@ -245,6 +252,7 @@ class AppSettings {
     confirmMultilinePaste: confirmMultilinePaste ?? this.confirmMultilinePaste,
     ctrlVPastes: ctrlVPastes ?? this.ctrlVPastes,
     trimPasteTrailingNewline: trimPasteTrailingNewline ?? this.trimPasteTrailingNewline,
+    programsCanSetClipboard: programsCanSetClipboard ?? this.programsCanSetClipboard,
     sftpConflictPolicy: sftpConflictPolicy ?? this.sftpConflictPolicy,
     sftpPreserveTimestamps: sftpPreserveTimestamps ?? this.sftpPreserveTimestamps,
     sftpShowHiddenFiles: sftpShowHiddenFiles ?? this.sftpShowHiddenFiles,
@@ -289,6 +297,7 @@ class AppSettings {
     'confirmMultilinePaste': confirmMultilinePaste,
     'ctrlVPastes': ctrlVPastes,
     'trimPasteTrailingNewline': trimPasteTrailingNewline,
+    'programsCanSetClipboard': programsCanSetClipboard,
     'sftpConflictPolicy': sftpConflictPolicy.name,
     'sftpPreserveTimestamps': sftpPreserveTimestamps,
     'sftpShowHiddenFiles': sftpShowHiddenFiles,
@@ -341,6 +350,7 @@ class AppSettings {
       confirmMultilinePaste: b('confirmMultilinePaste', d.confirmMultilinePaste),
       ctrlVPastes: b('ctrlVPastes', d.ctrlVPastes),
       trimPasteTrailingNewline: b('trimPasteTrailingNewline', d.trimPasteTrailingNewline),
+      programsCanSetClipboard: b('programsCanSetClipboard', d.programsCanSetClipboard),
       sftpConflictPolicy: _enum(TransferConflictPolicy.values, j['sftpConflictPolicy'], d.sftpConflictPolicy),
       sftpPreserveTimestamps: b('sftpPreserveTimestamps', d.sftpPreserveTimestamps),
       sftpShowHiddenFiles: b('sftpShowHiddenFiles', d.sftpShowHiddenFiles),

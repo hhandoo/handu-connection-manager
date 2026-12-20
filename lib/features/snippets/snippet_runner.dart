@@ -6,11 +6,23 @@ import '../../app/theme/app_theme.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/services/snippet_template.dart';
 import '../../shared/dialogs/app_dialogs.dart';
+import '../terminal/terminal_clipboard.dart';
 import '../terminal/terminal_session.dart';
 import '../terminal/workspace_controller.dart';
 
-/// Fills placeholders, confirms destructive commands, then types the
-/// command into the focused terminal followed by Enter.
+/// [text] with its line endings made `\n` and every other control character
+/// but tab removed. Typed into a terminal they act as keys, not text: a
+/// carriage return is Enter and runs the line, Escape starts a sequence.
+String withoutControlCharacters(String text) =>
+    text.replaceAll('\r\n', '\n').replaceAll('\r', '\n').replaceAll(RegExp(r'[\x00-\x08\x0b-\x1f\x7f-\x9f]'), '');
+
+/// Fills placeholders, confirms, then types the command into the focused
+/// terminal, followed by Enter when [execute].
+///
+/// Insert ([execute] false) must not run anything. Control characters are
+/// dropped, and a line break, which runs the line before it unless the
+/// remote program enabled bracketed paste, is confirmed first, as for a
+/// multi-line paste. Destructive commands are confirmed either way.
 Future<void> runSnippetInActiveTerminal(
   BuildContext context,
   WidgetRef ref,
@@ -22,22 +34,30 @@ Future<void> runSnippetInActiveTerminal(
     showInfo(context, 'Open a connected terminal first.');
     return;
   }
-  final command = await _render(context, snippet);
-  if (command == null || !context.mounted) return;
+  final rendered = await _render(context, snippet);
+  if (rendered == null || !context.mounted) return;
+  final command = withoutControlCharacters(rendered);
+  final multiline = command.contains('\n');
   final reasons = SnippetTemplate.destructiveReasons(command);
-  if (execute && (reasons.isNotEmpty || snippet.alwaysConfirm)) {
+  final runsLines =
+      !execute && multiline && !session.terminal.bracketedPasteMode && ref.read(settingsProvider).confirmMultilinePaste;
+  if (reasons.isNotEmpty || (execute && snippet.alwaysConfirm) || runsLines) {
+    final verb = execute ? 'Run' : 'Insert';
+    final lines = TerminalClipboardText.lineCount(command);
     final ok = await confirmDialog(
       context,
-      title: reasons.isNotEmpty ? 'Run a potentially destructive command?' : 'Run "${snippet.name}"?',
+      title: reasons.isNotEmpty
+          ? '$verb a potentially destructive command?'
+          : (execute ? 'Run "${snippet.name}"?' : 'Insert ${lines == 1 ? '1 line' : '$lines lines'}?'),
       message:
           '${reasons.isEmpty ? '' : 'Detected: ${reasons.join(', ')}.\n\n'}'
+          '${runsLines ? 'Each line may run as a command in the remote shell.\n\n' : ''}'
           'Target: ${session.target.address}\n\n$command',
-      confirmLabel: 'Run',
+      confirmLabel: verb,
       destructive: reasons.isNotEmpty,
     );
     if (!ok) return;
   }
-  final multiline = command.contains('\n');
   // Bracketed paste keeps multi-line snippets from executing line by line
   // in shells that support it; a final newline runs the whole block.
   session.sendText(command, paste: multiline);

@@ -653,6 +653,14 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
                   onChanged: (v) => update((x) => x.copyWith(trimPasteTrailingNewline: v)),
                 ),
               ),
+              SettingRow(
+                title: 'Let programs set the clipboard',
+                description: 'Lets tmux, vim and other remote programs copy to your clipboard. They can never read it.',
+                control: Switch(
+                  value: s.programsCanSetClipboard,
+                  onChanged: (v) => update((x) => x.copyWith(programsCanSetClipboard: v)),
+                ),
+              ),
             ],
           ),
         ),

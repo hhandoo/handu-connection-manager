@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:logging/logging.dart';
 import 'package:xterm2/xterm.dart';
 
@@ -19,6 +20,45 @@ import '../ssh/ssh_target.dart';
 final _log = Logger('terminal');
 
 enum TerminalStatus { connecting, connected, exited, disconnected, failed }
+
+/// The xterm [Terminal] of a session, with what the remote program may do
+/// limited, since any output can carry the requests, a file shown with `cat`
+/// included:
+/// * it may set the clipboard only while [canSetClipboard] says so, and
+///   never read it. Its requests all go through [onClipboardStore], which
+///   cannot be replaced: [TerminalView] would otherwise install a handler
+///   that sets the clipboard whenever the view has focus. The iTerm2 and
+///   kitty clipboard protocols are off; OSC 52 is the one programs use.
+/// * it is never told the window title (CSI 21 t). A program could set the
+///   title to a command and have the terminal type it back to the shell.
+class SessionTerminal extends Terminal {
+  SessionTerminal({super.maxLines}) : super(allowITerm2ClipboardCapture: false, allowKittyClipboard: false);
+
+  /// Asked at each request to set the clipboard; false drops the request.
+  bool Function() canSetClipboard = _never;
+
+  static bool _never() => false;
+
+  @override
+  void Function(String selector, String text)? get onClipboardStore => _setClipboard;
+
+  @override
+  set onClipboardStore(void Function(String selector, String text)? _) {}
+
+  @override
+  FutureOr<String?> Function(String selector)? get onClipboardQuery => null;
+
+  @override
+  set onClipboardQuery(FutureOr<String?> Function(String selector)? _) {}
+
+  void _setClipboard(String selector, String text) {
+    if (!canSetClipboard()) return;
+    unawaited(Clipboard.setData(ClipboardData(text: text)));
+  }
+
+  @override
+  void reportTitle() => onOutput?.call('\x1b]l\x1b\\');
+}
 
 /// Bridges one xterm [Terminal] to one remote shell channel.
 ///
@@ -37,9 +77,12 @@ class TerminalSession extends ChangeNotifier {
     required this._interaction,
     int scrollback = 10000,
     this.autoReconnectAttempts = 0,
-  }) : terminal = Terminal(maxLines: scrollback),
+    bool Function()? programsCanSetClipboard,
+  }) : terminal = SessionTerminal(maxLines: scrollback),
        controller = TerminalController() {
     title = target.label;
+    // Like TerminalView's own handler: only the terminal the user is in.
+    terminal.canSetClipboard = () => !_disposed && hasFocus && (programsCanSetClipboard?.call() ?? false);
     terminal.onTitleChange = (t) {
       if (t.trim().isNotEmpty) {
         remoteTitle = t;
@@ -67,7 +110,7 @@ class TerminalSession extends ChangeNotifier {
 
   final String id;
   final SshTarget target;
-  final Terminal terminal;
+  final SessionTerminal terminal;
   final TerminalController controller;
   final int autoReconnectAttempts;
   late final _reconnectPolicy = ReconnectPolicy(maxAttempts: autoReconnectAttempts);
@@ -81,6 +124,9 @@ class TerminalSession extends ChangeNotifier {
   AppException? error;
   SshConnection? connection;
   VoidCallback? onBell;
+
+  /// Whether a view of this session has the keyboard focus. Set by the view.
+  bool hasFocus = false;
 
   /// Ctrl and Alt held by the touch key bar. They apply to the next key and
   /// are then released, like sticky keys.

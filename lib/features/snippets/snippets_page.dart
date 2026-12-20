@@ -334,7 +334,9 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
   }
 
   Future<void> _save() async {
-    if (_name.text.trim().isEmpty || _command.text.trim().isEmpty) {
+    // Control characters would act as keys (Enter, Escape) in a terminal.
+    final command = withoutControlCharacters(_command.text).trimRight();
+    if (_name.text.trim().isEmpty || command.trim().isEmpty) {
       return setState(() => _error = 'Name and command are required.');
     }
     final now = DateTime.now();
@@ -345,7 +347,7 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
             CommandSnippet(
               id: widget.existing?.id ?? const Uuid().v4(),
               name: _name.text.trim(),
-              command: _command.text.trimRight(),
+              command: command,
               description: _description.text.trim(),
               folder: _folder.text.trim(),
               tags: _tags.text.split(',').map((t) => t.trim()).where((t) => t.isNotEmpty).toList(),
