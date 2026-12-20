@@ -139,36 +139,32 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'half-typed command');
     final state = tester.state(find.byType(_Typed));
-    Rect edge() => tester.getRect(find.byType(DragToResizeArea));
+    // The app draws its own resize edges where the system draws none: on
+    // Linux and Windows, which the tests may or may not run on.
+    final ownEdges = PlatformInfo.isLinux || PlatformInfo.isWindows;
+    bool resizesAtTop() {
+      final top = tester.getRect(find.byType(DragToResizeArea)).topCenter + const Offset(0, 2);
+      final hits = HitTestResult();
+      tester.binding.hitTestInView(hits, top, tester.view.viewId);
+      return hits.path.any(
+        (e) => e.target is RenderMouseRegion && (e.target as RenderMouseRegion).cursor == SystemMouseCursors.resizeUp,
+      );
+    }
 
     maximized = true;
     await windowEvent('maximize');
-    expect(find.byType(DragToResizeArea), findsOneWidget);
     expect(tester.state(find.byType(_Typed)), same(state), reason: 'nothing is rebuilt from scratch');
     expect(find.text('half-typed command'), findsOneWidget);
-    // No resize edges and no border while maximized.
-    final hits = HitTestResult();
-    tester.binding.hitTestInView(hits, edge().topCenter + const Offset(0, 2), tester.view.viewId);
-    expect(
-      hits.path.any(
-        (e) => e.target is RenderMouseRegion && (e.target as RenderMouseRegion).cursor == SystemMouseCursors.resizeUp,
-      ),
-      isFalse,
-    );
+    if (ownEdges) {
+      expect(find.byType(DragToResizeArea), findsOneWidget);
+      expect(resizesAtTop(), isFalse, reason: 'no resize edges while maximized');
+    }
 
     maximized = false;
     await windowEvent('unmaximize');
     expect(tester.state(find.byType(_Typed)), same(state));
     expect(find.text('half-typed command'), findsOneWidget);
-    final restored = HitTestResult();
-    tester.binding.hitTestInView(restored, edge().topCenter + const Offset(0, 2), tester.view.viewId);
-    expect(
-      restored.path.any(
-        (e) => e.target is RenderMouseRegion && (e.target as RenderMouseRegion).cursor == SystemMouseCursors.resizeUp,
-      ),
-      isTrue,
-      reason: 'the edges are back',
-    );
+    if (ownEdges) expect(resizesAtTop(), isTrue, reason: 'the edges are back');
   });
 
   test('the title bar choice is saved with the settings', () {
