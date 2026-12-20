@@ -24,7 +24,8 @@ class _Newer implements ReleaseSource {
   }
 
   @override
-  Future<void> download(Uri url, File file, {void Function(int received)? onProgress}) => throw UnimplementedError();
+  Future<void> download(Uri url, File file, {required int limit, void Function(int received)? onProgress}) =>
+      throw UnimplementedError();
   @override
   Future<String> text(Uri url) => throw UnimplementedError();
 }

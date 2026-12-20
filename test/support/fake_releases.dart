@@ -9,7 +9,7 @@ class NoReleases implements ReleaseSource {
   @override
   Future<ReleaseInfo?> latest() async => null;
   @override
-  Future<void> download(Uri url, File file, {void Function(int received)? onProgress}) =>
+  Future<void> download(Uri url, File file, {required int limit, void Function(int received)? onProgress}) =>
       throw UnsupportedError('no downloads in tests');
   @override
   Future<String> text(Uri url) => throw UnsupportedError('no downloads in tests');

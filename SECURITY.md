@@ -32,7 +32,7 @@ receives security fixes; the in-app updater offers them to everyone.
 | Logs and bug reports | Messages pass through a redaction filter before they are logged. The log stays on your device, and a report leaves it only when you copy or save it |
 | Running commands | Commands that look destructive, and multi-line pastes, ask first. Each server has a policy for commands the app runs outside a terminal (ask before changes, read-only, or none); it is checked again just before each command is sent, and an import can't loosen it. `sudo` passwords are sent to `sudo` directly and never appear on a command line |
 | Text from servers | Names and messages chosen by a server (process names, mount points, greetings) are shown without control characters or characters that reorder text, so they can't disguise themselves |
-| Updates | Downloaded only from this repository's GitHub releases over HTTPS, and installed only if they match the release's `SHA256SUMS`. Android also requires the same signing key as the installed app |
+| Updates | Downloaded only from this repository's GitHub releases over HTTPS (redirects only within GitHub), into a new folder that only the user can open, and installed only if they match the release's `SHA256SUMS`, checked again just before installing. Only a newer version is installed, and only its own file. Android also requires the same signing key as the installed app |
 | Unattended access | Optional app lock with a passphrase, and automatic lock after a period of inactivity |
 | Telemetry | None. The app has no analytics, crash reporting or server of its own |
 
