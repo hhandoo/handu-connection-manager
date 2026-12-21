@@ -8,6 +8,8 @@ import '../../../core/platform/capabilities.dart';
 import '../../../core/platform/external_tool.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/common.dart';
+import '../../cloud/ui/cloud_import_card.dart';
+import '../../launch/launch_links_card.dart';
 
 /// Settings → Integrations: where the programs the app can run are, and the
 /// features that use them.
@@ -92,20 +94,9 @@ class IntegrationsSection extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: Space.md),
-        const SectionCard(
-          title: 'Cloud import',
-          child: Text(
-            'Listing servers through the signed-in aws, doctl or az tool is not available in this build yet.',
-          ),
-        ),
+        const CloudImportCard(),
         const SizedBox(height: Space.md),
-        const SectionCard(
-          title: 'Launch links',
-          child: Text(
-            'Opening a saved connection with handulink --open or a handulink:// link is not available in this '
-            'build yet.',
-          ),
-        ),
+        const LaunchLinksCard(),
       ],
     );
   }

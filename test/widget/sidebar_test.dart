@@ -123,6 +123,8 @@ void main() {
       ),
     );
     for (final d in AppDestination.values) {
+      // Ansible shows only where ansible-playbook is installed (ansible_page_test.dart).
+      if (d == AppDestination.ansible) continue;
       expect(inSidebar(find.byIcon(d.icon)), findsOneWidget, reason: d.name);
     }
     expect(inSidebar(find.text('SECURITY')), findsNothing);

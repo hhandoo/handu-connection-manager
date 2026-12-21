@@ -170,9 +170,9 @@ void main() {
       },
       Capability.launchLinks: {
         HostOs.linux: SupportLevel.available,
-        HostOs.macos: SupportLevel.available,
+        HostOs.macos: SupportLevel.limited,
         HostOs.windows: SupportLevel.available,
-        HostOs.android: SupportLevel.limited,
+        HostOs.android: SupportLevel.unsupported,
       },
       Capability.serialPorts: {
         HostOs.linux: SupportLevel.available,

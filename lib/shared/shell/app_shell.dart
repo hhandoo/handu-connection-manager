@@ -15,6 +15,7 @@ import '../../core/platform/platform_info.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/secret_store.dart';
+import '../../features/ansible/ansible_providers.dart';
 import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
 import '../../features/settings/app_lock.dart';
@@ -628,14 +629,28 @@ class Sidebar extends ConsumerWidget {
       return s.copyWith(collapsedNavSections: next);
     });
 
+    // Ansible is offered only where ansible-playbook is found.
+    final ansible = ref.watch(ansibleAvailableProvider);
+    bool shown(AppDestination d) => d != AppDestination.ansible || ansible;
+
     List<Widget> section(NavSection s) {
       final label = s.label;
       if (label == null) {
-        return [if (s == NavSection.app) const SizedBox(height: Space.md), for (final d in s.destinations) item(d)];
+        return [
+          if (s == NavSection.app) const SizedBox(height: Space.md),
+          for (final d in s.destinations)
+            if (shown(d)) item(d),
+        ];
       }
       // With icons only there is no heading to unfold a section with, so
       // every destination stays visible.
-      if (collapsed) return [const SizedBox(height: Space.md), for (final d in s.destinations) item(d)];
+      if (collapsed) {
+        return [
+          const SizedBox(height: Space.md),
+          for (final d in s.destinations)
+            if (shown(d)) item(d),
+        ];
+      }
       final isFolded = folded.contains(s.name);
       return [
         _SectionHeading(
@@ -646,7 +661,7 @@ class Sidebar extends ConsumerWidget {
         ),
         // A folded section still shows the page that is open.
         for (final d in s.destinations)
-          if (!isFolded || d == current) item(d),
+          if (shown(d) && (!isFolded || d == current)) item(d),
       ];
     }
 

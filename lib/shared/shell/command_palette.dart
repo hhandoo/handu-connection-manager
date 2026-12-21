@@ -10,6 +10,7 @@ import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
 import '../../features/endpoints/ui/endpoint_actions.dart'
     show openEndpointInTerminal, opensInTerminal, terminalBlockedReason;
+import '../../features/ansible/ansible_providers.dart';
 import '../../features/settings/ui/settings_page.dart' show SettingsSection;
 import '../../features/snippets/multi_run/multi_run_dialog.dart';
 import '../../features/snippets/snippet_runner.dart';
@@ -106,7 +107,8 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         run: () => dispatcher.run(c),
       ),
     for (final d in AppDestination.values)
-      PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
+      if (d != AppDestination.ansible || ref.read(ansibleAvailableProvider))
+        PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
     // Every settings section, one keystroke away without a pointer.
     for (final s in SettingsSection.values)
       PaletteEntry(

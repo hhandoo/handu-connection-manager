@@ -53,6 +53,15 @@ Source: "THIRD_PARTY_NOTICES.txt"; DestDir: "{app}"; Flags: ignoreversion
 Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
+[Registry]
+; handulink:// links (Settings -> Integrations -> Launch links). The link is
+; passed as the program's only argument; the app ignores it unless links are
+; turned on, and always asks before opening the saved connection it names.
+Root: HKA; Subkey: "Software\Classes\handulink"; ValueType: string; ValueName: ""; ValueData: "URL:handuLINK launch link"; Flags: uninsdeletekey
+Root: HKA; Subkey: "Software\Classes\handulink"; ValueType: string; ValueName: "URL Protocol"; ValueData: ""
+Root: HKA; Subkey: "Software\Classes\handulink\DefaultIcon"; ValueType: string; ValueName: ""; ValueData: "{app}\{#AppExe},0"
+Root: HKA; Subkey: "Software\Classes\handulink\shell\open\command"; ValueType: string; ValueName: ""; ValueData: """{app}\{#AppExe}"" ""%1"""
+
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "{cm:LaunchProgram,{#AppName}}"; Flags: nowait postinstall skipifsilent
 ; An update started from the app runs silently: start the new version afterwards,

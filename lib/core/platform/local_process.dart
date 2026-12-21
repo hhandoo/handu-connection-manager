@@ -37,6 +37,40 @@ class LocalProcessResult {
   bool get ok => exitCode == 0;
 }
 
+/// One line a program printed.
+class ProcessLine {
+  const ProcessLine(this.text, {this.isError = false});
+  final String text;
+
+  /// Printed on standard error.
+  final bool isError;
+}
+
+/// How a program started with [LocalProcessRunner.start] ended.
+class StreamingResult {
+  const StreamingResult({required this.exitCode, required this.duration, this.stoppedBy});
+  final int exitCode;
+  final Duration duration;
+
+  /// [FailureKind.timeout] or [FailureKind.cancelled] when the app stopped
+  /// the program; null when it ended by itself.
+  final FailureKind? stoppedBy;
+
+  bool get ok => stoppedBy == null && exitCode == 0;
+}
+
+/// A program running with [LocalProcessRunner.start].
+class StreamingProcess {
+  StreamingProcess._(this.lines, this.result);
+
+  /// Its output, line by line, standard output and error as they come.
+  /// Listen once; the stream closes when the program has ended.
+  final Stream<ProcessLine> lines;
+
+  /// Completes when the program and its output have ended.
+  final Future<StreamingResult> result;
+}
+
 /// Starts a process. Matches [Process.start]; tests pass their own.
 typedef ProcessStarter = Future<Process> Function(
   String executable,
@@ -236,6 +270,111 @@ class LocalProcessRunner {
           stderrTruncated: err.truncated,
         );
     }
+  }
+
+  /// Starts [executable] and hands its output over line by line while it
+  /// runs (an Ansible run, say), instead of all at the end.
+  ///
+  /// The same checks, environment and logging as [run]. [timeout] (none by
+  /// default) and [cancel] stop the program and everything it started; the
+  /// handle's [StreamingProcess.result] then says why. Lines longer than
+  /// [maxLineLength] are cut.
+  Future<StreamingProcess> start(
+    String executable,
+    List<String> arguments, {
+    String? workingDirectory,
+    Map<String, String>? environment,
+    Duration? timeout,
+    CancellationToken? cancel,
+    int maxLineLength = 4096,
+  }) async {
+    final name = os == HostOs.windows ? p.windows.basename(executable) : p.posix.basename(executable);
+    if (check(executable, arguments) case final problem?) {
+      throw AppException(FailureKind.validation, problem);
+    }
+    if (!_exists(executable)) {
+      throw AppException(FailureKind.notFound, '$name was not found at the saved path.');
+    }
+    cancel?.throwIfCancelled();
+    final watch = Stopwatch()..start();
+    final Process process;
+    try {
+      process = await _start(
+        executable,
+        arguments,
+        workingDirectory: workingDirectory,
+        environment: environment ?? ExternalToolLocator.cleanEnvironment(Platform.environment),
+        includeParentEnvironment: false,
+        runInShell: false,
+      );
+    } on ProcessException catch (e) {
+      _log.warn('Could not start a program', context: {'program': name, 'code': e.errorCode});
+      throw AppException(FailureKind.notFound, 'Could not start $name.', cause: e);
+    }
+    unawaited(process.stdin.done.catchError((Object _) {}));
+    unawaited(process.stdin.close().catchError((Object _) {}));
+    final lines = StreamController<ProcessLine>();
+    var bytes = 0;
+    Stream<ProcessLine> read(Stream<List<int>> s, bool isError) => s
+        .map((chunk) {
+          bytes += chunk.length;
+          return chunk;
+        })
+        .transform(const Utf8Decoder(allowMalformed: true))
+        .transform(const LineSplitter())
+        .map((l) => ProcessLine(l.length > maxLineLength ? '${l.substring(0, maxLineLength)}…' : l, isError: isError));
+    final outDone = Completer<void>();
+    final errDone = Completer<void>();
+    // A grandchild can hold a pipe open after the program ends; lines after
+    // the handle closed are dropped.
+    void add(ProcessLine l) {
+      if (!lines.isClosed) lines.add(l);
+    }
+
+    read(process.stdout, false).listen(add, onError: (Object _) {}, onDone: outDone.complete);
+    read(process.stderr, true).listen(add, onError: (Object _) {}, onDone: errDone.complete);
+
+    FailureKind? stoppedBy;
+    final stop = Completer<void>();
+    final timer = timeout == null
+        ? null
+        : Timer(timeout, () {
+            stoppedBy ??= FailureKind.timeout;
+            if (!stop.isCompleted) stop.complete();
+          });
+    unawaited(
+      cancel?.whenCancelled.then((_) {
+        stoppedBy ??= FailureKind.cancelled;
+        if (!stop.isCompleted) stop.complete();
+      }),
+    );
+    Future<StreamingResult> finish() async {
+      final exited = process.exitCode;
+      final first = await Future.any<Object?>([exited, stop.future]);
+      timer?.cancel();
+      int code;
+      if (first is int) {
+        code = first;
+        stoppedBy = null;
+      } else {
+        await killTree(process);
+        code = await exited.timeout(killGrace * 2, onTimeout: () => -1);
+      }
+      await Future.wait([outDone.future, errDone.future])
+          .timeout(const Duration(seconds: 2), onTimeout: () => const []);
+      await lines.close();
+      watch.stop();
+      _log.event('Program finished', {
+        'program': name,
+        'exitCode': code,
+        'ms': watch.elapsedMilliseconds,
+        'outputBytes': bytes,
+        if (stoppedBy != null) 'stopped': stoppedBy!.name,
+      });
+      return StreamingResult(exitCode: code, duration: watch.elapsed, stoppedBy: stoppedBy);
+    }
+
+    return StreamingProcess._(lines.stream, finish());
   }
 
   /// Stops [process] and everything it started.

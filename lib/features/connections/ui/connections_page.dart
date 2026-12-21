@@ -20,6 +20,7 @@ import 'connection_actions.dart';
 import 'connection_editor.dart';
 import 'group_editor.dart';
 import 'import_dialogs.dart';
+import '../../cloud/ui/cloud_import_dialog.dart';
 
 enum ConnectionFilter { all, favorites, recent, groups }
 
@@ -419,6 +420,15 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
               body: 'A JSON export from this app, encrypted or plain.',
               onTap: () => Navigator.of(ctx).pop(1),
             ),
+            if (!PlatformInfo.isAndroid) ...[
+              const SizedBox(height: Space.sm),
+              _ImportChoice(
+                icon: LucideIcons.cloudDownload,
+                title: 'From a cloud CLI',
+                body: 'Servers listed by the aws, doctl or az tool you are signed in to. No cloud keys are stored.',
+                onTap: () => Navigator.of(ctx).pop(2),
+              ),
+            ],
           ],
         ),
       ),
@@ -429,6 +439,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
         await showSshConfigImport(context, ref);
       case 1:
         await importJsonExport(context, ref);
+      case 2:
+        await showCloudImport(context);
     }
   }
 }

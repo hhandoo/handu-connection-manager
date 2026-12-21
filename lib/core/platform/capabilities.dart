@@ -328,14 +328,20 @@ class CapabilityRegistry {
                 tools: const ['aws', 'doctl', 'az'],
               );
       case Capability.launchLinks:
-        return android
-            ? CapabilityStatus(c, SupportLevel.limited, 'handulink:// links only, and only when turned on.')
-            : CapabilityStatus(
-                c,
-                SupportLevel.available,
-                'handulink --open on the command line; handulink:// links when turned on and the app is installed '
-                'from a package.',
-              );
+        return switch (os) {
+          HostOs.android => no('Android does not pass handulink:// links to the app in this release.'),
+          HostOs.macos => CapabilityStatus(
+            c,
+            SupportLevel.limited,
+            'The command line only (--open); macOS does not pass handulink:// links to the app in this release.',
+          ),
+          _ => CapabilityStatus(
+            c,
+            SupportLevel.available,
+            'The command line (--open), and handulink:// links when turned on and the app is installed from a '
+            'package. Each asks before opening a saved connection.',
+          ),
+        };
       case Capability.git:
         if (android) return no('Git is not available on Android.');
         return planned(['git'], 'the installed Git');
