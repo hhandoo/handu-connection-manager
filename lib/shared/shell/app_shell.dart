@@ -15,6 +15,7 @@ import '../../core/platform/platform_info.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/secret_store.dart';
+import '../../features/ansible/ansible_providers.dart';
 import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
 import '../../features/settings/app_lock.dart';
@@ -271,17 +272,16 @@ class _AppShellState extends ConsumerState<AppShell> {
       children: [
         Column(
           children: [
-            PhoneTopBar(showTabs: _onTerminal && hasTabs, onNavigate: _go),
+            PhoneTopBar(
+              showTabs: _onTerminal && hasTabs,
+              onNavigate: _go,
+              onMenu: () => setState(() => _menuOpen = !_menuOpen),
+            ),
             const UpdateBanner(),
             Expanded(child: content),
             if (_onTerminal && hasTabs) const TerminalKeyBar(),
             // The keyboard needs the room more than the navigation does.
-            if (MediaQuery.viewInsetsOf(context).bottom == 0)
-              PhoneNavBar(
-                location: widget.location,
-                onNavigate: _go,
-                onMenu: () => setState(() => _menuOpen = !_menuOpen),
-              ),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0) PhoneNavBar(location: widget.location, onNavigate: _go),
           ],
         ),
         if (_menuOpen) ...[
@@ -289,13 +289,51 @@ class _AppShellState extends ConsumerState<AppShell> {
             onTap: () => setState(() => _menuOpen = false),
             child: ColoredBox(color: Colors.black.withValues(alpha: 0.5)),
           ),
+          // A drawer that slides in from the left, under the hamburger.
           Align(
-            alignment: Alignment.centerRight,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: theme.colorScheme.border)),
+            alignment: Alignment.centerLeft,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: -1, end: 0),
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, child) => FractionalTranslation(translation: Offset(t, 0), child: child),
+              child: GestureDetector(
+                // Swiping the drawer back to the left closes it.
+                onHorizontalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < -200) setState(() => _menuOpen = false);
+                },
+                child: Container(
+                  width: Chrome.sidebarWidth,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.card,
+                    border: Border(right: BorderSide(color: theme.colorScheme.border)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // The app's name at the head of the drawer, where the
+                      // bar it covers showed it.
+                      Container(
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+                        ),
+                        child: const Row(
+                          children: [
+                            _AppMark(),
+                            SizedBox(width: Space.sm),
+                            Expanded(child: AppTitle()),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Sidebar(location: widget.location, collapsed: false, onNavigate: _go),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: Sidebar(location: widget.location, collapsed: false, onNavigate: _go),
             ),
           ),
         ],
@@ -332,11 +370,15 @@ class _BelowSystemBars extends StatelessWidget {
 
 // ------------------------------------------------------------------ phone
 
-/// App name or terminal tabs, with search and quick connect.
+/// The menu button, then the app name or terminal tabs, with search and
+/// quick connect.
 class PhoneTopBar extends ConsumerWidget {
-  const PhoneTopBar({super.key, required this.showTabs, required this.onNavigate});
+  const PhoneTopBar({super.key, required this.showTabs, required this.onNavigate, required this.onMenu});
   final bool showTabs;
   final ValueChanged<String> onNavigate;
+
+  /// Opens or shuts the menu drawer.
+  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -347,17 +389,18 @@ class PhoneTopBar extends ConsumerWidget {
         MenuButton(leading: Icon(icon, size: 16), onPressed: (_) => dispatcher.run(c), child: Text(label));
     return Container(
       height: 48,
-      padding: const EdgeInsets.only(left: Space.sm, right: Space.xs),
+      padding: const EdgeInsets.only(left: Space.xs, right: Space.xs),
       decoration: BoxDecoration(
         color: theme.colorScheme.card,
         border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
       ),
       child: Row(
         children: [
+          IconAction(icon: LucideIcons.menu, tooltip: 'Menu', onPressed: onMenu),
           if (showTabs)
             Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path)))
           else ...[
-            const SizedBox(width: Space.sm),
+            const SizedBox(width: Space.xs),
             const _AppMark(),
             const SizedBox(width: Space.sm),
             const Expanded(child: AppTitle()),
@@ -403,12 +446,11 @@ class PhoneTopBar extends ConsumerWidget {
   }
 }
 
-/// The destinations used most; the menu holds all of them.
+/// The destinations used most; the menu drawer holds all of them.
 class PhoneNavBar extends ConsumerWidget {
-  const PhoneNavBar({super.key, required this.location, required this.onNavigate, required this.onMenu});
+  const PhoneNavBar({super.key, required this.location, required this.onNavigate});
   final String location;
   final ValueChanged<String> onNavigate;
-  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -482,17 +524,6 @@ class PhoneNavBar extends ConsumerWidget {
           destination(AppDestination.connections, 'Connections'),
           destination(AppDestination.terminal, 'Terminals', badge: tabs),
           destination(AppDestination.sftp, 'Files', badge: transfers),
-          item(
-            'More',
-            LucideIcons.menu,
-            selected: !const [
-              AppDestination.dashboard,
-              AppDestination.connections,
-              AppDestination.terminal,
-              AppDestination.sftp,
-            ].contains(current),
-            onTap: onMenu,
-          ),
         ],
       ),
     );
@@ -598,14 +629,28 @@ class Sidebar extends ConsumerWidget {
       return s.copyWith(collapsedNavSections: next);
     });
 
+    // Ansible is offered only where ansible-playbook is found.
+    final ansible = ref.watch(ansibleAvailableProvider);
+    bool shown(AppDestination d) => d != AppDestination.ansible || ansible;
+
     List<Widget> section(NavSection s) {
       final label = s.label;
       if (label == null) {
-        return [if (s == NavSection.app) const SizedBox(height: Space.md), for (final d in s.destinations) item(d)];
+        return [
+          if (s == NavSection.app) const SizedBox(height: Space.md),
+          for (final d in s.destinations)
+            if (shown(d)) item(d),
+        ];
       }
       // With icons only there is no heading to unfold a section with, so
       // every destination stays visible.
-      if (collapsed) return [const SizedBox(height: Space.md), for (final d in s.destinations) item(d)];
+      if (collapsed) {
+        return [
+          const SizedBox(height: Space.md),
+          for (final d in s.destinations)
+            if (shown(d)) item(d),
+        ];
+      }
       final isFolded = folded.contains(s.name);
       return [
         _SectionHeading(
@@ -616,7 +661,7 @@ class Sidebar extends ConsumerWidget {
         ),
         // A folded section still shows the page that is open.
         for (final d in s.destinations)
-          if (!isFolded || d == current) item(d),
+          if (shown(d) && (!isFolded || d == current)) item(d),
       ];
     }
 
@@ -1001,7 +1046,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
         : ListenableBuilder(
             listenable: session,
             builder: (context, _) {
-              final title = widget.tab.customTitle ?? session.target.label;
+              final title = widget.tab.customTitle ?? session.origin.label;
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1020,6 +1065,20 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                       style: TextStyle(fontSize: 12.5, color: widget.active ? cs.foreground : cs.mutedForeground),
                     ),
                   ),
+                  if (session.origin.securityWarning != null) ...[
+                    const SizedBox(width: Space.xs),
+                    Tooltip(
+                      tooltip: (_) => TooltipContainer(child: Text(session.origin.securityWarning!)),
+                      child: Semantics(
+                        label: session.origin.securityWarning,
+                        child: Icon(
+                          LucideIcons.lockOpen,
+                          size: 11,
+                          color: StatusColors.text(StatusColors.warning, theme.brightness),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (paneCount > 1) ...[const SizedBox(width: Space.xs), Text('×$paneCount').xSmall().muted()],
                 ],
               );
@@ -1030,19 +1089,20 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
         MenuButton(
           leading: const Icon(LucideIcons.pencil, size: 14),
           onPressed: (ctx) async {
-            final name = await _rename(context, widget.tab.customTitle ?? session?.target.label ?? '');
+            final name = await _rename(context, widget.tab.customTitle ?? session?.origin.label ?? '');
             if (name != null) ws.renameTab(widget.tab.id, name);
           },
           child: const Text('Rename tab'),
         ),
-        MenuButton(
-          leading: const Icon(LucideIcons.copy, size: 14),
-          onPressed: (ctx) {
-            ws.activateTab(widget.tab.id);
-            ws.duplicateFocused();
-          },
-          child: const Text('Duplicate'),
-        ),
+        if (session?.canSplit ?? false)
+          MenuButton(
+            leading: const Icon(LucideIcons.copy, size: 14),
+            onPressed: (ctx) {
+              ws.activateTab(widget.tab.id);
+              ws.duplicateFocused();
+            },
+            child: const Text('Duplicate'),
+          ),
         const MenuDivider(),
         MenuButton(
           leading: const Icon(LucideIcons.x, size: 14),
@@ -1096,7 +1156,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     return Semantics(
       container: true,
       button: true,
-      label: 'Close tab ${widget.tab.customTitle ?? session?.target.label ?? ''}'.trim(),
+      label: 'Close tab ${widget.tab.customTitle ?? session?.origin.label ?? ''}'.trim(),
       child: button,
     );
   }
@@ -1208,10 +1268,28 @@ class StatusBar extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      seg(Text('${session.target.username}@${session.target.host}', style: style())),
-                      if (session.target.port != 22) seg(Text('port ${session.target.port}', style: style())),
-                      if (session.target.jumpChain.isNotEmpty)
-                        seg(Text('via ${session.target.jumpChain.map((j) => j.host).join(' → ')}', style: style())),
+                      for (final part in session.origin.statusParts)
+                        if (part == session.origin.securityWarning)
+                          seg(
+                            Semantics(
+                              label: 'Warning: $part',
+                              excludeSemantics: true,
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LucideIcons.lockOpen,
+                                    size: 12,
+                                    color: StatusColors.text(StatusColors.warning, theme.brightness),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(part, style: style(StatusColors.text(StatusColors.warning, theme.brightness))),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          seg(Text(part, style: style())),
                       if (conn != null)
                         StreamBuilder<Duration?>(
                           stream: conn.latencyChanges,

@@ -102,6 +102,65 @@ abstract interface class SftpProfileRepository {
   Future<void> recordConnected(String id, DateTime at);
 }
 
+/// Saved SOCKS5 and HTTP CONNECT proxies.
+abstract interface class NetworkProxyRepository {
+  Stream<List<NetworkProxy>> watchAll();
+  Future<List<NetworkProxy>> getAll();
+  Future<NetworkProxy?> getById(String id);
+  Future<void> upsert(NetworkProxy proxy);
+
+  /// Deletes a proxy that nothing uses. A proxy still named by a
+  /// connection, SFTP server or group is refused (the database restricts
+  /// it), so nothing ever goes direct because its proxy disappeared: use
+  /// [deleteReassigning] after asking.
+  Future<void> delete(String id);
+
+  /// Deletes the proxy [id] after moving every record that names it to
+  /// [replacementId], in one transaction. A null [replacementId] makes them
+  /// connect directly: only after the user chose that explicitly.
+  Future<void> deleteReassigning(String id, {required String? replacementId});
+
+  /// The records that name the proxy.
+  Future<ProxyUsage> usage(String id);
+}
+
+/// The settings groups give their connections, one record per group.
+abstract interface class GroupSettingsRepository {
+  Stream<List<GroupDefaults>> watchAll();
+  Future<List<GroupDefaults>> getAll();
+  Future<GroupDefaults?> get(String groupId);
+
+  /// Saves a group's settings; settings that set nothing remove the record.
+  Future<void> save(GroupDefaults defaults);
+  Future<void> delete(String groupId);
+}
+
+/// Encrypted command history as stored. Encryption, the key and retention
+/// rules live in the command history repository above this.
+abstract interface class CommandHistoryStore {
+  /// Stores a command for a server, or, if one with the same [digest] is
+  /// stored, counts one more use and replaces its sealed text.
+  Future<void> record(String connectionId, String digest, List<int> sealed, DateTime at);
+
+  /// A server's commands, most recently used first.
+  Future<List<SealedCommand>> recent(String connectionId, {int limit = 1000});
+
+  /// How many commands are stored, for one server or for all.
+  Future<int> count({String? connectionId});
+
+  /// How many commands each connection holds, for connections with any.
+  Future<Map<String, int>> countsByConnection();
+
+  /// Keeps a server's [keep] most recently used commands and deletes the
+  /// rest; returns how many went.
+  Future<int> trimTo(String connectionId, int keep);
+
+  /// Deletes commands last used before [cutoff]; returns how many.
+  Future<int> deleteBefore(DateTime cutoff);
+  Future<int> deleteForConnection(String connectionId);
+  Future<int> deleteAll();
+}
+
 abstract interface class SettingsRepository {
   Future<String?> read(String key);
   Future<void> write(String key, String value);

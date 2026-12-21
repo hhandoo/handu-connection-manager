@@ -91,7 +91,111 @@ class DialogSshInteraction implements SshInteraction {
     ),
   );
 
+  @override
+  Future<AgentUseDecision> confirmAgentUse(AgentUseRequest request) => _serial(
+    (context) async =>
+        await showAppDialog<AgentUseDecision>(
+          context,
+          (ctx) => _AgentUseDialog(request: request),
+          dismissible: false,
+        ) ??
+        AgentUseDecision.deny,
+  );
+
+  @override
+  void Function() securityKeyPresence(SecurityKeyRequest request) {
+    // A notice, not a dialog: the agent is waiting for the key, not for a
+    // click, and other prompts must not queue behind it.
+    final context = _navigatorKey.currentContext;
+    if (context == null || !context.mounted) return () {};
+    final key = request.keyComment.isEmpty ? request.fingerprint : request.keyComment;
+    final overlay = showToast(
+      context: context,
+      location: ToastLocation.topCenter,
+      showDuration: const Duration(seconds: 65),
+      builder: (ctx, overlay) => ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 420),
+        child: SurfaceCard(
+          padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
+          child: Semantics(
+            container: true,
+            liveRegion: true,
+            label: 'Touch your security key to log in to ${request.server}. Key: $key',
+            child: ExcludeSemantics(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(LucideIcons.fingerprint, size: 16),
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text('Touch your security key for ${request.server}').small().medium(),
+                        Text(key).xSmall().muted(),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    var closed = false;
+    return () {
+      if (closed) return;
+      closed = true;
+      overlay.close();
+    };
+  }
+
   static String _storeName() => 'the system keychain';
+}
+
+class _AgentUseDialog extends StatelessWidget {
+  const _AgentUseDialog({required this.request});
+  final AgentUseRequest request;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return AppDialog(
+      title: 'Allow the server to use your key?',
+      subtitle: request.server,
+      icon: LucideIcons.keyRound,
+      iconColor: theme.colorScheme.destructive,
+      width: 500,
+      actions: [
+        PrimaryButton(onPressed: () => Navigator.of(context).pop(AgentUseDecision.deny), child: const Text('Deny')),
+        OutlineButton(
+          onPressed: () => Navigator.of(context).pop(AgentUseDecision.allowOnce),
+          child: const Text('Allow once'),
+        ),
+        OutlineButton(
+          onPressed: () => Navigator.of(context).pop(AgentUseDecision.allowForConnection),
+          child: const Text('Allow for this connection'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${request.server} wants to use your key ${request.keyDisplay} through agent forwarding. '
+            'Allow it only if you started something on that server that needs your key, such as a git pull '
+            'or an ssh to another server.',
+          ).small(),
+          const SizedBox(height: Space.sm),
+          SelectableText(
+            request.fingerprint,
+            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 class _HostKeyDialog extends StatelessWidget {

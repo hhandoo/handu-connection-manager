@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -13,6 +15,7 @@ import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
 import '../terminal/workspace_controller.dart';
+import 'multi_run/multi_run_dialog.dart';
 import 'snippet_runner.dart';
 
 class SnippetsPage extends ConsumerStatefulWidget {
@@ -251,6 +254,14 @@ class _SnippetCard extends ConsumerWidget {
                     await guarded(context, () => ref.read(snippetRepositoryProvider).delete(s.id));
                   }
                 },
+              ),
+              const SizedBox(width: Space.xs),
+              OutlineButton(
+                size: ButtonSize.small,
+                density: ButtonDensity.dense,
+                leading: const Icon(LucideIcons.serverCog, size: 12),
+                onPressed: () => unawaited(runSnippetOnServers(context, ref, s)),
+                child: const Text('Run on…'),
               ),
               const SizedBox(width: Space.xs),
               OutlineButton(

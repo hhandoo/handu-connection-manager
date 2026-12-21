@@ -7,9 +7,11 @@ import '../../../app/providers.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/protocols/check_result.dart';
+import '../../../domain/protocols/protocol.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../protocols/protocol_providers.dart';
 import '../../protocols/ui/check_views.dart';
+import '../../terminal/workspace_controller.dart';
 import 'endpoint_editor.dart';
 
 /// Checks [endpoint] and keeps the result for the page. Returns null when
@@ -70,9 +72,36 @@ Future<void> forgetCertificate(BuildContext context, WidgetRef ref, Endpoint end
 /// Opens the endpoint in the system browser.
 Future<void> openEndpoint(BuildContext context, WidgetRef ref, Endpoint endpoint) async {
   await guarded(context, () async {
+    if (!(endpoint.descriptor?.supports(ProtocolFeature.openExternally) ?? false)) {
+      throw AppException(FailureKind.unsupported, '${endpoint.name} cannot be opened in the browser.');
+    }
     final opened = await launchUrl(endpoint.uri, mode: LaunchMode.externalApplication);
     if (!opened) throw AppException(FailureKind.unsupported, 'No application on this device opens ${endpoint.uri}.');
     await ref.read(endpointServiceProvider).markOpened(endpoint);
+  });
+}
+
+/// Whether [endpoint] opens in a terminal tab (Telnet, serial).
+bool opensInTerminal(Endpoint endpoint) => endpoint.descriptor?.supports(ProtocolFeature.terminal) ?? false;
+
+/// Why [endpoint] cannot open in a terminal on this device, or null when it
+/// can.
+String? terminalBlockedReason(WidgetRef ref, Endpoint endpoint) {
+  if (!opensInTerminal(endpoint)) return null;
+  if (endpoint.protocol == ProtocolRegistry.serial.id && ref.read(serialDriverProvider) == null) {
+    return 'Serial ports cannot be opened on this device.';
+  }
+  return null;
+}
+
+/// Opens a Telnet or serial endpoint in a new terminal tab (the shell
+/// switches to the terminals) and records it.
+Future<void> openEndpointInTerminal(BuildContext context, WidgetRef ref, Endpoint endpoint) async {
+  await guarded(context, () async {
+    final blocked = terminalBlockedReason(ref, endpoint);
+    if (blocked != null) throw AppException(FailureKind.unsupported, blocked);
+    ref.read(workspaceProvider.notifier).openEndpoint(endpoint);
+    await ref.read(endpointServiceProvider).openedTerminal(endpoint);
   });
 }
 
@@ -95,6 +124,13 @@ Future<void> deleteEndpoint(BuildContext context, WidgetRef ref, Endpoint endpoi
 }
 
 List<MenuItem> endpointMenu(BuildContext context, WidgetRef ref, Endpoint endpoint) => [
+  if (opensInTerminal(endpoint))
+    MenuButton(
+      leading: const Icon(LucideIcons.squareTerminal, size: 14),
+      enabled: terminalBlockedReason(ref, endpoint) == null,
+      onPressed: (_) => openEndpointInTerminal(context, ref, endpoint),
+      child: const Text('Open in terminal'),
+    ),
   MenuButton(
     leading: const Icon(LucideIcons.pencil, size: 14),
     onPressed: (_) => showEndpointEditor(context, ref, existing: endpoint),
@@ -103,7 +139,9 @@ List<MenuItem> endpointMenu(BuildContext context, WidgetRef ref, Endpoint endpoi
   MenuButton(
     leading: const Icon(LucideIcons.clipboard, size: 14),
     onPressed: (_) {
-      Clipboard.setData(ClipboardData(text: endpoint.uri.toString()));
+      Clipboard.setData(
+        ClipboardData(text: endpoint.protocol == ProtocolRegistry.serial.id ? endpoint.host : endpoint.uri.toString()),
+      );
       showInfo(context, 'Address copied');
     },
     child: const Text('Copy address'),

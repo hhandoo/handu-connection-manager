@@ -1,0 +1,87 @@
+# Changelog
+
+What changed in each release of handuLINK. The release workflow copies the
+section of the version it publishes into that release's notes on GitHub,
+and the app shows them in Settings → About → What's new.
+
+Add a `## <next version>` section before merging to `main`; leave out
+screenshots, the app does not show them.
+
+## 0.4.0
+
+### Connections and security
+
+- Proxies: SSH and SFTP connections can reach their server, or its first jump host, through a saved SOCKS5 or HTTP CONNECT proxy (Settings → Network). A proxy password is kept in your system's credential store. SOCKS5 lets the proxy look up host names, as Tor needs. If the proxy fails, the connection fails: it never falls back to connecting directly.
+- Deleting a proxy that connections, SFTP connections or groups use asks where they should go instead: another proxy, or "No proxy: connect directly".
+- Agent forwarding per connection or group: Off (the default), Ask before each use, or On. Ask confirms each key the first time a server wants it, once or for the rest of the connection. Turning it on for a Production server asks first. Every signature a server asks for is recorded in Activity (the key's fingerprint only).
+- "Agent key" pins the one agent key (and its certificates) a connection offers.
+- Environment variables per connection or group. Values whose names look secret (TOKEN, PASSWORD, KEY…) are masked and kept only in the credential store. They are sent to interactive shells only, and the server must allow them (AcceptEnv); if it refuses one, the terminal says so and carries on.
+- SSH certificates: SSH keys → "Attach a certificate…", pasted or from a file. A file is read again at every connection, so renewed certificates are picked up. An expired certificate is skipped and the plain key is tried.
+- FIDO2 security keys (sk-ed25519, sk-ecdsa) through your SSH agent only: the app keeps the public key, the agent holds the key and signs. The app asks you to touch the key and waits up to 60 seconds. Security keys are not included in exports. Not on Android.
+- Group settings: right-click a group → "Group settings…" sets the username, port, login, jump host, proxy, timeouts, terminal profile, startup command, variables, agent forwarding and command policy for its connections. Existing connections keep their own values until you choose the group's. Saving lists the connections whose behaviour would change and asks first. SFTP connections never take group settings.
+- Deleting a group asks whether its connections keep the values they took from it or use the parent group's.
+- When a connected server's saved settings change, the terminal shows "Reconnect to apply". The open tab keeps the settings it opened with.
+- Biometric unlock of the app lock: Touch ID (macOS), Windows Hello, or fingerprint or face (Android), in Settings → Security. The app passphrase is still needed once after every start; only after that can biometrics unlock. Adding a fingerprint or face (Android, macOS) or changing the passphrase turns it off. Not available on Linux.
+- Settings → Security → App passphrase → "Change…".
+
+### Terminal
+
+- Command history, off by default. Turn it on in Settings → Terminal, then choose "Remember commands on this server" in the terminal's history menu. Commands are encrypted on this device (AES-256-GCM, with the key in your credential store). Never kept: lines typed at password prompts, lines that start with a space, lines that look like they hold a password or token, lines matching your ignore patterns, and anything typed in a full-screen program. Telnet and serial sessions are never recorded. Up to 1,000 commands per server and 90 days by default. History is never put in backups or exports; "Clear all history…" also deletes the key.
+- Command suggestions from the server's history and your snippets: Off, When I ask (Ctrl+Space, the default) or While I type. A suggestion is only typed when you choose it, never run. On phones they appear as chips above the key row.
+- "Command history…" searches what a server remembers and types the chosen command without running it.
+
+### Sessions
+
+- Telnet connections, for switches and console servers: Endpoints → Add endpoint → Telnet connection, or `telnet host [port]` in Quick connect. They can go through a saved SSH connection (like `ssh -L`). Telnet is not encrypted, and the app says so in the editor, on the card, in the terminal and on the tab. No Telnet password is saved and the app never logs in by itself.
+- Serial connections on Windows, macOS and Linux: Endpoints → Add endpoint → Serial connection, or `serial PORT [baud]` in Quick connect. Any baud rate, data bits, parity, stop bits, flow control, DTR/RTS, and Send break in the terminal toolbar. Android does not support serial adapters yet.
+- Telnet and serial connections are in the command palette and open in a terminal tab.
+
+### Automation and integrations
+
+- Run a snippet on several servers: "Run on…" on a snippet, in the command palette or the terminal toolbar. Pick servers, groups or tags, see what each server's command policy allows, and confirm. A destructive command on 3 or more servers asks you to type the number of servers. Runs go 4 at a time with live output per server, Stop all and Re-run failed. Output stays in memory only.
+- Import servers from a cloud (Windows, macOS, Linux): SSH connections → Import → From a cloud CLI. The app runs your installed and signed-in `aws`, `doctl` or `az` with read-only list commands, shows the account and a preview, and saves the servers you pick as connections. No password or key is copied and the app stores no cloud keys.
+- Ansible (Linux and macOS, when `ansible-playbook` is installed): Automation → Ansible runs a playbook on saved servers, in check mode by default, with live output, Stop and Save log. There is no terminal, so only key or agent logins work; servers that use a password or a proxy are left out, with the reason. Host keys are checked against the keys you trusted in the app. Vault and sudo passwords are not supported. Not on Windows.
+- Launch links: starting the app with `--open NAME` (or an id; `--open-sftp ID` for SFTP), for example `handu-link --open NAME` with the Linux packages, opens a saved connection; on by default on desktop. `handulink://open/ssh/ID` links work on Linux and Windows, off by default (Settings → Integrations → Launch links). A link names a saved connection only, never a host, user, password or command, and the app always asks before opening it. SSH and SFTP connection menus have "Copy command line" and "Copy launch link".
+
+### Platform
+
+- Android: the menu now opens from a hamburger button at the top left and slides in from the left. The bottom bar keeps Overview, Connections, Terminals and Files.
+- Android: the Overview page is laid out for phones: one main button, two equal buttons below it, and figures in an even two-column grid whose labels are no longer cut short.
+- About shows the handuLINK logo and what changed in each recent release, read from GitHub (only when update checks are on, or when you ask).
+- Install guide: what to do when Google Play Protect warns about the app.
+- Linux packages need glibc 2.35 or later (Ubuntu 22.04, Debian 12, Fedora 36 and newer), and the build now checks this.
+- The Linux packages and the Windows installer register `handulink://` links; they do nothing until you turn links on.
+- Settings → Platform support lists the new features and what each system can do.
+
+### Fixes
+
+- A connection is reused only when it goes the same way: same jump hosts, proxy, variables and agent key. File browsing, tunnels and the server monitor never use a connection that forwards your agent.
+- The documentation said Windows keeps passwords in Credential Manager; the app keeps them in a file encrypted with Windows DPAPI for your account, as Settings → Security shows.
+
+## 0.3.4
+
+- SFTP: a file dragged onto the other pane is sent there; it no longer asks to replace the file with itself.
+- Windows: the saved-passwords file keeps a backup and recovers from a damaged copy.
+- Linux: the app opens without a keyring service, with saving passwords turned off, and runs as a single window.
+- A password the server rejected is not offered again; a connection is reused only for the same host, port and user.
+- Imports ask before taking startup commands or trusted host keys from a file; exports with passwords need a 12-character passphrase.
+- Updates ask before closing open sessions and put the old version back if the new one fails to start.
+- Bigger logo on the launch screen; the version next to the name in the title bar.
+- Accessibility: keyboard access to the sidebar and connection lists, screen-reader names, better contrast.
+- Licensed under Apache-2.0, with notices for every bundled package.
+
+## 0.3.3
+
+- Windows: closing the app is instant.
+- A launch screen with the app's logo.
+- Smoother scrolling and page changes.
+
+## 0.3.2
+
+- A window frame drawn by the app on Windows, macOS and Linux.
+- Security hardening across connections, files and settings.
+
+## 0.3.1
+
+- New name and logo: handuLINK.
+- The Jobs page was removed.

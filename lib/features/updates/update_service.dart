@@ -25,6 +25,9 @@ abstract interface class ReleaseSource {
   /// The latest published release, or null when there is none.
   Future<ReleaseInfo?> latest();
 
+  /// The newest published releases, newest first, for their notes.
+  Future<List<ReleaseInfo>> recent({int count = 10});
+
   /// Downloads [url] into [file], reporting the bytes received so far. Stops
   /// with an error as soon as more than [limit] bytes arrive.
   Future<void> download(Uri url, File file, {required int limit, void Function(int received)? onProgress});
@@ -130,6 +133,23 @@ class GitHubReleaseSource implements ReleaseSource {
       rethrow;
     } on Object catch (e) {
       throw AppException.from(e, action: 'Checking for updates');
+    } finally {
+      client.close(force: true);
+    }
+  }
+
+  @override
+  Future<List<ReleaseInfo>> recent({int count = 10}) async {
+    final client = _client();
+    try {
+      final url = Uri.https('api.github.com', '/repos/$repository/releases', {'per_page': '$count'});
+      final response = await _get(client, url, accept: 'application/vnd.github+json');
+      final body = await readLimited(response).timeout(const Duration(seconds: 30));
+      return ReleaseInfo.listFromJson(jsonDecode(body));
+    } on AppException {
+      rethrow;
+    } on Object catch (e) {
+      throw AppException.from(e, action: 'Reading the release notes');
     } finally {
       client.close(force: true);
     }

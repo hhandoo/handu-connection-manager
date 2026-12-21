@@ -58,6 +58,46 @@ class SecretAnswer {
   final bool remember;
 }
 
+/// The answer to "may the server use this key?" for a forwarded agent.
+enum AgentUseDecision {
+  /// Refuse this request.
+  deny,
+
+  /// Allow this one signature.
+  allowOnce,
+
+  /// Allow this key for the rest of this connection.
+  allowForConnection,
+}
+
+/// A server asks to use a key in this computer's agent through agent
+/// forwarding.
+class AgentUseRequest {
+  const AgentUseRequest({required this.server, required this.keyComment, required this.fingerprint});
+
+  /// The connection's name (or address) as the user knows it.
+  final String server;
+
+  /// The key's comment in the agent; may be empty.
+  final String keyComment;
+
+  /// `SHA256:` fingerprint of the key.
+  final String fingerprint;
+
+  /// The key as shown in a prompt: its comment, or its fingerprint.
+  String get keyDisplay => keyComment.isEmpty ? fingerprint : keyComment;
+}
+
+/// A signature with a FIDO2 security key is waiting for a touch.
+class SecurityKeyRequest {
+  const SecurityKeyRequest({required this.server, required this.keyComment, required this.fingerprint});
+
+  /// The server the signature is for.
+  final String server;
+  final String keyComment;
+  final String fingerprint;
+}
+
 /// Everything the SSH layer needs to ask the user. The UI implements this
 /// with dialogs; tests implement it with scripted answers. Returning null
 /// means the user cancelled.
@@ -69,4 +109,13 @@ abstract interface class SshInteraction {
   Future<SecretAnswer?> requestPassphrase(String keyLabel, {bool retry = false});
 
   Future<List<String>?> keyboardInteractive(PromptTarget target, SSHUserInfoRequest request);
+
+  /// Asks whether a server with agent forwarding in "Ask" mode may use a
+  /// key. Anything but an answer (a closed window) must mean [AgentUseDecision.deny].
+  Future<AgentUseDecision> confirmAgentUse(AgentUseRequest request);
+
+  /// Shows "Touch your security key" while the agent waits for one. Returns
+  /// the function that takes the notice away again; it is called exactly
+  /// once, whether the signature arrived or failed.
+  void Function() securityKeyPresence(SecurityKeyRequest request);
 }

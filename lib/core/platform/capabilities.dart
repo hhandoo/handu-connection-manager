@@ -1,7 +1,6 @@
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-
+import 'external_tool.dart';
 import 'platform_info.dart';
 
 /// The operating systems the app is built for.
@@ -26,6 +25,14 @@ enum HostOs {
 /// programs installed on this computer.
 enum Capability {
   sshAgent('SSH agent', 'Sign in with keys held by ssh-agent or the Windows OpenSSH agent'),
+  agentForwarding('Agent forwarding', 'Let a server use the keys in this computer\'s SSH agent, per connection'),
+  securityKeys('FIDO2 security keys', 'Sign in with sk-ed25519 and sk-ecdsa keys held by the SSH agent'),
+  sshCertificates('SSH certificates', 'Sign in with OpenSSH user certificates'),
+  proxies('SOCKS5 and HTTP proxies', 'Reach servers through a saved SOCKS5 or HTTP CONNECT proxy'),
+  groupSettings('Group settings', 'Groups give their connections default settings'),
+  commandHistory('Command history', 'Remember typed commands per server, encrypted, when turned on'),
+  biometricUnlock('Biometric unlock', 'Unlock the app lock with a fingerprint, face or Windows Hello'),
+  telnet('Telnet', 'Unencrypted Telnet sessions to old devices'),
   backgroundSessions('Background sessions', 'Keep connections open while the app is in the background'),
   fileDragAndDrop('Drag and drop', 'Drop files from the system file manager onto a folder'),
   localFiles('Local files', 'Browse and transfer files anywhere on this computer'),
@@ -35,6 +42,8 @@ enum Capability {
   localTerminal('Local terminal', 'Shells on this computer'),
   localNetworkTools('Ping and traceroute', 'Run network checks from this computer'),
   ansible('Ansible', 'Run playbooks with the installed Ansible'),
+  cloudImport('Cloud import', 'List servers through the signed-in aws, doctl or az command-line tool'),
+  launchLinks('Launch links', 'Open a saved connection from the command line or a handulink:// link'),
   git('Git', 'Inspect and work with Git repositories on this computer'),
   rsync('rsync', 'Synchronise folders with rsync'),
   mcpBridge('MCP bridge', 'Let AI tools on this computer use approved actions through MCP');
@@ -83,35 +92,32 @@ class CapabilityStatus {
 /// `PATH` for the programs a feature needs. The search only looks at file
 /// names; it starts no process and touches no network.
 class CapabilityRegistry {
-  CapabilityRegistry({HostOs? os, Map<String, String>? environment, bool Function(String path)? fileExists})
-    : os = os ?? HostOs.current,
-      _env = environment ?? Platform.environment,
-      _exists = fileExists ?? ((path) => File(path).existsSync());
+  CapabilityRegistry({
+    HostOs? os,
+    Map<String, String>? environment,
+    bool Function(String path)? fileExists,
+    Map<String, String> toolPaths = const {},
+  }) : os = os ?? HostOs.current,
+       _env = environment ?? Platform.environment,
+       _tools = ExternalToolLocator(
+         os: os ?? HostOs.current,
+         environment: environment ?? Platform.environment,
+         fileExists: fileExists,
+         overrides: toolPaths,
+       );
 
   final HostOs os;
   final Map<String, String> _env;
-  final bool Function(String path) _exists;
-  final _found = <String, String?>{};
+  final ExternalToolLocator _tools;
 
-  /// The full path of [program] on `PATH`, or null. Results are cached.
-  String? findExecutable(String program) => _found.putIfAbsent(program, () {
-    final windows = os == HostOs.windows;
-    final ctx = windows ? p.windows : p.posix;
-    final path = _env['PATH'] ?? _env['Path'] ?? '';
-    final extensions = windows
-        ? ['', ...(_env['PATHEXT'] ?? '.EXE;.CMD;.BAT;.COM').toLowerCase().split(';').where((e) => e.isNotEmpty)]
-        : [''];
-    for (final dir in path.split(windows ? ';' : ':')) {
-      if (dir.trim().isEmpty) continue;
-      for (final ext in extensions) {
-        final candidate = ctx.join(dir.trim(), '$program$ext');
-        if (_exists(candidate)) return candidate;
-      }
-    }
-    return null;
-  });
+  /// The full path of [program] on `PATH` (or in the usual install
+  /// directories on macOS and Linux), or null. Results are cached.
+  String? findExecutable(String program) {
+    final tool = ExternalTool.byProgram(program);
+    return tool == null ? _tools.findExecutable(program) : _tools.locate(tool).path;
+  }
 
-  /// The first of [programs] found on `PATH`, or null.
+  /// The first of [programs] found, or null.
   String? findAny(List<String> programs) {
     for (final program in programs) {
       final found = findExecutable(program);
@@ -119,6 +125,8 @@ class CapabilityRegistry {
     }
     return null;
   }
+
+  bool get _agentRunning => (_env['SSH_AUTH_SOCK'] ?? '').isNotEmpty;
 
   List<CapabilityStatus> all() => [for (final c in Capability.values) status(c)];
 
@@ -136,6 +144,18 @@ class CapabilityRegistry {
       );
     }
 
+    // Built, and needs an installed program.
+    CapabilityStatus tool(
+      List<String> programs, {
+      required String Function(String path) found,
+      required String missing,
+    }) {
+      final hit = findAny(programs);
+      return hit == null
+          ? CapabilityStatus(c, SupportLevel.needsTool, missing, tools: programs)
+          : CapabilityStatus(c, SupportLevel.available, found(hit), tools: programs);
+    }
+
     final android = os == HostOs.android;
     switch (c) {
       case Capability.sshAgent:
@@ -147,14 +167,88 @@ class CapabilityRegistry {
             'Uses the Windows OpenSSH agent service. PuTTY\'s Pageant is not supported.',
           );
         }
-        final sock = _env['SSH_AUTH_SOCK'];
-        return sock == null || sock.isEmpty
+        return !_agentRunning
             ? CapabilityStatus(
                 c,
                 SupportLevel.limited,
                 'No agent is running in this session (SSH_AUTH_SOCK is not set).',
               )
             : CapabilityStatus(c, SupportLevel.available, 'Agent socket found.');
+      case Capability.agentForwarding:
+        if (android) return no('Android apps cannot reach an SSH agent.');
+        if (os == HostOs.windows) {
+          return CapabilityStatus(c, SupportLevel.limited, 'Uses the Windows OpenSSH agent service.');
+        }
+        return _agentRunning
+            ? CapabilityStatus(c, SupportLevel.available, 'Agent socket found.')
+            : CapabilityStatus(
+                c,
+                SupportLevel.limited,
+                'No agent is running in this session (SSH_AUTH_SOCK is not set).',
+              );
+      case Capability.securityKeys:
+        return switch (os) {
+          HostOs.android => no('Android apps cannot reach an SSH agent, which holds security keys.'),
+          HostOs.windows => CapabilityStatus(
+            c,
+            SupportLevel.limited,
+            'Through the Windows OpenSSH agent, version 8.9 or later.',
+          ),
+          HostOs.macos => CapabilityStatus(
+            c,
+            SupportLevel.limited,
+            'Through an OpenSSH agent with FIDO support (the agent that comes with macOS has none).',
+          ),
+          HostOs.linux =>
+            _agentRunning
+                ? CapabilityStatus(c, SupportLevel.available, 'Through ssh-agent, OpenSSH 8.2 or later.')
+                : CapabilityStatus(
+                    c,
+                    SupportLevel.limited,
+                    'Needs ssh-agent: no agent is running in this session (SSH_AUTH_SOCK is not set).',
+                  ),
+        };
+      case Capability.sshCertificates:
+        return android
+            ? CapabilityStatus(c, SupportLevel.limited, 'Certificates saved with a key; Android has no SSH agent.')
+            : CapabilityStatus(c, SupportLevel.available, 'Saved with a key, read from a file or held by the agent.');
+      case Capability.proxies:
+        return CapabilityStatus(
+          c,
+          SupportLevel.available,
+          android ? 'Including Orbot, the Tor app.' : 'For SSH and SFTP connections and their first jump host.',
+        );
+      case Capability.groupSettings:
+        return CapabilityStatus(c, SupportLevel.available, 'Supported.');
+      case Capability.commandHistory:
+        return CapabilityStatus(
+          c,
+          SupportLevel.available,
+          os == HostOs.linux
+              ? 'Off by default. Needs the system keyring (Secret Service), which holds the encryption key.'
+              : 'Off by default. The encryption key is kept in ${PlatformInfo.credentialStoreName}.',
+        );
+      case Capability.biometricUnlock:
+        return switch (os) {
+          HostOs.linux => no('Linux has no standard fingerprint prompt for apps.'),
+          HostOs.windows => CapabilityStatus(
+            c,
+            SupportLevel.limited,
+            'Windows Hello (PIN also accepted). The passphrase is still needed once after every start.',
+          ),
+          HostOs.macos => CapabilityStatus(
+            c,
+            SupportLevel.limited,
+            'Touch ID, on Macs that have it. The passphrase is still needed once after every start.',
+          ),
+          HostOs.android => CapabilityStatus(
+            c,
+            SupportLevel.available,
+            'Fingerprint or face. The passphrase is still needed once after every start.',
+          ),
+        };
+      case Capability.telnet:
+        return CapabilityStatus(c, SupportLevel.available, 'Telnet is unencrypted; use it only on trusted networks.');
       case Capability.backgroundSessions:
         return android
             ? CapabilityStatus(
@@ -176,8 +270,14 @@ class CapabilityRegistry {
               )
             : CapabilityStatus(c, SupportLevel.available, 'Any folder your account can read.');
       case Capability.serialPorts:
-        if (android || os == HostOs.windows) return no('Serial lines are supported on Linux and macOS only.');
-        return planned(['stty'], 'stty');
+        // Ports are opened directly through the operating system; no program
+        // is needed. Android needs a USB driver of its own, not built yet.
+        if (android) return no('USB serial adapters are not supported on Android yet.');
+        return CapabilityStatus(
+          c,
+          SupportLevel.available,
+          os == HostOs.windows ? 'COM ports, opened directly.' : 'Serial devices under /dev, opened directly.',
+        );
       case Capability.remoteDesktop:
         return switch (os) {
           HostOs.android => no('Use an RDP app on Android.'),
@@ -186,6 +286,8 @@ class CapabilityRegistry {
           HostOs.linux => planned(['xfreerdp3', 'xfreerdp', 'wlfreerdp', 'remmina'], 'FreeRDP or Remmina'),
         };
       case Capability.mosh:
+        // Both need a pseudo-terminal on this computer, which this release
+        // does not have. Kept on the page so the answer is honest.
         if (android || os == HostOs.windows) return no('Mosh is supported on Linux and macOS only.');
         return planned(['mosh-client'], 'mosh-client');
       case Capability.localTerminal:
@@ -200,7 +302,46 @@ class CapabilityRegistry {
       case Capability.ansible:
         if (android) return no('Ansible does not run on Android.');
         if (os == HostOs.windows) return no('Ansible does not run on Windows; use it from WSL or a server.');
-        return planned(['ansible-playbook'], 'the installed Ansible');
+        return tool(
+          ['ansible-playbook'],
+          found: (path) => 'Uses $path. Logins by key or agent only; servers reached through a proxy are left out.',
+          missing: 'Install Ansible (ansible-core) or set its path in Settings → Integrations.',
+        );
+      case Capability.cloudImport:
+        if (android) return no('The cloud command-line tools do not run on Android.');
+        final found = [
+          for (final t in [ExternalTool.aws, ExternalTool.doctl, ExternalTool.az])
+            if (_tools.locate(t).path case final path?) '${t.program} ($path)',
+        ];
+        return found.isEmpty
+            ? CapabilityStatus(
+                c,
+                SupportLevel.needsTool,
+                'Install and sign in to aws, doctl or az, or set its path in Settings → Integrations. '
+                'The app stores no cloud keys.',
+                tools: const ['aws', 'doctl', 'az'],
+              )
+            : CapabilityStatus(
+                c,
+                SupportLevel.available,
+                'Found ${found.join(', ')}. The app stores no cloud keys; the tool uses your own sign-in.',
+                tools: const ['aws', 'doctl', 'az'],
+              );
+      case Capability.launchLinks:
+        return switch (os) {
+          HostOs.android => no('Android does not pass handulink:// links to the app in this release.'),
+          HostOs.macos => CapabilityStatus(
+            c,
+            SupportLevel.limited,
+            'The command line only (--open); macOS does not pass handulink:// links to the app in this release.',
+          ),
+          _ => CapabilityStatus(
+            c,
+            SupportLevel.available,
+            'The command line (--open), and handulink:// links when turned on and the app is installed from a '
+            'package. Each asks before opening a saved connection.',
+          ),
+        };
       case Capability.git:
         if (android) return no('Git is not available on Android.');
         return planned(['git'], 'the installed Git');

@@ -11,7 +11,13 @@ import '../../../shared/widgets/app_select.dart';
 Future<String?> showWatchServerDialog(BuildContext context, WidgetRef ref) async {
   final settings = ref.read(settingsProvider);
   final watched = settings.monitoredServers.toSet();
-  final all = await ref.read(connectionRepositoryProvider).getAll();
+  // As used: a server whose group turns app commands off shows so.
+  final all = resolveConnections(
+    await ref.read(connectionRepositoryProvider).getAll(),
+    groups: await ref.read(groupRepositoryProvider).getAll(),
+    defaults: await ref.read(groupSettingsRepositoryProvider).getAll(),
+    settings: settings,
+  );
   if (!context.mounted) return null;
   final choices = [
     for (final p in all)

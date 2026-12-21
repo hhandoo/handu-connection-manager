@@ -4,6 +4,7 @@ import 'package:logging/logging.dart';
 
 import '../../core/logging/app_logger.dart';
 import '../../domain/entities/activity_event.dart';
+import '../../domain/entities/connection_settings.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../activity/activity_recorder.dart';
 import 'ssh_connection.dart';
@@ -39,23 +40,30 @@ class ConnectionManager {
   SshConnection? byId(String id) => _active[id];
 
   /// A live connection for [target]'s profile that goes where [target] goes
-  /// now. One opened before the profile was edited to point elsewhere does
-  /// not count: file changes and commands would reach the old server.
-  SshConnection? existingFor(SshTarget target) => _active.values
-      .where((c) => c.target.profileId == target.profileId && c.isConnected && _sameRoute(c.target, target))
-      .firstOrNull;
-
-  /// Same server and account, through the same jump hosts. Keys and
-  /// passwords may differ: reusing such a connection reaches the same place.
-  static bool _sameRoute(SshTarget a, SshTarget b) {
-    bool sameHop(SshTarget x, SshTarget y) =>
-        x.host.toLowerCase() == y.host.toLowerCase() && x.port == y.port && x.username == y.username;
-    if (!sameHop(a, b) || a.jumpChain.length != b.jumpChain.length) return false;
-    for (var i = 0; i < a.jumpChain.length; i++) {
-      if (!sameHop(a.jumpChain[i], b.jumpChain[i])) return false;
-    }
-    return true;
+  /// now, the same way. One opened before the profile was edited does not
+  /// count: file changes and commands would reach the old server, or reach
+  /// it directly when a proxy has been chosen since.
+  ///
+  /// A connection with agent forwarding is never shared: it belongs to the
+  /// terminal that opened it.
+  SshConnection? existingFor(SshTarget target) {
+    if (target.agentForwarding != AgentForwarding.off) return null;
+    return _active.values
+        .where(
+          (c) =>
+              c.target.profileId == target.profileId &&
+              c.isConnected &&
+              c.target.agentForwarding == AgentForwarding.off &&
+              sameRoute(c.target, target),
+        )
+        .firstOrNull;
   }
+
+  /// Same servers and accounts through the same jump hosts, and the same
+  /// proxy, agent forwarding, environment variables and agent key on every
+  /// hop ([SshTarget.routeFingerprint]). Keys and passwords may differ:
+  /// reusing such a connection reaches the same place the same way.
+  static bool sameRoute(SshTarget a, SshTarget b) => a.routeFingerprint == b.routeFingerprint;
 
   Future<SshConnection> connect(
     SshTarget target,
@@ -73,17 +81,23 @@ class ConnectionManager {
 
   /// Returns a live connection for the target's profile, connecting if none
   /// goes where the target goes. Concurrent callers share one attempt.
+  ///
+  /// Shared connections serve SFTP, port forwards and the app's own
+  /// commands, none of which need agent forwarding or environment
+  /// variables: they connect without them, so the server never gets the
+  /// agent through a connection the user did not open a terminal on.
   Future<SshConnection> shared(SshTarget target, SshInteraction interaction, {ConnectProgress? onProgress}) {
-    final profileId = target.profileId;
+    final pooled = target.withoutSessionOptions();
+    final profileId = pooled.profileId;
     if (profileId != null) {
-      final existing = existingFor(target);
+      final existing = existingFor(pooled);
       if (existing != null) return Future.value(existing);
       final pending = _pending[profileId];
-      if (pending != null && _sameRoute(pending.$1, target)) return pending.$2;
+      if (pending != null && sameRoute(pending.$1, pooled)) return pending.$2;
     }
-    final future = connect(target, interaction, onProgress: onProgress);
+    final future = connect(pooled, interaction, onProgress: onProgress);
     if (profileId != null) {
-      _pending[profileId] = (target, future);
+      _pending[profileId] = (pooled, future);
       future.whenComplete(() {
         if (identical(_pending[profileId]?.$2, future)) _pending.remove(profileId);
       }).ignore();

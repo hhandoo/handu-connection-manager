@@ -4,14 +4,17 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
+import '../../../domain/services/ssh_certificate.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
+import 'certificate_dialog.dart';
 import 'key_dialogs.dart';
 
 class KeysPage extends ConsumerWidget {
@@ -119,6 +122,12 @@ class _KeyCard extends ConsumerWidget {
                   if (saved != null && context.mounted) showSuccess(context, 'Saved $saved');
                 },
               ),
+              if (k.source != SshKeySource.securityKey)
+                IconAction(
+                  icon: LucideIcons.badgeCheck,
+                  tooltip: k.hasCertificate ? 'Certificate…' : 'Attach a certificate…',
+                  onPressed: () => showCertificateDialog(context, k),
+                ),
               IconAction(
                 icon: LucideIcons.pencil,
                 tooltip: 'Rename',
@@ -164,7 +173,7 @@ class _KeyCard extends ConsumerWidget {
                     title: 'Delete key "${k.label}"?',
                     message:
                         '${usedBy.isEmpty ? 'No connection uses this key.' : '${usedBy.length} connection(s) use this key and will need another key.'} '
-                        'The private key is removed from ${PlatformInfo.credentialStoreName}. Make sure you have another copy if you still need it — this cannot be undone.',
+                        '${k.source == SshKeySource.securityKey ? 'Only the reference is removed: the key stays on the device and in the agent.' : 'The private key is removed from ${PlatformInfo.credentialStoreName}. Make sure you have another copy if you still need it — this cannot be undone.'}',
                     confirmLabel: 'Delete key',
                     destructive: true,
                   );
@@ -186,7 +195,7 @@ class _KeyCard extends ConsumerWidget {
                           label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
                           color: StatusColors.staging,
                         ),
-                      Pill(label: k.source.name),
+                      Pill(label: k.source.label),
                     ],
                   ),
                 ),
@@ -216,6 +225,15 @@ class _KeyCard extends ConsumerWidget {
               ),
             ),
           ),
+          if (k.hasCertificate) _CertificateLine(sshKey: k),
+          if (k.source == SshKeySource.securityKey)
+            Padding(
+              padding: const EdgeInsets.only(top: Space.xs),
+              child: const Text(
+                'A FIDO2 security key: only its public part is saved. It signs through the SSH agent (add it with '
+                'ssh-add), and you touch the key when a server asks.',
+              ).xSmall().muted(),
+            ),
           const SizedBox(height: Space.sm),
           Text(
             [
@@ -231,4 +249,53 @@ class _KeyCard extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// The certificate of a key: its state now, read as a connection would
+/// (a file is read again), red when it cannot be used.
+class _CertificateLine extends StatefulWidget {
+  const _CertificateLine({required this.sshKey});
+  final SshKeyMetadata sshKey;
+
+  @override
+  State<_CertificateLine> createState() => _CertificateLineState();
+}
+
+class _CertificateLineState extends State<_CertificateLine> {
+  late Future<SshCertificate?> _cert = readKeyCertificate(widget.sshKey);
+
+  @override
+  void didUpdateWidget(_CertificateLine old) {
+    super.didUpdateWidget(old);
+    if (old.sshKey.certificate != widget.sshKey.certificate ||
+        old.sshKey.certificatePath != widget.sshKey.certificatePath) {
+      _cert = readKeyCertificate(widget.sshKey);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<SshCertificate?>(
+    future: _cert,
+    builder: (context, snap) {
+      final destructive = Theme.of(context).colorScheme.destructive;
+      final String text;
+      var ok = true;
+      if (snap.hasError) {
+        text = 'Certificate: ${AppException.from(snap.error!).message}';
+        ok = false;
+      } else if (snap.data case final cert?) {
+        final (status, usable) = certificateStatus(cert, DateTime.now());
+        text =
+            'Certificate: $status · ${cert.principals.isEmpty ? 'any principal' : cert.principals.join(', ')}'
+            '${widget.sshKey.certificatePath != null ? ' · from ${widget.sshKey.certificatePath}' : ''}';
+        ok = usable;
+      } else {
+        text = 'Certificate: reading…';
+      }
+      return Padding(
+        padding: const EdgeInsets.only(top: Space.xs),
+        child: Text(text, style: ok ? null : TextStyle(color: destructive)).xSmall(),
+      );
+    },
+  );
 }

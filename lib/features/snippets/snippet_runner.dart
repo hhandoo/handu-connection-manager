@@ -52,7 +52,7 @@ Future<void> runSnippetInActiveTerminal(
       message:
           '${reasons.isEmpty ? '' : 'Detected: ${reasons.join(', ')}.\n\n'}'
           '${runsLines ? 'Each line may run as a command in the remote shell.\n\n' : ''}'
-          'Target: ${session.target.address}\n\n$command',
+          'Target: ${session.origin.address}\n\n$command',
       confirmLabel: verb,
       destructive: reasons.isNotEmpty,
     );
@@ -64,6 +64,10 @@ Future<void> runSnippetInActiveTerminal(
   if (execute) session.sendText('\r');
   await ref.read(snippetRepositoryProvider).incrementUse(snippet.id);
 }
+
+/// The snippet's command with its placeholders filled in by the user (in
+/// the placeholder dialog when it has any), or null when they cancel.
+Future<String?> renderSnippet(BuildContext context, CommandSnippet snippet) => _render(context, snippet);
 
 /// The snippet's command with its placeholders filled in by the user, or
 /// null when they cancel.

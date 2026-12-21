@@ -38,19 +38,7 @@ Future<ConnectionTestResult> testConnection(
 }) async {
   final vault = ref.read(credentialVaultProvider);
   final connector = ref.read(sshConnectorProvider);
-  // Detached from any saved record, so nothing is recorded against it.
-  final probe = SshTarget(
-    label: target.label,
-    host: target.host,
-    port: target.port,
-    username: target.username,
-    authMethod: target.authMethod,
-    credentialId: password != null && password.isNotEmpty ? null : target.credentialId,
-    keyId: target.keyId,
-    connectTimeout: target.connectTimeout,
-    keepAlive: null,
-    jumpChain: target.jumpChain,
-  );
+  final probe = connectionTestProbe(target, password: password);
   final previous = await vault.sessionPassword(probe.cacheKey);
   if (password != null && password.isNotEmpty) await vault.cacheSessionPassword(probe.cacheKey, password);
   try {
@@ -74,6 +62,28 @@ Future<ConnectionTestResult> testConnection(
     }
   }
 }
+
+/// The target a connection test connects with: [target] detached from any
+/// saved record, so nothing is recorded against it, and without keep-alive.
+/// The route is kept as it is: the proxy, jump hosts and agent key. A test
+/// never reaches a server another way than a real connection would.
+/// Agent forwarding and environment variables are left out: no terminal
+/// opens.
+SshTarget connectionTestProbe(SshTarget target, {String? password}) => SshTarget(
+  label: target.label,
+  host: target.host,
+  port: target.port,
+  username: target.username,
+  authMethod: target.authMethod,
+  credentialId: password != null && password.isNotEmpty ? null : target.credentialId,
+  keyId: target.keyId,
+  connectTimeout: target.connectTimeout,
+  keepAlive: null,
+  jumpChain: target.jumpChain,
+  proxy: target.proxy,
+  agentKeyFingerprint: target.agentKeyFingerprint,
+  tryAgentAndPassword: target.tryAgentAndPassword,
+);
 
 /// A "Test connection" button for the connection forms. [target] returns
 /// null when the form is not valid yet.

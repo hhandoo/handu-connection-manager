@@ -5,16 +5,25 @@ import '../../domain/interfaces/repositories.dart';
 import '../../domain/protocols/check_result.dart';
 import '../../domain/protocols/protocol.dart';
 import '../activity/activity_recorder.dart';
+import '../../core/security/validators.dart';
 import '../protocols/http_check.dart';
+import '../protocols/telnet_check.dart';
 
 /// Saves, checks and trusts endpoints, and records what was done in the
 /// activity history.
 class EndpointService {
-  EndpointService({required this.repository, required this.http, this.activity, DateTime Function()? now})
-    : _now = now ?? DateTime.now;
+  EndpointService({
+    required this.repository,
+    required this.http,
+    TelnetCheck? telnet,
+    this.activity,
+    DateTime Function()? now,
+  }) : telnet = telnet ?? TelnetCheck(),
+       _now = now ?? DateTime.now;
 
   final EndpointRepository repository;
   final HttpCheck http;
+  final TelnetCheck telnet;
   final ActivityRecorder? activity;
   final DateTime Function() _now;
 
@@ -25,7 +34,32 @@ class EndpointService {
       if (endpoint.name.trim().isEmpty) 'Enter a name.',
       if (endpoint.name.length > 200) 'The name is too long (200 characters at most).',
       if (descriptor == null || descriptor.store != ProtocolStore.endpoints) 'Unknown protocol "${endpoint.protocol}".',
-      if (endpoint.host.trim().isEmpty) 'Enter the address.',
+      if (endpoint.host.trim().isEmpty)
+        endpoint.protocol == ProtocolRegistry.serial.id ? 'Choose the serial port.' : 'Enter the address.',
+      ...switch (endpoint.protocol) {
+        'telnet' => _telnetProblems(endpoint),
+        'serial' => _serialProblems(endpoint),
+        _ => const <String>[],
+      },
+    ];
+  }
+
+  static List<String> _telnetProblems(Endpoint e) {
+    final host = e.host.trim();
+    final hostError = host.isEmpty ? null : Validators.host(host);
+    final port = e.port;
+    return [
+      ?hostError,
+      if (port != null && (port < 1 || port > 65535)) 'The port must be between 1 and 65535.',
+      if (e.telnet.throughSsh && e.viaConnectionId == null) 'Choose the SSH connection to go through.',
+    ];
+  }
+
+  static List<String> _serialProblems(Endpoint e) {
+    final name = e.host.trim();
+    return [
+      if (name.isNotEmpty && (name.length > 512 || name.contains(RegExp(r'[\x00-\x1f]'))))
+        'The port name is not valid.',
     ];
   }
 
@@ -57,13 +91,17 @@ class EndpointService {
   }
 
   Future<CheckResult> check(Endpoint endpoint, {CancellationToken? cancel}) async {
-    if (!endpoint.isHttp) {
+    final CheckResult result;
+    if (endpoint.isHttp) {
+      result = await http.run(endpoint.uri, pinned: endpoint.http.pinnedCertificate, cancel: cancel);
+    } else if (endpoint.protocol == ProtocolRegistry.telnet.id) {
+      result = await _checkTelnet(endpoint, cancel);
+    } else {
       throw AppException(
         FailureKind.unsupported,
         '${endpoint.descriptor?.label ?? endpoint.protocol} cannot be checked.',
       );
     }
-    final result = await http.run(endpoint.uri, pinned: endpoint.http.pinnedCertificate, cancel: cancel);
     await repository.markUsed(endpoint.id, _now());
     await activity?.record(
       ActivityCategory.connection,
@@ -84,6 +122,37 @@ class EndpointService {
       },
     );
     return result;
+  }
+
+  /// A Telnet endpoint reached through an SSH connection is not checked
+  /// from here: a direct check would contact the device from this computer,
+  /// which the route is there to avoid.
+  Future<CheckResult> _checkTelnet(Endpoint endpoint, CancellationToken? cancel) async {
+    final target = _address(endpoint);
+    if (endpoint.viaConnectionId != null || endpoint.telnet.throughSsh) {
+      return CheckResult(
+        at: _now(),
+        target: target,
+        outcome: CheckOutcome.warning,
+        summary: 'Not checked: it is reached through an SSH connection',
+        notes: [
+          'A direct check would contact $target from this computer. Open it to test it through the SSH connection.',
+        ],
+      );
+    }
+    return telnet.run(endpoint.host.trim(), endpoint.effectivePort, cancel: cancel);
+  }
+
+  /// Records that [endpoint] was opened in a terminal.
+  Future<void> openedTerminal(Endpoint endpoint) async {
+    await repository.markUsed(endpoint.id, _now());
+    await activity?.record(
+      ActivityCategory.connection,
+      'endpoint_terminal_opened',
+      outcome: ActivityOutcome.info,
+      summary: 'Opened "${endpoint.name}" (${endpoint.descriptor?.label ?? endpoint.protocol}) in a terminal',
+      target: _address(endpoint),
+    );
   }
 
   /// Trusts [certificate] for [endpoint] from now on, replacing any
@@ -137,5 +206,9 @@ class EndpointService {
 
   Future<void> markOpened(Endpoint endpoint) => repository.markUsed(endpoint.id, _now());
 
-  static String _address(Endpoint e) => e.isHttp ? e.uri.toString() : '${e.host}:${e.effectivePort}';
+  static String _address(Endpoint e) => switch (e.protocol) {
+    _ when e.isHttp => e.uri.toString(),
+    'serial' => 'serial:${e.host}',
+    _ => e.host.contains(':') ? '[${e.host}]:${e.effectivePort}' : '${e.host}:${e.effectivePort}',
+  };
 }

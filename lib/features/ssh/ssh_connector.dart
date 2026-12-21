@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:logging/logging.dart';
@@ -10,16 +12,22 @@ import '../../core/platform/platform_info.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/redaction.dart';
+import '../../core/security/validators.dart';
 import '../../domain/entities/activity_event.dart';
+import '../../domain/entities/connection_settings.dart';
 import '../../domain/entities/connection_profile.dart';
 import '../../domain/entities/session_history.dart';
 import '../../domain/entities/ssh_key.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/known_hosts.dart';
+import '../../domain/services/ssh_certificate.dart';
 import '../../domain/services/ssh_key_codec.dart';
 import '../activity/activity_recorder.dart';
 import '../credentials/credential_vault.dart';
+import 'forwarded_agent_handler.dart';
 import 'host_key_verifier.dart';
+import 'proxy_connector.dart';
+import 'session_setup_notice.dart';
 import 'ssh_agent_client.dart';
 import 'ssh_connection.dart';
 import 'ssh_interaction.dart';
@@ -73,8 +81,10 @@ class SshConnector {
     this.activity,
     SshAgentClient? agent,
     SocketFactory? socketFactory,
+    ProxyConnector? proxyConnector,
   }) : _agent = agent ?? SshAgentClient(),
-       _socketFactory = socketFactory ?? ((h, p, t) => SSHSocket.connect(h, p, timeout: t));
+       _socketFactory = socketFactory ?? ((h, p, t) => SSHSocket.connect(h, p, timeout: t)),
+       _proxyConnector = proxyConnector ?? const UnavailableProxyConnector();
 
   final CredentialVault vault;
   final HostKeyVerifier verifier;
@@ -85,6 +95,9 @@ class SshConnector {
   final ActivityRecorder? activity;
   final SshAgentClient _agent;
   final SocketFactory _socketFactory;
+
+  /// Opens the first hop's TCP connection when it goes through a proxy.
+  final ProxyConnector _proxyConnector;
   static const _uuid = Uuid();
   static const _maxPasswordAttempts = 3;
 
@@ -99,6 +112,8 @@ class SshConnector {
     final ui = _GuardedInteraction(interaction, _PromptGuard(sw.stop, sw.start));
     final jumpClients = <SSHClient>[];
     final historyId = _uuid.v4();
+    final session = _SessionSetup();
+    final notices = session.notices;
     try {
       for (final hop in target.jumpChain) {
         onProgress?.call('Connecting to jump host ${hop.label}…');
@@ -106,7 +121,14 @@ class SshConnector {
         jumpClients.add(hopClient);
       }
       onProgress?.call('Connecting to ${target.label}…');
-      final client = await _openAuthenticated(target, ui, cancellation, previous: jumpClients.lastOrNull);
+      final client = await _openAuthenticated(
+        target,
+        ui,
+        cancellation,
+        previous: jumpClients.lastOrNull,
+        session: session,
+      );
+      client.done.whenComplete(notices.close).ignore();
       sw.stop();
       cancellation?._finish();
       if (target.profileId != null) {
@@ -128,6 +150,9 @@ class SshConnector {
         'port': target.port,
         'hops': target.jumpChain.length,
         'ms': sw.elapsedMilliseconds,
+        if (target.firstHopProxy != null) 'proxy': target.firstHopProxy!.type.name,
+        if (target.agentForwarding != AgentForwarding.off) 'agentForwarding': target.agentForwarding.name,
+        if (target.envVars.isNotEmpty) 'envVars': target.envVars.length,
       });
       await activity?.record(
         ActivityCategory.connection,
@@ -137,7 +162,11 @@ class SshConnector {
         connectionId: target.profileId,
         target: _address(target),
         duration: sw.elapsed,
-        details: {if (target.jumpChain.isNotEmpty) 'jumpHosts': target.jumpChain.length},
+        details: {
+          if (target.jumpChain.isNotEmpty) 'jumpHosts': target.jumpChain.length,
+          if (target.firstHopProxy != null) 'proxy': target.firstHopProxy!.name,
+          if (target.agentForwarding != AgentForwarding.off) 'agentForwarding': target.agentForwarding.name,
+        },
       );
       return SshConnection(
         id: _uuid.v4(),
@@ -146,8 +175,12 @@ class SshConnector {
         jumpClients: jumpClients,
         handshakeLatency: sw.elapsed,
         historyId: target.profileId == null ? null : historyId,
+        notices: notices.stream,
+        setupNotices: session.early.toList(),
+        environment: target.envVars.isEmpty ? null : () => environmentFor(target),
       );
     } on Object catch (e, st) {
+      unawaited(notices.close());
       for (final c in jumpClients.reversed) {
         unawaited(c.close());
       }
@@ -193,6 +226,21 @@ class SshConnector {
     }
   }
 
+  /// The values of [target]'s environment variables, secret ones read from
+  /// the credential store now. A secret whose value is missing is left out.
+  Future<Map<String, String>> environmentFor(SshTarget target) async {
+    final out = <String, String>{};
+    for (final v in target.envVars) {
+      final scope = v.scope;
+      if (scope != null) {
+        out.addAll(await vault.envValues(scope, [v.variable]));
+      } else if (!v.variable.secret) {
+        out[v.name] = v.variable.value;
+      }
+    }
+    return out;
+  }
+
   static String _address(SshTarget t) => '${t.username}@${t.host}${t.port == 22 ? '' : ':${t.port}'}';
 
   /// History is best effort: a failed write (for example because the profile
@@ -207,11 +255,16 @@ class SshConnector {
   }
 
   /// Opens one hop, retrying password prompts on authentication failure.
+  ///
+  /// [session] is given for the final target only: it alone gets agent
+  /// forwarding and environment variables, and reports what the server
+  /// refused of them.
   Future<SSHClient> _openAuthenticated(
     SshTarget target,
     SshInteraction interaction,
     ConnectCancellation? cancellation, {
     SSHClient? previous,
+    _SessionSetup? session,
   }) async {
     var ciphers = cipherPreference();
     var attempt = 0;
@@ -219,7 +272,7 @@ class SshConnector {
       attempt++;
       final auth = _AuthState(target, attempt > 1);
       try {
-        return await _openOnce(target, interaction, cancellation, auth, previous, ciphers);
+        return await _openOnce(target, interaction, cancellation, auth, previous, ciphers, session);
       } on _NoCommonMac {
         // The server takes AES-CTR only with MACs this client lacks. AES-GCM
         // needs no MAC, so ask again in the library's own order, GCM first.
@@ -251,6 +304,7 @@ class SshConnector {
     _AuthState auth,
     SSHClient? previous,
     List<SSHCipherType>? ciphers,
+    _SessionSetup? session,
   ) async {
     if (cancellation?.isCancelled == true) throw AppException(FailureKind.cancelled, 'Connection cancelled.');
     final watchdog = _Watchdog(target.connectTimeout);
@@ -258,14 +312,28 @@ class SshConnector {
     final guardedUi = _GuardedInteraction(interaction, prompting);
 
     final SSHSocket socket;
+    final proxy = previous == null ? target.proxy : null;
     try {
-      socket = previous == null
-          ? await _socketFactory(target.host, target.port, target.connectTimeout)
-          : await previous.forwardLocal(target.host, target.port).timeout(target.connectTimeout);
+      if (previous != null) {
+        socket = await previous.forwardLocal(target.host, target.port).timeout(target.connectTimeout);
+      } else if (proxy != null) {
+        final password = proxy.credentialId == null ? null : await vault.readPassword(proxy.credentialId!);
+        socket = await _proxyConnector.connect(
+          proxy: proxy,
+          host: target.host,
+          port: target.port,
+          timeout: target.connectTimeout,
+          password: password,
+        );
+      } else {
+        socket = await _socketFactory(target.host, target.port, target.connectTimeout);
+      }
     } on TimeoutException {
       throw AppException(
         FailureKind.timeout,
-        'Timed out connecting to ${target.host}:${target.port}.',
+        proxy == null
+            ? 'Timed out connecting to ${target.host}:${target.port}.'
+            : 'Timed out connecting to ${target.host}:${target.port} through the proxy ${proxy.name}.',
         hint: 'Check the address and port, firewalls, and your network.',
       );
     } on SSHChannelOpenError catch (e) {
@@ -280,6 +348,36 @@ class SshConnector {
     final identities = await _identities(target, guardedUi, auth);
     final trustedTypes = await verifier.trustedKeyTypes(target.host, target.port);
 
+    // Agent forwarding and environment variables belong to the final
+    // target. Requests go out pipelined then, so a refused one leaves the
+    // shell open and is reported (through printDebug) instead of failing.
+    final forwarding = session != null && target.agentForwarding != AgentForwarding.off;
+    final agentHandler = forwarding && _agent.isConfigured
+        ? ForwardedAgentHandler(
+            agent: _agent,
+            mode: target.agentForwarding,
+            interaction: guardedUi,
+            server: target.label,
+            onSignature: (fingerprint, {required allowed}) => unawaited(
+              activity?.record(
+                ActivityCategory.security,
+                allowed ? 'agent_forwarded_signature' : 'agent_forwarded_signature_denied',
+                outcome: allowed ? ActivityOutcome.success : ActivityOutcome.cancelled,
+                summary: allowed
+                    ? '${target.label} used a forwarded agent key'
+                    : 'Refused ${target.label} the use of a forwarded agent key',
+                connectionId: target.profileId,
+                target: _address(target),
+                details: {'key': fingerprint},
+              ),
+            ),
+          )
+        : null;
+    if (forwarding && agentHandler == null) {
+      session.early.add(const SessionSetupNotice(SessionNoticeKind.agentUnavailable));
+    }
+    final sessionOptions = session != null && (agentHandler != null || target.envVars.isNotEmpty);
+
     late final SSHClient client;
     client = SSHClient(
       socket,
@@ -288,6 +386,9 @@ class SshConnector {
       algorithms: SSHAlgorithms(hostkey: hostKeyPreference(trustedTypes), cipher: ciphers),
       keepAliveInterval: target.keepAlive == null || target.keepAlive == Duration.zero ? null : target.keepAlive,
       identities: identities,
+      agentHandler: agentHandler,
+      pipelineChannelRequests: sessionOptions,
+      printDebug: sessionOptions ? (message) => _onDebug(message, session.notices) : null,
       onVerifyHostKey: (type, fingerprintBytes) async {
         hostKeySeen = true;
         final fingerprint = utf8.decode(fingerprintBytes);
@@ -362,6 +463,17 @@ class SshConnector {
     }
   }
 
+  /// Turns the library's report of a refused session request into a notice.
+  /// Nothing else from its debug output is kept, and variable names are not
+  /// logged.
+  static void _onDebug(String? message, StreamController<SessionSetupNotice> notices) {
+    if (message == null) return;
+    final notice = SessionSetupNotice.parse(message);
+    if (notice == null) return;
+    _log.event('Session option refused', {'kind': notice.kind.name});
+    if (!notices.isClosed) notices.add(notice);
+  }
+
   /// Host key algorithms to offer, known types first, like OpenSSH's
   /// `order_hostkeyalgs`: a server that has a trusted key presents it, so a
   /// key of another type stands out instead of being routine.
@@ -434,12 +546,23 @@ class SshConnector {
       if (target.keyId == null) {
         throw AppException(FailureKind.validation, 'No SSH key is selected for ${target.label}.');
       }
-      result.add(await _lazyKeyIdentity(target.keyId!, ui, auth));
+      final key = await keys.getById(target.keyId!);
+      if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
+      if (key.source == SshKeySource.securityKey) {
+        result.addAll(await _securityKeyIdentities(target, key, ui, auth));
+      } else {
+        result.addAll(await _keyIdentities(target, key, ui, auth));
+      }
     }
     if (target.authMethod == AuthMethod.agent || target.tryAgentAndPassword) {
       if (_agent.isConfigured) {
         try {
-          result.addAll(await _agent.identities());
+          result.addAll(
+            await _agent.identities(
+              fingerprint: target.agentKeyFingerprint,
+              aroundSign: (key, sign) => _agentSign(target, ui, auth, key, sign),
+            ),
+          );
         } on AppException catch (e) {
           if (target.authMethod == AuthMethod.agent) rethrow;
           _log.event('SSH agent unavailable for jump hop', {'reason': e.message});
@@ -457,12 +580,103 @@ class SshConnector {
     return result;
   }
 
+  /// An agent signature can wait for the user (a security-key touch, an
+  /// `ssh-add -c` confirmation): that time does not count against the
+  /// connect timeout, and a security key shows "Touch your security key".
+  Future<SSHSignature> _agentSign(
+    SshTarget target,
+    SshInteraction ui,
+    _AuthState auth,
+    SshAgentKey key,
+    Future<SSHSignature> Function() sign,
+  ) async {
+    if (!key.isSecurityKey) return _paused(ui, sign);
+    final dismiss = ui.securityKeyPresence(
+      SecurityKeyRequest(server: target.label, keyComment: key.comment, fingerprint: key.fingerprint),
+    );
+    try {
+      return await _paused(ui, sign).timeout(
+        securityKeyTimeout,
+        onTimeout: () => throw AppException(
+          FailureKind.authentication,
+          'The security key was not touched in time.',
+          hint: 'Touch the key when its light blinks, then connect again.',
+        ),
+      );
+    } on AppException catch (e) {
+      final error = e.message.contains('in time')
+          ? e
+          : AppException(
+              FailureKind.authentication,
+              'The security key did not sign: it was not touched, or it needs a PIN the agent could not ask for.',
+              hint:
+                  'Touch the key when its light blinks. A key that needs a PIN must be added with ssh-add from a '
+                  'terminal, and the agent needs an askpass program to ask for the PIN.',
+            );
+      auth.keyError ??= error;
+      throw error;
+    } finally {
+      dismiss();
+    }
+  }
+
+  /// How long a security key may wait for its touch.
+  static const securityKeyTimeout = Duration(seconds: 60);
+
+  /// A FIDO2 security key saved as a public-only reference: the agent holds
+  /// the key handle and signs, and only this key (with its certificates) is
+  /// offered.
+  Future<List<SSHIdentity>> _securityKeyIdentities(
+    SshTarget target,
+    SshKeyMetadata key,
+    SshInteraction ui,
+    _AuthState auth,
+  ) async {
+    if (!_agent.isConfigured) {
+      throw AppException(
+        FailureKind.authentication,
+        'The security key "${key.label}" is used through the SSH agent, and no agent is available.',
+        hint: PlatformInfo.hasSshAgent
+            ? 'Start ssh-agent (on Windows, the OpenSSH Authentication Agent service), plug the key in and add it '
+                  'with ssh-add.'
+            : 'Security keys need an SSH agent, which this device does not have.',
+      );
+    }
+    try {
+      final found = await _agent.identities(
+        fingerprint: key.fingerprint,
+        aroundSign: (agentKey, sign) => _agentSign(target, ui, auth, agentKey, sign),
+      );
+      auth.usedKeyId = key.id;
+      return found;
+    } on AppException catch (e) {
+      if (!e.message.contains('does not hold')) rethrow;
+      throw AppException(
+        FailureKind.authentication,
+        'The security key "${key.label}" is not loaded in the SSH agent.',
+        hint: 'Plug the key in and add it with ssh-add (ssh-add -K loads a resident key from the device).',
+      );
+    }
+  }
+
+  /// Runs [body] with every clock behind [ui] stopped.
+  static Future<T> _paused<T>(SshInteraction ui, Future<T> Function() body) =>
+      ui is _GuardedInteraction ? ui.guard.run(() => _paused(ui._inner, body)) : body();
+
   /// Builds an identity from the stored public key. The private key is
   /// read and decrypted only when the server has accepted the public key
   /// (probe) and asks for a signature, i.e. after host-key verification.
-  Future<SSHIdentity> _lazyKeyIdentity(String keyId, SshInteraction ui, _AuthState auth) async {
-    final key = await keys.getById(keyId);
-    if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
+  ///
+  /// A certificate attached to the key (stored, or read from its file now)
+  /// is offered first, with the same signer, so the passphrase is asked
+  /// once whichever the server takes.
+  Future<List<SSHIdentity>> _keyIdentities(
+    SshTarget target,
+    SshKeyMetadata key,
+    SshInteraction ui,
+    _AuthState auth,
+  ) async {
+    final keyId = key.id;
     final parts = key.publicKey.trim().split(RegExp(r'\s+'));
     if (parts.length < 2) {
       throw AppException(FailureKind.keyDecode, 'The stored public key for "${key.label}" is malformed.');
@@ -470,21 +684,91 @@ class SshConnector {
     final blob = base64.decode(parts[1]);
     auth.usedKeyId = keyId;
     List<SSHKeyPair>? decoded;
-    return SSHIdentity.custom(
+    Future<SSHSignature> signer(Uint8List data) async {
+      try {
+        decoded ??= await _keyPairs(keyId, ui);
+        return decoded!.first.sign(data);
+      } on AppException catch (e) {
+        auth.keyError = e;
+        rethrow;
+      }
+    }
+
+    final plain = SSHIdentity.custom(
       type: key.algorithm == 'ssh-rsa' ? 'rsa-sha2-256' : key.algorithm,
       publicKey: SSHRawHostKey(blob),
       comment: key.label,
       shouldProbe: true,
-      signer: (data) async {
-        try {
-          decoded ??= await _keyPairs(keyId, ui);
-          return decoded!.first.sign(data);
-        } on AppException catch (e) {
-          auth.keyError = e;
-          rethrow;
-        }
-      },
+      signer: signer,
     );
+    final cert = await _storedCertificate(target, key, blob);
+    if (cert == null) return [plain];
+    return [
+      SSHIdentity.custom(
+        type: cert.loginAlgorithm(),
+        publicKey: SSHRawHostKey(cert.blob),
+        comment: key.label,
+        shouldProbe: true,
+        signer: signer,
+      ),
+      plain,
+    ];
+  }
+
+  /// The certificate to offer with [key], or null. A path is read again at
+  /// every connection (short-lived certificates are renewed outside the
+  /// app). One that cannot be read, does not belong to the key, or is not
+  /// valid now is skipped with a warning in the activity log, and the plain
+  /// key is still offered. The key id inside (often an e-mail address) is
+  /// never logged: the serial and the CA fingerprint are.
+  Future<SshCertificate?> _storedCertificate(SshTarget target, SshKeyMetadata key, Uint8List keyBlob) async {
+    Future<Null> skip(String reason, {SshCertificate? cert}) async {
+      _log.event('Certificate skipped', {'key': key.fingerprint, 'reason': reason});
+      await activity?.record(
+        ActivityCategory.authentication,
+        'certificate_skipped',
+        outcome: ActivityOutcome.info,
+        summary: 'Did not offer the certificate of "${key.label}" to ${target.label}: $reason',
+        connectionId: target.profileId,
+        target: _address(target),
+        details: {
+          'key': key.fingerprint,
+          'reason': reason,
+          if (cert != null) 'serial': cert.serial,
+          if (cert != null) 'ca': cert.caFingerprint,
+        },
+      );
+      return null;
+    }
+
+    String? text = key.certificate;
+    final path = key.certificatePath;
+    if (path != null && path.isNotEmpty) {
+      if (Validators.certificatePath(path, windows: PlatformInfo.isWindows) != null) {
+        return skip('its certificate path is not a local file');
+      }
+      try {
+        final file = File(path);
+        if (await file.length() > SshCertificate.maxBytes * 2) return await skip('its certificate file is too large');
+        text = await file.readAsString();
+      } on FileSystemException {
+        return await skip('its certificate file could not be read');
+      }
+    }
+    if (text == null || text.trim().isEmpty) return null;
+    final SshCertificate cert;
+    try {
+      cert = SshCertificate.parse(text);
+    } on FormatException {
+      return skip('its certificate could not be read');
+    }
+    if (base64.encode(cert.publicKeyBlob) != base64.encode(keyBlob)) {
+      return skip('the certificate is for another key', cert: cert);
+    }
+    final now = DateTime.now();
+    if (cert.isExpiredAt(now)) return skip('the certificate has expired', cert: cert);
+    if (cert.isNotYetValidAt(now)) return skip('the certificate is not valid yet', cert: cert);
+    return cert;
   }
 
   Future<List<SSHKeyPair>> _keyPairs(String keyId, SshInteraction ui) async {
@@ -646,6 +930,16 @@ class SshConnector {
   }
 }
 
+/// What the final target's session options report: refusals while a shell
+/// is set up, and what was known before any shell opened.
+class _SessionSetup {
+  // Synchronous, so a refusal reported while a shell is being set up
+  // reaches the shell's listener before the shell call returns.
+  // ignore: close_sinks, closed by the connector when the client ends or connecting fails
+  final notices = StreamController<SessionSetupNotice>.broadcast(sync: true);
+  final early = <SessionSetupNotice>{};
+}
+
 class _AuthState {
   _AuthState(this.target, this.isRetry);
   final SshTarget target;
@@ -703,12 +997,25 @@ class _PromptGuard {
   final void Function() _pause;
   final void Function() _resume;
 
+  /// Overlapping pauses (a prompt while a key waits for a touch) resume
+  /// the clock only when the last one ends.
+  int _depth = 0;
+
+  void pause() {
+    if (_depth++ == 0) _pause();
+  }
+
+  void resume() {
+    if (_depth == 0) return;
+    if (--_depth == 0) _resume();
+  }
+
   Future<T> run<T>(Future<T> Function() body) async {
-    _pause();
+    pause();
     try {
       return await body();
     } finally {
-      _resume();
+      resume();
     }
   }
 }
@@ -733,4 +1040,24 @@ class _GuardedInteraction implements SshInteraction {
   @override
   Future<SecretAnswer?> requestPassword(PromptTarget target, {bool retry = false}) =>
       guard.run(() => _inner.requestPassword(target, retry: retry));
+
+  @override
+  Future<AgentUseDecision> confirmAgentUse(AgentUseRequest request) => guard.run(() => _inner.confirmAgentUse(request));
+
+  /// The clock stays stopped until the notice is taken away.
+  @override
+  void Function() securityKeyPresence(SecurityKeyRequest request) {
+    guard.pause();
+    final dismissInner = _inner.securityKeyPresence(request);
+    var done = false;
+    return () {
+      if (done) return;
+      done = true;
+      try {
+        dismissInner();
+      } finally {
+        guard.resume();
+      }
+    };
+  }
 }

@@ -10,9 +10,9 @@ import 'terminal_session.dart';
 import 'workspace_controller.dart';
 
 /// Android only: runs the background service exactly while something is
-/// connected, connecting or waiting to reconnect. Terminals, SFTP transfers
-/// and port forwards all hold an [SshConnection], so watching those covers
-/// everything.
+/// connected, connecting or waiting to reconnect. SSH terminals, SFTP
+/// transfers and port forwards all hold an [SshConnection]; Telnet and
+/// serial terminals are watched themselves.
 class BackgroundSessions {
   BackgroundSessions(this._ref) {
     if (!PlatformInfo.isAndroid) return;
@@ -61,10 +61,15 @@ class BackgroundSessions {
   }
 
   void _update() {
-    final connected = _ref.read(connectionManagerProvider).active.map((c) => c.target.label).toList();
+    final connected = [
+      ..._ref.read(connectionManagerProvider).active.map((c) => c.target.label),
+      // Telnet and serial sessions hold no SSH connection.
+      for (final s in _watched)
+        if (s.target == null && s.status == TerminalStatus.connected) s.origin.label,
+    ];
     final text = describe(
       connected,
-      _watched.where((s) => s.status == TerminalStatus.connecting || s.isReconnecting).map((s) => s.target.label),
+      _watched.where((s) => s.status == TerminalStatus.connecting || s.isReconnecting).map((s) => s.origin.label),
     );
     if (text == null) {
       if (_shown == null) return;

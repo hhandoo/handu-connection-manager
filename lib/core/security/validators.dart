@@ -45,6 +45,99 @@ abstract final class Validators {
     return null;
   }
 
+  static final _cloudProfile = RegExp(r'^[A-Za-z0-9][A-Za-z0-9_.@+-]{0,127}$');
+
+  /// The name of a cloud CLI profile, context or subscription (`aws
+  /// --profile`, `doctl --context`, `az --subscription`). It is passed as
+  /// one argument, never through a shell; the rule keeps it from looking
+  /// like an option (a leading `-`) or carrying spaces and control
+  /// characters.
+  static String? cloudProfileName(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return 'Enter a profile name.';
+    if (!_cloudProfile.hasMatch(v)) {
+      return 'Use letters, digits and . _ - @ +, starting with a letter or digit (at most 128 characters).';
+    }
+    return null;
+  }
+
+  static final _awsRegion = RegExp(r'^[a-z]{2}(-[a-z]+){1,2}-\d{1,2}$');
+
+  /// An AWS region code such as `eu-west-1` or `us-gov-west-1`.
+  static String? awsRegion(String value) =>
+      _awsRegion.hasMatch(value.trim()) ? null : '"$value" is not an AWS region code such as eu-west-1.';
+
+  /// What is wrong with the path of an SSH certificate file, or null. The
+  /// file is read at every connection, so the path must name one local file:
+  /// a full path from `/`, or from a drive letter on Windows ([windows]).
+  /// Network shares (`\\server\share`, `//server`), device paths
+  /// (`\\?\`, `\\.\`), alternate data streams (`a.pub:x`), names ending in
+  /// a dot or space (Windows drops them) and control characters are refused:
+  /// reading a share on Windows sends the user's login to that server.
+  static String? certificatePath(String path, {required bool windows}) {
+    if (path.isEmpty || path.length > 4096) return 'Enter the full path of the certificate file.';
+    if (path.contains(RegExp(r'[\x00-\x1f\x7f]'))) return 'The path cannot contain line breaks or control characters.';
+    if (path.startsWith(r'\\') || path.startsWith('//') || path.startsWith(r'/\') || path.startsWith(r'\/')) {
+      return 'Choose a file on this computer, not on a network share.';
+    }
+    if (windows) {
+      if (!RegExp(r'^[A-Za-z]:[\\/]').hasMatch(path)) return 'Enter the full path, starting with the drive letter.';
+      if (path.indexOf(':', 2) >= 0) return 'The path cannot contain ":" after the drive letter.';
+      if (RegExp(r'[. ]$').hasMatch(path)) return 'The file name cannot end with a dot or a space.';
+    } else if (!path.startsWith('/')) {
+      return 'Enter the full path, starting with /.';
+    }
+    return null;
+  }
+
+  static final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+
+  /// Whether [value] is a UUID in its usual 8-4-4-4-12 form.
+  static bool isUuid(String value) => _uuid.hasMatch(value);
+
+  /// A UUID in its usual 8-4-4-4-12 form.
+  static String? uuid(String value) => isUuid(value.trim()) ? null : '"$value" is not an id of the form 8-4-4-4-12.';
+
+  static final _envName = RegExp(r'^[A-Za-z_][A-Za-z0-9_]{0,63}$');
+
+  /// An environment variable name: letters, digits and `_`, not starting
+  /// with a digit, at most 64 characters.
+  static String? environmentVariableName(String value) => _envName.hasMatch(value)
+      ? null
+      : '"$value" is not a valid variable name: use letters, digits and _, not starting with a digit.';
+
+  static final _ansibleTag = RegExp(r'^[A-Za-z0-9_][A-Za-z0-9_.-]{0,63}$');
+
+  /// Ansible `--tags` / `--skip-tags`: names separated by commas. Empty is
+  /// allowed (no filter).
+  static String? ansibleTags(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return null;
+    if (v.length > 1024) return 'The list of tags is too long.';
+    for (final tag in v.split(',')) {
+      if (!_ansibleTag.hasMatch(tag.trim())) {
+        return '"${tag.trim()}" is not a valid tag: use letters, digits and . _ -, separated by commas.';
+      }
+    }
+    return null;
+  }
+
+  static final _ansibleLimit = RegExp(r'^[A-Za-z0-9_.:,*!&\[\]@~^$?+-]+$');
+
+  /// Ansible `--limit`: host and group patterns such as `web*:&prod:!db1`.
+  /// Empty is allowed (every selected host). Whitespace, quotes and a
+  /// leading `-` or `@` (an option, or a file to read) are refused.
+  static String? ansibleLimit(String value) {
+    final v = value.trim();
+    if (v.isEmpty) return null;
+    if (v.length > 1024) return 'The limit is too long.';
+    if (v.startsWith('-') || v.startsWith('@')) return 'A limit cannot start with - or @.';
+    if (!_ansibleLimit.hasMatch(v)) {
+      return 'Use host and group patterns only: letters, digits and . _ - : , * ! & [ ] ~ ^ \$ ? +';
+    }
+    return null;
+  }
+
   /// Whether [value] is an IPv4 or IPv6 literal (without brackets).
   static bool isIpAddress(String value) => _ipv4(value) || _ipv6(value);
 

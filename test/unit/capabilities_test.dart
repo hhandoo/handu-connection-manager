@@ -32,6 +32,9 @@ void main() {
       Capability.git,
       Capability.mcpBridge,
       Capability.fileDragAndDrop,
+      Capability.agentForwarding,
+      Capability.securityKeys,
+      Capability.cloudImport,
     ]) {
       expect(r.status(c).level, SupportLevel.unsupported, reason: c.name);
       expect(r.status(c).usable, isFalse);
@@ -58,7 +61,8 @@ void main() {
     );
     expect(r.findExecutable('mstsc'), r'C:\Windows\System32\mstsc.exe');
     expect(r.findExecutable('git'), r'C:\Tools\git.cmd');
-    expect(r.status(Capability.serialPorts).level, SupportLevel.unsupported);
+    expect(r.status(Capability.serialPorts).level, SupportLevel.available);
+    expect(r.status(Capability.serialPorts).tools, isEmpty);
     expect(r.status(Capability.ansible).level, SupportLevel.unsupported);
     expect(r.status(Capability.sshAgent).level, SupportLevel.limited);
   });
@@ -83,11 +87,10 @@ void main() {
       'tracert', 'traceroute', 'tracepath', 'ansible-playbook', 'git', 'rsync',
     ];
     const unbuilt = [
-      Capability.serialPorts,
       Capability.remoteDesktop,
       Capability.mosh,
+      Capability.localTerminal,
       Capability.localNetworkTools,
-      Capability.ansible,
       Capability.git,
       Capability.rsync,
     ];
@@ -107,5 +110,135 @@ void main() {
         expect(s.level, anyOf(SupportLevel.planned, SupportLevel.unsupported), reason: '${os.name} ${c.name}');
       }
     }
+  });
+
+  test('0.4.0 features have a real level on every platform', () {
+    const expected = <Capability, Map<HostOs, SupportLevel>>{
+      Capability.agentForwarding: {
+        HostOs.linux: SupportLevel.limited, // no SSH_AUTH_SOCK in this environment
+        HostOs.macos: SupportLevel.limited,
+        HostOs.windows: SupportLevel.limited,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.securityKeys: {
+        HostOs.linux: SupportLevel.limited,
+        HostOs.macos: SupportLevel.limited,
+        HostOs.windows: SupportLevel.limited,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.sshCertificates: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.available,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.limited,
+      },
+      Capability.proxies: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.available,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.available,
+      },
+      Capability.groupSettings: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.available,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.available,
+      },
+      Capability.commandHistory: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.available,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.available,
+      },
+      Capability.biometricUnlock: {
+        HostOs.linux: SupportLevel.unsupported,
+        HostOs.macos: SupportLevel.limited,
+        HostOs.windows: SupportLevel.limited,
+        HostOs.android: SupportLevel.available,
+      },
+      Capability.telnet: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.available,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.available,
+      },
+      Capability.cloudImport: {
+        HostOs.linux: SupportLevel.needsTool,
+        HostOs.macos: SupportLevel.needsTool,
+        HostOs.windows: SupportLevel.needsTool,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.launchLinks: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.limited,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.serialPorts: {
+        HostOs.linux: SupportLevel.available,
+        HostOs.macos: SupportLevel.available,
+        HostOs.windows: SupportLevel.available,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.ansible: {
+        HostOs.linux: SupportLevel.needsTool,
+        HostOs.macos: SupportLevel.needsTool,
+        HostOs.windows: SupportLevel.unsupported,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.localTerminal: {
+        HostOs.linux: SupportLevel.planned,
+        HostOs.macos: SupportLevel.planned,
+        HostOs.windows: SupportLevel.planned,
+        HostOs.android: SupportLevel.unsupported,
+      },
+      Capability.mosh: {
+        HostOs.linux: SupportLevel.planned,
+        HostOs.macos: SupportLevel.planned,
+        HostOs.windows: SupportLevel.unsupported,
+        HostOs.android: SupportLevel.unsupported,
+      },
+    };
+    for (final MapEntry(key: c, value: levels) in expected.entries) {
+      for (final MapEntry(key: os, value: level) in levels.entries) {
+        expect(registry(os).status(c).level, level, reason: '${os.name} ${c.name}');
+      }
+    }
+    // Serial ports need no program any more.
+    for (final os in HostOs.values) {
+      expect(registry(os).status(Capability.serialPorts).tools, isEmpty);
+    }
+  });
+
+  test('the agent makes forwarding and security keys available on Linux', () {
+    final r = registry(HostOs.linux, env: {'PATH': '/usr/bin', 'SSH_AUTH_SOCK': '/tmp/agent.sock'});
+    expect(r.status(Capability.agentForwarding).level, SupportLevel.available);
+    expect(r.status(Capability.securityKeys).level, SupportLevel.available);
+  });
+
+  test('Windows Hello says the PIN is accepted too', () {
+    expect(registry(HostOs.windows).status(Capability.biometricUnlock).detail, contains('PIN also accepted'));
+  });
+
+  test('Ansible and cloud import become available once their program is found', () {
+    final r = registry(HostOs.linux, files: {'/usr/bin/ansible-playbook', '/usr/bin/doctl'});
+    expect(r.status(Capability.ansible).level, SupportLevel.available);
+    expect(r.status(Capability.ansible).detail, contains('/usr/bin/ansible-playbook'));
+    final cloud = r.status(Capability.cloudImport);
+    expect(cloud.level, SupportLevel.available);
+    expect(cloud.detail, contains('doctl (/usr/bin/doctl)'));
+    expect(cloud.detail, isNot(contains('aws (')));
+  });
+
+  test('a saved tool path is used, and the usual install directories are searched', () {
+    final saved = CapabilityRegistry(
+      os: HostOs.macos,
+      environment: {'PATH': '/usr/bin', 'HOME': '/Users/me'},
+      fileExists: {'/Users/me/tools/az', '/opt/homebrew/bin/ansible-playbook'}.contains,
+      toolPaths: {'az': '/Users/me/tools/az'},
+    );
+    expect(saved.status(Capability.cloudImport).detail, contains('az (/Users/me/tools/az)'));
+    // Not on PATH, but where Homebrew puts it.
+    expect(saved.status(Capability.ansible).level, SupportLevel.available);
   });
 }

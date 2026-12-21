@@ -65,6 +65,8 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
   late String? _credentialId = _base?.credentialId;
   late String? _keyId = _base?.keyId;
   late String? _jumpHostId = _base?.jumpHostId;
+  late String? _proxyId = _base?.proxyId;
+  late String? _agentKey = _base?.agentKeyFingerprint;
   late TransferConflictPolicy _conflict = _base?.conflictPolicy ?? _defaults.sftpConflictPolicy;
   late bool _preserveTimes = _base?.preserveTimestamps ?? _defaults.sftpPreserveTimestamps;
   late bool _showHidden = _base?.showHiddenFiles ?? _defaults.sftpShowHiddenFiles;
@@ -133,6 +135,8 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
       connectTimeoutSeconds: int.parse(_timeout.text.trim()),
       keepAliveSeconds: int.parse(_keepAlive.text.trim()),
       jumpHostId: _jumpHostId,
+      proxyId: _proxyId,
+      agentKeyFingerprint: _auth == AuthMethod.agent ? _agentKey : null,
       remotePath: _remotePath.text.trim(),
       localPath: _localPath.text.trim(),
       conflictPolicy: _conflict,
@@ -225,6 +229,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
     final creds = ref.watch(credentialsProvider).value ?? const [];
     final keys = ref.watch(sshKeysProvider).value ?? const [];
     final sshConnections = ref.watch(connectionsProvider).value ?? const [];
+    final proxies = ref.watch(networkProxiesProvider).value ?? const <NetworkProxy>[];
     final sortedGroups = [...groups]..sort((a, b) => tree.path(a.id).compareTo(tree.path(b.id)));
     final phone = Layout.isPhone(context);
     final host = _field('Host', _host, errorKey: 'host', placeholder: 'files.example.com or 10.0.0.5');
@@ -370,12 +375,14 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
                 onChanged: (v) => setState(() => _keyId = v),
               ),
             ),
-          if (_auth == AuthMethod.agent)
+          if (_auth == AuthMethod.agent) ...[
             Text(
               !PlatformInfo.hasSshAgent
                   ? 'ssh-agent is not available on Android. Choose a password or a saved key instead.'
                   : 'Uses keys from the running SSH agent.',
             ).xSmall().muted(),
+            if (PlatformInfo.hasSshAgent || _agentKey != null) _agentKeyPicker(keys),
+          ],
           _section('Transfer preferences'),
           FieldRow(
             children: [
@@ -442,7 +449,54 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
               onChanged: (v) => setState(() => _jumpHostId = v),
             ),
           ),
+          LabeledField(
+            label: 'Proxy',
+            help:
+                'Reaches the server, or the SSH connection above, through a saved proxy. '
+                'If the proxy fails the connection fails: it never goes direct. Add proxies in Settings → Network.',
+            child: AppSelect<String?>(
+              value: _proxyId,
+              options: [
+                null,
+                ...proxies.map((p) => p.id),
+                // A proxy that no longer exists stays visible until changed.
+                if (_proxyId != null && !proxies.any((p) => p.id == _proxyId)) _proxyId,
+              ],
+              label: (id) {
+                if (id == null) return 'None (connect directly)';
+                final p = proxies.where((p) => p.id == id).firstOrNull;
+                return p == null ? 'Missing proxy' : '${p.name} · ${p.address}';
+              },
+              onChanged: (v) => setState(() => _proxyId = v),
+            ),
+          ),
         ],
+      ),
+    );
+  }
+
+  /// Which agent key to offer: any, or only one (its certificates too).
+  Widget _agentKeyPicker(List<SshKeyMetadata> saved) {
+    final agentKeys = ref.watch(agentKeysProvider).value ?? const [];
+    final labels = <String, String>{
+      for (final k in saved)
+        k.fingerprint: '${k.label}${k.source == SshKeySource.securityKey ? ' (security key)' : ''}',
+      for (final k in agentKeys)
+        if (!k.isCertificate) k.fingerprint: k.comment.isEmpty ? k.fingerprint : k.comment,
+    };
+    final options = <String?>[null, ...labels.keys, if (_agentKey != null && !labels.containsKey(_agentKey)) _agentKey];
+    return LabeledField(
+      label: 'Agent key',
+      help: 'Offer only this key (and its certificates) from the agent, so the server sees no other key.',
+      child: AppSelect<String?>(
+        value: _agentKey,
+        options: options,
+        label: (fp) {
+          if (fp == null) return 'Any key in the agent';
+          final name = labels[fp];
+          return name == null ? '$fp (not in the agent now)' : '$name · $fp';
+        },
+        onChanged: (v) => setState(() => _agentKey = v),
       ),
     );
   }

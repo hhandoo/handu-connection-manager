@@ -29,6 +29,11 @@ abstract interface class SecretStore {
   Future<String?> read(String key);
   Future<void> delete(String key);
 
+  /// Deletes every secret whose name starts with [prefix] and returns how
+  /// many went. Used to remove all the secrets of a deleted record, so the
+  /// prefix must end in a separator (`connection.<id>.`).
+  Future<int> deleteByPrefix(String prefix);
+
   /// Verifies the store with a write/read/delete round trip.
   Future<SecretStoreStatus> probe();
 }

@@ -86,13 +86,7 @@ void main() {
   testPhone('the phone bar uses the page names and every label fits', (tester) async {
     final env = await pumpApp(tester, size: portrait, pixelRatio: 2);
     final labels = find.descendant(of: find.byType(PhoneNavBar), matching: find.byType(Text));
-    expect(tester.widgetList<Text>(labels).map((t) => t.data), [
-      'Overview',
-      'Connections',
-      'Terminals',
-      'Files',
-      'More',
-    ]);
+    expect(tester.widgetList<Text>(labels).map((t) => t.data), ['Overview', 'Connections', 'Terminals', 'Files']);
     for (final label in tester.widgetList<Text>(labels)) {
       final paragraph = tester.renderObject<RenderParagraph>(
         find.descendant(of: find.byWidget(label), matching: find.byType(RichText)),
@@ -102,9 +96,22 @@ void main() {
     await finish(tester, env);
   });
 
+  testPhone('the menu opens from the hamburger at the top left, from the left side', (tester) async {
+    final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2);
+    final hamburger = find.descendant(of: find.byType(PhoneTopBar), matching: find.byIcon(LucideIcons.menu));
+    expect(hamburger, findsOneWidget);
+    expect(tester.getTopLeft(hamburger).dx, lessThan(portrait.width / 4), reason: 'at the left of the bar');
+    expect(find.descendant(of: find.byType(PhoneNavBar), matching: find.byIcon(LucideIcons.menu)), findsNothing);
+    await tester.tap(hamburger);
+    await settle(tester);
+    expect(tester.getTopLeft(find.byType(Sidebar)).dx, 0, reason: 'the drawer sits at the left edge');
+    await finish(tester, env);
+  });
+
   testPhone('the menu reaches every destination and closes with back', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2);
-    await tester.tap(find.text('More'));
+    final hamburger = find.descendant(of: find.byType(PhoneTopBar), matching: find.byIcon(LucideIcons.menu));
+    await tester.tap(hamburger);
     await settle(tester);
     await shot(tester, 'menu');
     await tester.tap(find.descendant(of: find.byType(Sidebar), matching: find.text('Port forwarding')));
@@ -112,7 +119,7 @@ void main() {
     expect(find.byType(Sidebar), findsNothing);
     expect(find.text('New rule'), findsOneWidget);
 
-    await tester.tap(find.text('More'));
+    await tester.tap(hamburger);
     await settle(tester);
     expect(find.byType(Sidebar), findsOneWidget);
     await tester.binding.handlePopRoute();
@@ -287,8 +294,10 @@ void main() {
       ('/known-hosts', 'Import known_hosts'),
       ('/forwarding', 'New rule'),
       ('/snippets', 'New snippet'),
+      ('/snippets', 'Run on…'),
       ('/settings?section=terminal', 'New profile'),
       ('/settings?section=data', 'Export…'),
+      ('/settings?section=network', 'Add proxy'),
     ]) {
       rootNavigatorKey.currentContext!.go(path);
       await settle(tester);
@@ -306,6 +315,24 @@ void main() {
       }
       await settle(tester);
     }
+    await finish(tester, env);
+  });
+
+  testPhone('the servers that remember commands fit a phone', (tester) async {
+    final env = await pumpApp(
+      tester,
+      data: true,
+      size: portrait,
+      pixelRatio: 2,
+      location: '/settings?section=terminal',
+      settings: const AppSettings(commandHistoryEnabled: true, commandHistoryServers: ['c1', 'c0']),
+    );
+    await settle(tester);
+    final row = find.text('Stop remembering');
+    await tester.scrollUntilVisible(row.first, 200, scrollable: find.byType(Scrollable).last);
+    await settle(tester);
+    expect(row, findsNWidgets(2));
+    expectNoOverflow(tester, reason: 'history servers');
     await finish(tester, env);
   });
 

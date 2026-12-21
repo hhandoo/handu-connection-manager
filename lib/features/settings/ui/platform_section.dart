@@ -21,6 +21,8 @@ class _PlatformSupportSectionState extends ConsumerState<PlatformSupportSection>
   @override
   Widget build(BuildContext context) {
     final registry = ref.watch(capabilityRegistryProvider);
+    // A tool path saved in Settings → Integrations changes the answers.
+    ref.listen(capabilityRegistryProvider, (_, next) => setState(() => _statuses = next.all()));
     final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -42,7 +44,12 @@ class _PlatformSupportSectionState extends ConsumerState<PlatformSupportSection>
           title: 'Features',
           trailing: OutlineButton(
             size: ButtonSize.small,
-            onPressed: () => setState(() => _statuses = CapabilityRegistry(os: registry.os).all()),
+            onPressed: () => setState(
+              () => _statuses = CapabilityRegistry(
+                os: registry.os,
+                toolPaths: ref.read(settingsProvider).toolPaths,
+              ).all(),
+            ),
             child: const Text('Check again'),
           ),
           child: Column(

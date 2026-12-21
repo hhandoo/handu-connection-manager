@@ -46,6 +46,12 @@ class AndroidBridge {
   static Future<String> installApk(String path) async =>
       await channel.invokeMethod<String>('installApk', {'path': path}) ?? 'started';
 
+  /// The state of the Keystore canary that Android invalidates when a
+  /// fingerprint or face is added or the screen lock is removed: `valid`,
+  /// `invalidated`, `missing`, or null when none can be made (nothing
+  /// enrolled) or the call failed. [reset] makes a new canary first.
+  static Future<String?> biometricCanary({bool reset = false}) => _call<String>('biometricCanary', {'reset': reset});
+
   static Future<T?> _call<T>(String method, [Map<String, Object?>? arguments]) async {
     if (!PlatformInfo.isAndroid) return null;
     try {

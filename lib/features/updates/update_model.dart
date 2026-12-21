@@ -124,6 +124,14 @@ class ReleaseInfo {
     );
   }
 
+  /// The published releases in a list from the API, in its order; drafts,
+  /// pre-releases and anything unreadable are left out.
+  static List<ReleaseInfo> listFromJson(Object? json) => [
+    if (json is List<Object?>)
+      for (final r in json)
+        if (fromJson(r) case final ReleaseInfo info) info,
+  ];
+
   static bool _fromGitHub(Uri u) => u.scheme == 'https' && (u.host == 'github.com' || u.host.endsWith('.github.com'));
 
   ReleaseAsset? named(String name) => assets.where((a) => a.name == name).firstOrNull;

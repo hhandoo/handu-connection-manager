@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -7,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -15,6 +17,8 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
+import '../../launch/launch_links.dart';
+import '../../launch/launch_request.dart';
 import '../../ssh/ui/connection_test.dart';
 import 'sftp_editor.dart';
 import 'sftp_page.dart' show sftpOpenServerProvider;
@@ -277,6 +281,18 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
     onPressed: (_) => _setFavorite(context, ref, s),
     child: Text(s.favorite ? 'Remove from favorites' : 'Add to favorites'),
   ),
+  if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
+    MenuButton(
+      leading: const Icon(LucideIcons.squareTerminal, size: 14),
+      onPressed: (_) => _copy(context, launchCommandLine(s.id, kind: LaunchKind.sftp), 'Command line copied'),
+      child: const Text('Copy command line'),
+    ),
+  if (ref.read(settingsProvider).launchLinksUrls && (PlatformInfo.isLinux || PlatformInfo.isWindows))
+    MenuButton(
+      leading: const Icon(LucideIcons.link, size: 14),
+      onPressed: (_) => _copy(context, LaunchRequestParser.linkFor(LaunchKind.sftp, s.id), 'Launch link copied'),
+      child: const Text('Copy launch link'),
+    ),
   const MenuDivider(),
   MenuButton(
     leading: const Icon(LucideIcons.trash2, size: 14),
@@ -284,6 +300,11 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
     child: const Text('Delete…'),
   ),
 ];
+
+Future<void> _copy(BuildContext context, String text, String done) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showSuccess(context, done);
+}
 
 Future<void> _test(BuildContext context, WidgetRef ref, SftpProfile s) async {
   final result = await guarded(context, () async {

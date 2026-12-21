@@ -51,6 +51,13 @@ search. Import your existing `~/.ssh/config`, including `Include`,
 `ProxyJump` and `IdentityFile`. Jump hosts, keep-alives and per-server
 startup commands are built in.
 
+- **Group settings**: give a group a username, login, jump host, proxy,
+  variables or command policy once, and let its connections use them.
+- **Proxies**: reach servers through a SOCKS5 proxy (Tor included) or an HTTP
+  CONNECT proxy. A failing proxy stops the connection; it never goes direct.
+- **Environment variables** per connection or group, with secret values kept
+  in your credential store (the server must allow them with `AcceptEnv`).
+
 <img src="docs/screenshots/connections.png" alt="The connection list with groups, tags and environments" width="900">
 
 ### A terminal that keeps up
@@ -58,6 +65,15 @@ startup commands are built in.
 Tabs, split panes that share one connection, find, zoom, themes and
 automatic reconnect. Full-screen programs such as `htop`, `vim`, `nano` and
 `less` work as they should, in colour and with full UTF-8.
+
+- **Command history and suggestions**: off by default. Turn it on per server
+  and the commands you run are kept encrypted on your device, for search and
+  suggestions (<kbd>Ctrl</kbd>+<kbd>Space</kbd>). Password prompts are never
+  kept, and a best-effort filter skips lines that look like they hold a
+  secret; start a line with a space to keep it out for certain.
+- **Telnet and serial consoles** in the same tabs: Telnet directly or through
+  an SSH connection, clearly marked as not encrypted, and serial ports on
+  Windows, macOS and Linux (not Android yet).
 
 ### Files, side by side
 
@@ -91,7 +107,9 @@ one click, or automatically when you connect.
 ### Snippets and the command palette
 
 Save the commands you type every day, with fill-in placeholders such as
-`{{service:nginx}}`. Run them in the focused terminal with one click. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd>
+`{{service:nginx}}`. Run them in the focused terminal with one click, or on
+several servers at once, with each server's command policy checked first and
+the output of each shown side by side. Press <kbd>Ctrl</kbd>+<kbd>Shift</kbd>+<kbd>K</kbd> (<kbd>⌘</kbd>+<kbd>K</kbd>
 on a Mac) to reach any server, page or action by typing.
 
 <table>
@@ -106,14 +124,19 @@ on a Mac) to reach any server, page or action by typing.
 <img src="docs/screenshots/host-key.png" alt="The host key check shown on the first connection to a server" width="900">
 
 - Secrets (passwords, private keys, passphrases) are kept only in the
-  operating system's credential store: Windows Credential Manager, macOS
-  Keychain, GNOME Keyring or KWallet, or the Android Keystore.
+  operating system's credential store: the macOS Keychain, the Secret Service
+  on Linux (GNOME Keyring, KWallet, KeePassXC), Android Keystore-encrypted
+  storage, or on Windows a file encrypted with DPAPI for your account.
 - Host keys are verified on every connection. A changed key is a hard stop
   with both fingerprints shown, never a "connect anyway".
 - Generate Ed25519, ECDSA or RSA keys, or import your own, with or without a
-  passphrase.
-- App lock, and exports that can only include secrets when encrypted
-  (AES-256-GCM with an Argon2id key).
+  passphrase. Attach SSH certificates, and use FIDO2 security keys through
+  your SSH agent.
+- Agent forwarding is off unless you turn it on for a connection, can ask
+  before each key is used, and every use is recorded.
+- App lock, with Touch ID, Windows Hello or fingerprint unlock once the
+  passphrase has been typed after the app starts, and exports that can only
+  include secrets when encrypted (AES-256-GCM with an Argon2id key).
 - An activity history of your connections, host key decisions, transfers,
   tunnels and changes, kept on your device.
 
@@ -138,6 +161,16 @@ More in [SECURITY.md](SECURITY.md).
   one click, including self-signed HTTPS certificates you choose to trust.
 - **Backups**: export your servers, keys and snippets to one file, or back up
   the whole database.
+- **Cloud import** (desktop): list your servers through the `aws`, `doctl` or
+  `az` command-line tool you are already signed in to, and save the ones you
+  pick. The app stores no cloud keys.
+- **Ansible** (Linux and macOS): run a playbook on your saved servers, in
+  check mode by default, with host keys checked against the ones you trusted
+  in the app. Key and agent logins only.
+- **Launch links**: open a saved connection from the command line
+  (`--open <name>`, for example `handu-link --open web-01` with the Linux
+  packages), or with a `handulink://` link on Linux and Windows (off until
+  you turn it on). The app always asks before opening one.
 - **In-app updates**: the app tells you when a new version is out, downloads
   it, checks its checksum and installs it for you.
 
@@ -151,7 +184,7 @@ Get the latest version from the
 | Windows 10 or 11 (64-bit) | `…-windows-x64-setup.exe` |
 | macOS 12 or later (Intel and Apple Silicon) | `…-macos.dmg` |
 | Android 7 or later | `…-android.apk` |
-| Ubuntu 24.04+, Debian 13+ | `…-linux-x64.deb` |
+| Ubuntu 22.04+, Debian 12+ | `…-linux-x64.deb` |
 | Fedora | `…-linux-x64.rpm` |
 | Any other Linux | `…-linux-x64.AppImage` or `.tar.gz` |
 
@@ -178,8 +211,12 @@ keyboard shortcuts.
 handuLINK has no account, no analytics, no crash reporting and
 no servers of its own. Your connections, settings and history are stored in a
 database on your device, and your secrets in your system's credential store.
-The app only connects to the servers you tell it to, and to GitHub to check
-for updates (Settings → About lets you turn that off).
+The app only connects to the servers you tell it to (directly, or through
+the proxy you chose), and to GitHub to check for updates (Settings → About
+lets you turn that off). Command history is off until you turn it on, stays
+encrypted on your device and is never put in backups. Cloud import and
+Ansible run the programs installed on your computer, with your own sign-in,
+only when you ask.
 [docs/NETWORK_OPERATIONS.md](docs/NETWORK_OPERATIONS.md) lists every network
 call in the code.
 

@@ -8,7 +8,11 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
+import '../../features/endpoints/ui/endpoint_actions.dart'
+    show openEndpointInTerminal, opensInTerminal, terminalBlockedReason;
+import '../../features/ansible/ansible_providers.dart';
 import '../../features/settings/ui/settings_page.dart' show SettingsSection;
+import '../../features/snippets/multi_run/multi_run_dialog.dart';
 import '../../features/snippets/snippet_runner.dart';
 import '../../features/terminal/workspace_controller.dart';
 import '../dialogs/app_dialogs.dart';
@@ -65,7 +69,14 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
   // From the database, not the live lists: those are loaded only once a page
   // showing them has been opened (a phone started on Settings).
   final connections = await connectionRepository.getAll();
+  // Shown as used: an address with the user or port a group gives. Opened
+  // from the stored record, which the workspace resolves itself.
+  final shown = await ref.read(targetResolverProvider).effectiveProfiles(connections, ref.read(settingsProvider));
+  final addresses = {for (final c in shown) c.id: c.displayAddress};
   final snippets = await snippetRepository.getAll();
+  final lines = (await ref.read(endpointRepositoryProvider).getAll())
+      .where((e) => opensInTerminal(e) && terminalBlockedReason(ref, e) == null)
+      .toList();
   if (!context.mounted) return;
 
   final entries = <PaletteEntry>[
@@ -74,11 +85,22 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
     ]..sort((a, b) => (b.lastConnectedAt ?? DateTime(0)).compareTo(a.lastConnectedAt ?? DateTime(0))))
       PaletteEntry(
         title: c.name,
-        subtitle: c.displayAddress,
+        subtitle: addresses[c.id] ?? c.displayAddress,
         icon: c.favorite ? LucideIcons.star : LucideIcons.server,
         category: 'Connect',
         keywords: '${c.tags.join(' ')} ${c.host} ssh connect',
         run: () => guarded(context, () => ws.openProfile(c)),
+      ),
+    for (final e in lines)
+      PaletteEntry(
+        title: e.name,
+        subtitle: e.protocol == 'serial'
+            ? '${e.host} · ${e.serial.summary}'
+            : '${e.descriptor?.label ?? e.protocol} · ${e.host}:${e.effectivePort} · not encrypted',
+        icon: e.protocol == 'serial' ? LucideIcons.cable : LucideIcons.terminal,
+        category: 'Connect',
+        keywords: '${e.tags.join(' ')} ${e.host} ${e.protocol} connect',
+        run: () => openEndpointInTerminal(context, ref, e),
       ),
     for (final c in AppCommand.values.where((c) => c != AppCommand.commandPalette))
       PaletteEntry(
@@ -89,7 +111,8 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         run: () => dispatcher.run(c),
       ),
     for (final d in AppDestination.values)
-      PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
+      if (d != AppDestination.ansible || ref.read(ansibleAvailableProvider))
+        PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
     // Every settings section, one keystroke away without a pointer.
     for (final s in SettingsSection.values)
       PaletteEntry(
@@ -107,6 +130,15 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         category: 'Snippet',
         keywords: '${s.folder} ${s.tags.join(' ')} snippet run',
         run: () => runSnippetInActiveTerminal(context, ref, s),
+      ),
+    for (final s in snippets)
+      PaletteEntry(
+        title: 'Run on several servers: ${s.name}',
+        subtitle: s.command.split('\n').first,
+        icon: LucideIcons.serverCog,
+        category: 'Snippet',
+        keywords: '${s.folder} ${s.tags.join(' ')} snippet multi run servers group broadcast',
+        run: () => runSnippetOnServers(context, ref, s),
       ),
   ];
 

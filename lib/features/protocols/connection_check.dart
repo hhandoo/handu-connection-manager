@@ -12,6 +12,10 @@ import 'ssh_check.dart';
 /// A connection through jump hosts cannot be checked from here without
 /// logging in to them, so the first jump host, the one this device
 /// connects to, is checked instead, and the result says so.
+///
+/// A connection that goes through a proxy is not checked at all: a direct
+/// check would look up and contact the server from this device, which is
+/// exactly what the proxy is there to prevent.
 class ConnectionChecker {
   ConnectionChecker({required this.resolveTarget, this.activity, SshCheck Function(Duration timeout)? sshCheck})
     : _sshCheck = sshCheck ?? ((timeout) => SshCheck(timeout: timeout));
@@ -34,12 +38,32 @@ class ConnectionChecker {
       );
     }
     final hop = target.jumpChain.isEmpty ? target : target.jumpChain.first;
+    final proxy = target.firstHopProxy;
+    if (proxy != null) {
+      final result = CheckResult(
+        at: DateTime.now(),
+        target: hostPort(hop.host, hop.port),
+        outcome: CheckOutcome.warning,
+        summary: 'Not checked: this connection goes through the proxy "${proxy.name}"',
+        notes: [
+          'A direct check would contact ${hostPort(hop.host, hop.port)} from this device, bypassing the proxy. '
+              'Connect to "${profile.name}" to test it through the proxy.',
+        ],
+      );
+      await _record(profile, result);
+      return result;
+    }
     final notes = [
       if (target.jumpChain.isNotEmpty)
         'Checked the first jump host, ${hop.label} (${hostPort(hop.host, hop.port)}). '
             '"${profile.name}" is reached through it and was not checked itself.',
     ];
     final result = await _sshCheck(hop.connectTimeout).run(hop.host, hop.port, cancel: cancel, notes: notes);
+    await _record(profile, result);
+    return result;
+  }
+
+  Future<void> _record(ConnectionProfile profile, CheckResult result) async {
     await activity?.record(
       ActivityCategory.connection,
       'reachability_check',
@@ -55,6 +79,5 @@ class ConnectionChecker {
       duration: result.latency,
       details: {if (result.notes.isNotEmpty) 'notes': result.notes.join(' ')},
     );
-    return result;
   }
 }

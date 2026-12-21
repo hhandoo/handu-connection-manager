@@ -5,9 +5,11 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../app/configuration/app_identity.dart';
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/utilities/format.dart';
 import '../../shared/dialogs/app_dialogs.dart';
 import '../../shared/widgets/common.dart';
+import 'release_notes.dart';
 import 'update_model.dart';
 import 'update_providers.dart';
 import 'update_service.dart';
@@ -254,6 +256,139 @@ class UpdateSection extends ConsumerWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// The newest releases from GitHub, read when the About page opens. Only
+/// the request itself is sent, as for the update check.
+final releaseNotesProvider = FutureProvider.autoDispose<List<ReleaseInfo>>(
+  (ref) => ref.watch(releaseSourceProvider).recent(),
+);
+
+/// What each recent release changed, from its GitHub release page, without
+/// the screenshots and download tables there. With update checks turned
+/// off, GitHub is asked only when the user says so.
+class ReleaseNotesSection extends ConsumerStatefulWidget {
+  const ReleaseNotesSection({super.key});
+
+  @override
+  ConsumerState<ReleaseNotesSection> createState() => _ReleaseNotesSectionState();
+}
+
+class _ReleaseNotesSectionState extends ConsumerState<ReleaseNotesSection> {
+  bool _asked = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final allowed = _asked || ref.watch(settingsProvider.select((s) => s.checkForUpdates));
+    if (!allowed) {
+      return SectionCard(
+        title: "What's new",
+        child: Row(
+          children: [
+            const Expanded(child: Text('Update checks are off, so nothing is read from GitHub by itself.')),
+            const SizedBox(width: Space.sm),
+            OutlineButton(
+              size: ButtonSize.small,
+              onPressed: () => setState(() => _asked = true),
+              child: const Text('Show release notes'),
+            ),
+          ],
+        ),
+      );
+    }
+    final notes = ref.watch(releaseNotesProvider);
+    final running = AppVersion.tryParse(ref.watch(startupInfoProvider.select((i) => i.version)));
+    return SectionCard(
+      title: "What's new",
+      trailing: GhostButton(
+        size: ButtonSize.small,
+        onPressed: () => openReleasePage(context, null),
+        child: const Text('All releases'),
+      ),
+      child: switch (notes) {
+        AsyncData(:final value) when value.isEmpty => const Text('No release notes yet.').small().muted(),
+        AsyncData(:final value) => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (final (i, release) in value.indexed) ...[
+              if (i > 0) const Divider(height: Space.xl),
+              _ReleaseNotes(release: release, installed: release.version == running),
+            ],
+          ],
+        ),
+        AsyncError(:final error) => Row(
+          children: [
+            Expanded(
+              child: Text('The release notes could not be read. ${error is AppException ? error.message : ''}'.trim())
+                  .small()
+                  .muted(),
+            ),
+            const SizedBox(width: Space.sm),
+            OutlineButton(
+              size: ButtonSize.small,
+              onPressed: () => ref.invalidate(releaseNotesProvider),
+              child: const Text('Try again'),
+            ),
+          ],
+        ),
+        _ => const Row(
+          children: [
+            SizedBox(width: 16, height: 16, child: CircularProgressIndicator(size: 16)),
+            SizedBox(width: Space.sm),
+            Text('Reading the release notes from GitHub…'),
+          ],
+        ),
+      },
+    );
+  }
+}
+
+class _ReleaseNotes extends StatelessWidget {
+  const _ReleaseNotes({required this.release, required this.installed});
+  final ReleaseInfo release;
+  final bool installed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final lines = releaseNoteLines(release.notes);
+    final date = release.publishedAt;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: Space.sm,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text('v${release.version}').semiBold(),
+            if (date != null) Text(formatDateTime(date).split(' ').first).xSmall().muted(),
+            if (installed) const SecondaryBadge(child: Text('Installed')),
+          ],
+        ),
+        const SizedBox(height: Space.xs),
+        if (lines.isEmpty) const Text('No notes for this release.').small().muted(),
+        for (final l in lines)
+          switch (l.kind) {
+            NoteKind.heading => Padding(
+              padding: const EdgeInsets.only(top: Space.sm, bottom: 2),
+              child: Text(l.text).small().semiBold(),
+            ),
+            NoteKind.bullet => Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('•', style: TextStyle(color: theme.colorScheme.mutedForeground)).small(),
+                  const SizedBox(width: Space.sm),
+                  Expanded(child: Text(l.text).small()),
+                ],
+              ),
+            ),
+            NoteKind.text => Padding(padding: const EdgeInsets.only(top: 2), child: Text(l.text).small()),
+          },
+      ],
     );
   }
 }

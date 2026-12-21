@@ -27,6 +27,9 @@ class FlakySecretStore implements SecretStore {
   Future<void> delete(String key) async => failing ? _fail() : inner.delete(key);
 
   @override
+  Future<int> deleteByPrefix(String prefix) async => failing ? _fail() : inner.deleteByPrefix(prefix);
+
+  @override
   Future<SecretStoreStatus> probe() => inner.probe();
 }
 

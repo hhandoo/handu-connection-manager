@@ -50,14 +50,20 @@ void main() {
     test('ids are unique and stable', () {
       final ids = ProtocolRegistry.all.map((p) => p.id).toList();
       expect(ids.toSet(), hasLength(ids.length));
-      expect(ids, containsAll(['ssh', 'https', 'http']));
+      expect(ids, containsAll(['ssh', 'https', 'http', 'telnet', 'serial']));
+      expect(ids, isNot(contains('local')), reason: 'the local terminal is not in this release');
       expect(ProtocolRegistry.byId('https'), same(ProtocolRegistry.https));
       expect(ProtocolRegistry.byId('gopher'), isNull);
     });
 
     test('SSH is saved as a connection, web services as endpoints', () {
       expect(ProtocolRegistry.ssh.store, ProtocolStore.connections);
-      expect(ProtocolRegistry.endpointProtocols, [ProtocolRegistry.https, ProtocolRegistry.http]);
+      expect(ProtocolRegistry.endpointProtocols, [
+        ProtocolRegistry.https,
+        ProtocolRegistry.http,
+        ProtocolRegistry.telnet,
+        ProtocolRegistry.serial,
+      ]);
       expect(ProtocolRegistry.ssh.supports(ProtocolFeature.files), isTrue);
       expect(ProtocolRegistry.https.supports(ProtocolFeature.terminal), isFalse);
     });
@@ -343,6 +349,33 @@ void main() {
       expect(ssh.calls.single.$1, 'bastion.example');
       expect(result.notes.single, contains('first jump host, bastion (bastion.example:22)'));
       expect(result.notes.single, contains('"db" is reached through it'));
+    });
+
+    test('a proxied connection is never checked directly', () async {
+      final ssh = _FakeSsh();
+      final proxy = NetworkProxy(
+        id: 'tor',
+        name: 'Tor',
+        host: '127.0.0.1',
+        port: 9050,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+      for (final target in [
+        SshTarget(label: 'hidden', host: 'hidden.example', username: 'me', proxy: proxy),
+        SshTarget(
+          label: 'hidden',
+          host: 'hidden.example',
+          username: 'me',
+          jumpChain: [SshTarget(label: 'bastion', host: 'bastion.example', username: 'me', proxy: proxy)],
+        ),
+      ]) {
+        final checker = ConnectionChecker(resolveTarget: (_) async => target, sshCheck: (_) => ssh);
+        final result = await checker.check(profile('hidden'));
+        expect(result.outcome, CheckOutcome.warning);
+        expect(result.summary, contains('proxy "Tor"'));
+      }
+      expect(ssh.calls, isEmpty);
     });
 
     test('a broken jump chain is reported, not thrown', () async {

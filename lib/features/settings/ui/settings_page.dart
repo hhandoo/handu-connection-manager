@@ -12,6 +12,7 @@ import 'package:xterm2/xterm.dart' show TerminalView, Terminal;
 import '../../../app/configuration/app_identity.dart';
 import '../../../app/providers.dart';
 import '../../../core/platform/app_window.dart';
+import '../../../core/platform/capabilities.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/errors/app_exception.dart';
@@ -27,7 +28,11 @@ import '../../../shared/widgets/common.dart';
 import '../../connections/ui/import_dialogs.dart';
 import '../../updates/update_ui.dart';
 import '../app_lock.dart';
+import '../biometric_unlock.dart';
+import '../../terminal/history/ui/history_settings.dart';
 import 'diagnostics_section.dart';
+import 'integrations_section.dart';
+import 'network_section.dart';
 import 'platform_section.dart';
 
 enum SettingsSection {
@@ -35,9 +40,11 @@ enum SettingsSection {
   appearance('Appearance', LucideIcons.palette),
   terminal('Terminal', LucideIcons.squareTerminal),
   ssh('SSH', LucideIcons.network),
+  network('Network', LucideIcons.waypoints),
   sftp('SFTP & transfers', LucideIcons.hardDrive),
   security('Security', LucideIcons.shield),
   data('Backup & data', LucideIcons.database),
+  integrations('Integrations', LucideIcons.plug),
   diagnostics('Diagnostics', LucideIcons.activity),
   platform('Platform support', LucideIcons.monitorSmartphone),
   shortcuts('Keyboard shortcuts', LucideIcons.command),
@@ -140,6 +147,8 @@ class SettingsPage extends ConsumerWidget {
                       SettingsSection.appearance => const _Appearance(),
                       SettingsSection.terminal => const _TerminalSettings(),
                       SettingsSection.ssh => const _SshSettings(),
+                      SettingsSection.network => const NetworkSection(),
+                      SettingsSection.integrations => const IntegrationsSection(),
                       SettingsSection.sftp => const _SftpSettings(),
                       SettingsSection.security => const _Security(),
                       SettingsSection.data => const _Data(),
@@ -664,6 +673,8 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
             ],
           ),
         ),
+        const SizedBox(height: Space.md),
+        const TerminalProductivitySettings(),
       ],
     );
   }
@@ -958,8 +969,134 @@ class _SecurityState extends ConsumerState<_Security> {
       if (mounted) showError(context, AppException(FailureKind.validation, 'Incorrect passphrase.'));
       return;
     }
+    await ref.read(biometricUnlockProvider.notifier).disable();
     await ref.read(appLockVaultProvider).clear();
     await _updater(ref)((x) => x.copyWith(appLockEnabled: false));
+  }
+
+  /// A new passphrase turns biometric unlock off: its key belonged to the
+  /// old one.
+  Future<void> _changePassphrase() async {
+    final current = await promptText(
+      context,
+      title: 'Change app passphrase',
+      label: 'Current passphrase',
+      obscure: true,
+      confirmLabel: 'Next',
+    );
+    if (current == null || !mounted) return;
+    final ok = await guarded(context, () => ref.read(appLockVaultProvider).verify(current));
+    if (ok != true) {
+      if (ok == false && mounted) showError(context, AppException(FailureKind.validation, 'Incorrect passphrase.'));
+      return;
+    }
+    if (!mounted) return;
+    final pass = await promptText(
+      context,
+      title: 'New app passphrase',
+      label: 'Passphrase (min. 6 characters)',
+      obscure: true,
+      help: ref.read(settingsProvider).appLockBiometric
+          ? 'Biometric unlock turns off; turn it on again afterwards.'
+          : null,
+      confirmLabel: 'Next',
+    );
+    if (pass == null || !mounted) return;
+    final again = await promptText(
+      context,
+      title: 'Confirm passphrase',
+      label: 'Passphrase',
+      obscure: true,
+      confirmLabel: 'Change',
+    );
+    if (again == null || !mounted) return;
+    if (pass != again) return showError(context, AppException(FailureKind.validation, 'Passphrases do not match.'));
+    final done = await guarded(context, () async {
+      if (pass.length < 6) throw AppException(FailureKind.validation, 'Use at least 6 characters.');
+      await ref.read(biometricUnlockProvider.notifier).disable();
+      await ref.read(appLockVaultProvider).setPassphrase(pass);
+      return true;
+    });
+    if (done == true && mounted) showSuccess(context, 'App passphrase changed.');
+  }
+
+  Future<void> _setBiometric(bool on) async {
+    final bio = ref.read(biometricUnlockProvider.notifier);
+    if (!on) return bio.disable();
+    final pass = await promptText(
+      context,
+      title: 'Turn on ${biometricLabel(ref.read(biometricOsProvider))}',
+      label: 'App passphrase',
+      obscure: true,
+      help:
+          'Then confirm with ${biometricLabel(ref.read(biometricOsProvider))}. The passphrase is still needed once after every start.',
+      confirmLabel: 'Next',
+    );
+    if (pass == null || pass.isEmpty || !mounted) return;
+    final outcome = await guarded(context, () => bio.enable(pass));
+    if (outcome == null || !mounted) return;
+    if (outcome == BiometricOutcome.success) {
+      showSuccess(context, 'Biometric unlock is on.');
+      return;
+    }
+    // Closing the prompt is the user's own answer; nothing to report.
+    final why = outcome == BiometricOutcome.failed
+        ? 'Not recognised.'
+        : outcomeText(outcome, ref.read(biometricOsProvider))?.replaceAll(' Use the passphrase.', '');
+    if (why != null) {
+      showError(context, AppException(FailureKind.notAllowed, why), title: 'Biometric unlock stays off');
+    }
+  }
+
+  Future<void> _setDeviceCredential(bool allow) async {
+    final bio = ref.read(biometricUnlockProvider.notifier);
+    if (!allow) return bio.setDeviceCredential(false);
+    final pass = await promptText(
+      context,
+      title: 'Also accept the device PIN or password',
+      label: 'App passphrase',
+      obscure: true,
+      confirmLabel: 'Allow',
+    );
+    if (pass == null || pass.isEmpty || !mounted) return;
+    await guarded(context, () => bio.setDeviceCredential(true, passphrase: pass));
+  }
+
+  List<Widget> _biometricRows(AppSettings s) {
+    final status = ref.watch(capabilityRegistryProvider).status(Capability.biometricUnlock);
+    final os = ref.watch(biometricOsProvider);
+    final label = biometricLabel(os);
+    if (!status.usable) {
+      return [SettingRow(title: 'Biometric unlock', description: status.detail, control: const Text('Unavailable'))];
+    }
+    final availability = ref.watch(biometricAvailabilityProvider);
+    final notice = ref.watch(biometricUnlockProvider.select((b) => b.notice));
+    final usable = availability.value == BiometricAvailability.available;
+    final description = [
+      if (notice != null && !s.appLockBiometric)
+        notice
+      else if (availability.hasValue && !usable && !s.appLockBiometric)
+        availabilityText(availability.value!, os)
+      else
+        status.detail,
+    ].join(' ');
+    return [
+      SettingRow(
+        title: 'Unlock with $label',
+        description: description,
+        control: Switch(
+          value: s.appLockBiometric,
+          // Off always works; on needs a device that can prompt.
+          onChanged: s.appLockBiometric || usable ? _setBiometric : null,
+        ),
+      ),
+      if (s.appLockBiometric && os != HostOs.windows)
+        SettingRow(
+          title: 'Also accept the device PIN or password',
+          description: 'When off, only a fingerprint or face is accepted.',
+          control: Switch(value: s.appLockBiometricDeviceCredential, onChanged: _setDeviceCredential),
+        ),
+    ];
   }
 
   @override
@@ -1015,6 +1152,15 @@ class _SecurityState extends ConsumerState<_Security> {
                     min: 0,
                     max: 1440,
                     onChanged: (v) => update((x) => x.copyWith(autoLockMinutes: v)),
+                  ),
+                ),
+                ..._biometricRows(s),
+                SettingRow(
+                  title: 'App passphrase',
+                  control: OutlineButton(
+                    size: ButtonSize.small,
+                    onPressed: _changePassphrase,
+                    child: const Text('Change…'),
                   ),
                 ),
                 SettingRow(
@@ -1354,12 +1500,30 @@ class _About extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              const Text(AppIdentity.name).large().semiBold(),
-              Text('Version ${info.version} (${info.buildNumber})').small().muted(),
-              const Text('Licensed under the ${AppIdentity.licenseName}').small().muted(),
+              Image.asset(
+                'assets/branding/logo.png',
+                width: 72,
+                height: 72,
+                filterQuality: FilterQuality.medium,
+                semanticLabel: '${AppIdentity.name} logo',
+              ),
+              const SizedBox(width: Space.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(AppIdentity.name).large().semiBold(),
+                    Text(
+                      info.buildNumber.isEmpty
+                          ? 'Version ${info.version}'
+                          : 'Version ${info.version} (${info.buildNumber})',
+                    ).small().muted(),
+                    const Text('Licensed under the ${AppIdentity.licenseName}').small().muted(),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -1378,6 +1542,8 @@ class _About extends ConsumerWidget {
           ),
         ),
         const UpdateSection(),
+        const SizedBox(height: Space.md),
+        const ReleaseNotesSection(),
         const SizedBox(height: Space.md),
         const SectionCard(
           title: 'Project',
@@ -1398,7 +1564,7 @@ class _About extends ConsumerWidget {
             children: [
               const Text(
                 'An offline-first SSH client. No account, no cloud sync and no telemetry. '
-                'Connections, groups and settings live in a local SQLite database; secrets live in the operating system credential store.\n\n'
+                'Connections, groups and settings live in a local SQLite database; passwords and keys are kept encrypted by the operating system.\n\n'
                 'Built with Flutter, shadcn_flutter, dartssh2 and xterm.',
               ),
               const SizedBox(height: Space.md),

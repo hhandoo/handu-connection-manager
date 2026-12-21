@@ -71,7 +71,7 @@ void main() {
     final monitor = ServerMonitor(
       connectionId: profile.id,
       loadProfile: () => env.connections.getById(profile.id),
-      source: SshMonitorSource(access: access, connections: env.connections),
+      source: SshMonitorSource(access: access, loadProfile: env.connections.getById),
       history: env.metrics,
       interval: const Duration(seconds: 2),
     );

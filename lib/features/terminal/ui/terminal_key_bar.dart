@@ -7,6 +7,7 @@ import 'package:xterm2/xterm.dart' show TerminalKey;
 
 import '../../../app/theme/app_theme.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../autocomplete/completion_popup.dart';
 import '../terminal_session.dart';
 import '../workspace_controller.dart';
 import 'terminal_workspace.dart';
@@ -31,7 +32,7 @@ class TerminalKeyBar extends ConsumerWidget {
     // Typed through the terminal so that a held Ctrl or Alt applies.
     Widget char(String c) => _Key(label: c, onPressed: () => session.terminal.textInput(c));
 
-    return Container(
+    final bar = Container(
       height: 46,
       decoration: BoxDecoration(
         color: cs.card,
@@ -91,6 +92,15 @@ class TerminalKeyBar extends ConsumerWidget {
           ],
         ),
       ),
+    );
+    // Suggestions sit above the keys, as chips (autocomplete on a phone).
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        CompletionChipRow(key: ValueKey(session.id), session: session),
+        bar,
+      ],
     );
   }
 

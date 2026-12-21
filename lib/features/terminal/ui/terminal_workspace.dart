@@ -19,6 +19,13 @@ import '../../../shared/widgets/hold_size.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../ssh/ssh_target.dart';
+import '../session_origin.dart';
+import '../autocomplete/completion_controller.dart';
+import '../autocomplete/completion_engine.dart';
+import '../autocomplete/completion_popup.dart';
+import '../history/history_providers.dart';
+import '../history/ui/history_search_dialog.dart';
 import '../terminal_clipboard.dart';
 import 'terminal_toolbar.dart';
 import '../terminal_session.dart';
@@ -303,10 +310,14 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   final _focusNode = FocusNode(debugLabel: 'terminal');
   final _viewKey = GlobalKey<TerminalViewState>();
   bool _bellFlash = false;
+  bool _changeHintDismissed = false;
   Timer? _bellTimer;
   Timer? _copyOnSelectTimer;
 
   TerminalSession get s => widget.session;
+
+  /// The session's suggestion list (autocomplete).
+  late final CompletionController _completion = completionControllerFor(context, s);
 
   @override
   void initState() {
@@ -369,9 +380,22 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
 
   void _selectAll() => selectAllInTerminal(s);
 
-  /// Clipboard keys first, then the app's shortcuts, then the shell.
+  Future<void> _acceptCompletion([Completion? chosen]) async {
+    await acceptCompletion(context, _completion, chosen: chosen);
+    if (mounted) _focusNode.requestFocus();
+  }
+
+  /// The suggestion list first, then clipboard keys, then the app's
+  /// shortcuts, then the shell.
   KeyEventResult _onKey(KeyEvent event) {
     final settings = ref.read(settingsProvider);
+    final completion = handleCompletionKey(
+      _completion,
+      event,
+      mode: settings.autocompleteMode,
+      accept: _acceptCompletion,
+    );
+    if (completion != null) return completion;
     final action = TerminalClipboardKeys.match(
       event,
       hasSelection: s.controller.selection != null,
@@ -449,6 +473,19 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
           onPressed: (_) => _copyCommand(),
           child: const Text('Copy current command'),
         ),
+      if (live && settings.autocompleteMode != AutocompleteMode.off)
+        MenuButton(
+          leading: const Icon(LucideIcons.sparkles, size: 14),
+          trailing: shortcut('Ctrl+Space'),
+          onPressed: (_) => unawaited(_completion.open()),
+          child: const Text('Suggest commands'),
+        ),
+      if (historyConnectionId(s) != null)
+        MenuButton(
+          leading: const Icon(LucideIcons.history, size: 14),
+          onPressed: (_) => unawaited(showHistorySearch(context, ref, s)),
+          child: const Text('Command history…'),
+        ),
       MenuButton(
         leading: const Icon(LucideIcons.textSelect, size: 14),
         trailing: shortcut(clip(TerminalClipboardAction.selectAll)),
@@ -469,26 +506,30 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
         child: const Text('Clear'),
       ),
       const MenuDivider(),
-      MenuButton(
-        leading: const Icon(LucideIcons.columns2, size: 14),
-        onPressed: (_) {
-          ws.focus(s.id);
-          ws.splitFocused(SplitAxis.horizontal);
-        },
-        child: const Text('Split right'),
-      ),
-      MenuButton(
-        leading: const Icon(LucideIcons.rows2, size: 14),
-        onPressed: (_) {
-          ws.focus(s.id);
-          ws.splitFocused(SplitAxis.vertical);
-        },
-        child: const Text('Split down'),
-      ),
+      // A serial port takes one session at a time.
+      if (s.canSplit) ...[
+        MenuButton(
+          leading: const Icon(LucideIcons.columns2, size: 14),
+          onPressed: (_) {
+            ws.focus(s.id);
+            ws.splitFocused(SplitAxis.horizontal);
+          },
+          child: const Text('Split right'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.rows2, size: 14),
+          onPressed: (_) {
+            ws.focus(s.id);
+            ws.splitFocused(SplitAxis.vertical);
+          },
+          child: const Text('Split down'),
+        ),
+      ],
+      ...serialMenuItems(context, s),
       MenuButton(
         leading: const Icon(LucideIcons.refreshCw, size: 14),
         onPressed: (_) => s.reconnect(),
-        child: const Text('Reconnect'),
+        child: Text(s.awaitingConnect ? 'Connect' : 'Reconnect'),
       ),
       if (live)
         MenuButton(
@@ -512,7 +553,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     final (copyOnSelect, rightClickPaste) = ref.watch(
       settingsProvider.select((s) => (s.copyOnSelect, s.rightClickPaste)),
     );
-    final profile = ref.watch(terminalProfileForProvider(s.target.terminalProfileId));
+    final profile = ref.watch(terminalProfileForProvider(s.origin.terminalProfileId));
     final zoom = ref.watch(terminalViewStateProvider.select((v) => v.zoom));
     final findOpen = ref.watch(terminalViewStateProvider.select((v) => v.findOpen.contains(s.id)));
     final spec = TerminalThemes.byId(profile.themeId);
@@ -558,6 +599,10 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
         ColoredBox(color: spec.theme.background, child: view),
         if (_bellFlash) IgnorePointer(child: ColoredBox(color: spec.theme.foreground.withValues(alpha: 0.08))),
         ListenableBuilder(listenable: s, builder: (context, _) => _overlay(context)),
+        if (!Layout.isTouch(context))
+          Positioned.fill(
+            child: CompletionPopup(controller: _completion, viewKey: _viewKey, onAccept: _acceptCompletion),
+          ),
       ],
     );
 
@@ -593,6 +638,13 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 ref.read(terminalViewStateProvider.notifier).closeFind(s.id);
                 _focusNode.requestFocus();
               },
+            ),
+          if (s.origin case SshOrigin(:final target) when target.profileId != null && !_changeHintDismissed)
+            ListenableBuilder(
+              listenable: s,
+              builder: (context, _) => s.status == TerminalStatus.connected
+                  ? SettingsChangedHint(target: target, onDismiss: () => setState(() => _changeHintDismissed = true))
+                  : const SizedBox.shrink(),
             ),
           Expanded(child: menu),
         ],
@@ -630,21 +682,25 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
               ),
               IconAction(
                 icon: LucideIcons.columns2,
-                tooltip: 'Split right',
+                tooltip: s.splitBlockedReason ?? 'Split right',
                 size: 12,
-                onPressed: () {
-                  ws.focus(s.id);
-                  ws.splitFocused(SplitAxis.horizontal);
-                },
+                onPressed: s.canSplit
+                    ? () {
+                        ws.focus(s.id);
+                        ws.splitFocused(SplitAxis.horizontal);
+                      }
+                    : null,
               ),
               IconAction(
                 icon: LucideIcons.rows2,
-                tooltip: 'Split down',
+                tooltip: s.splitBlockedReason ?? 'Split down',
                 size: 12,
-                onPressed: () {
-                  ws.focus(s.id);
-                  ws.splitFocused(SplitAxis.vertical);
-                },
+                onPressed: s.canSplit
+                    ? () {
+                        ws.focus(s.id);
+                        ws.splitFocused(SplitAxis.vertical);
+                      }
+                    : null,
               ),
               IconAction(icon: LucideIcons.x, tooltip: 'Close pane', size: 12, onPressed: () => ws.closeSession(s.id)),
             ],
@@ -694,7 +750,8 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(switch (s.status) {
-                    TerminalStatus.connecting => 'Connecting to ${s.target.address}…',
+                    _ when s.awaitingConnect => 'Not connected',
+                    TerminalStatus.connecting => 'Connecting to ${s.origin.address}…',
                     TerminalStatus.exited => 'Session ended',
                     TerminalStatus.disconnected => 'Connection lost',
                     _ => 'Connection failed',
@@ -710,7 +767,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 size: ButtonSize.small,
                 leading: const Icon(LucideIcons.refreshCw, size: 13),
                 onPressed: () => s.reconnect(),
-                child: const Text('Reconnect'),
+                child: Text(s.awaitingConnect ? 'Connect' : 'Reconnect'),
               ),
               const SizedBox(width: Space.xs),
               GhostButton(size: ButtonSize.small, onPressed: () => ws.closeSession(s.id), child: const Text('Close')),
@@ -891,4 +948,84 @@ class _FindBarState extends State<_FindBar> {
       ),
     );
   }
+}
+
+/// "Reconnect to apply": the saved connection this session came from was
+/// changed since it opened. The session keeps the settings it opened with;
+/// the button opens the connection again in a new tab.
+class SettingsChangedHint extends ConsumerWidget {
+  const SettingsChangedHint({super.key, required this.target, required this.onDismiss});
+  final SshTarget target;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(savedTargetChangedProvider(target)).value != true) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('settings-changed-hint'),
+      color: theme.colorScheme.muted,
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+      child: Row(
+        children: [
+          Icon(LucideIcons.info, size: 13, color: theme.colorScheme.mutedForeground),
+          const SizedBox(width: Space.sm),
+          const Expanded(
+            child: Text(
+              'Reconnect to apply: this connection\'s saved settings changed. This tab keeps the ones it opened with.',
+            ),
+          ).xSmall(),
+          GhostButton(
+            size: ButtonSize.small,
+            onPressed: () async {
+              final profile = ref.read(effectiveConnectionProvider(target.profileId!));
+              if (profile == null) return;
+              await guarded(context, () => ref.read(workspaceProvider.notifier).openProfile(profile));
+            },
+            child: const Text('Open with new settings'),
+          ),
+          IconButton.ghost(size: ButtonSize.small, icon: const Icon(LucideIcons.x, size: 13), onPressed: onDismiss),
+        ],
+      ),
+    );
+  }
+}
+
+/// Send break, DTR and RTS for a serial port that is open; nothing for
+/// other sessions.
+List<MenuItem> serialMenuItems(BuildContext context, TerminalSession s) {
+  final c = s.serialControls;
+  if (c == null) return const [];
+  void run(void Function() action) {
+    try {
+      action();
+    } on Object catch (e) {
+      showError(context, e);
+    }
+    s.refresh();
+  }
+
+  return [
+    MenuButton(
+      leading: const Icon(LucideIcons.zap, size: 14),
+      onPressed: (_) => unawaited(
+        c.sendBreak().catchError((Object e) {
+          if (context.mounted) showError(context, e);
+        }),
+      ),
+      child: const Text('Send break'),
+    ),
+    MenuButton(
+      leading: Icon(c.dtr ? LucideIcons.squareCheck : LucideIcons.square, size: 14),
+      onPressed: (_) => run(() => c.setDtr(!c.dtr)),
+      child: Text(c.dtr ? 'Lower DTR' : 'Raise DTR'),
+    ),
+    MenuButton(
+      leading: Icon(c.rts ? LucideIcons.squareCheck : LucideIcons.square, size: 14),
+      enabled: c.rtsControllable,
+      onPressed: (_) => run(() => c.setRts(!c.rts)),
+      child: Text(c.rts ? 'Lower RTS' : 'Raise RTS'),
+    ),
+    const MenuDivider(),
+  ];
 }

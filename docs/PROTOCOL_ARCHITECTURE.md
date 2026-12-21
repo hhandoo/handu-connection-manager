@@ -8,14 +8,17 @@ services, and how it reconnects. Status words follow
 
 | Part | Where | Status |
 | --- | --- | --- |
-| Protocol registry | `lib/domain/protocols/protocol.dart` | Implemented: SSH, HTTPS, HTTP |
+| Protocol registry | `lib/domain/protocols/protocol.dart` | Implemented: SSH, HTTPS, HTTP, Telnet, serial |
 | Reconnect policy | `lib/domain/protocols/reconnect_policy.dart` | Implemented; used by terminal sessions |
 | Check results | `lib/domain/protocols/check_result.dart` | Implemented |
 | SSH reachability check | `lib/features/protocols/ssh_check.dart`, `connection_check.dart` | Implemented ("Check reachability" in a connection's menu) |
 | HTTP(S) check with certificate pinning | `lib/features/protocols/http_check.dart` | Implemented (Endpoints page) |
-| Saved endpoints | `endpoints` table, `lib/features/endpoints` | Implemented for HTTP and HTTPS |
-| Session lifecycle states (`LinkState`) | — | Planned: comes with the first adapter that keeps a session open (Telnet or VNC) |
-| Reaching an endpoint through an SSH connection | `endpoints.via_connection_id` | Planned |
+| Saved endpoints | `endpoints` table, `lib/features/endpoints` | Implemented for HTTP, HTTPS, Telnet and serial |
+| Terminal backends | `lib/features/terminal/backends` | Implemented: SSH shell, Telnet, serial (Windows, macOS, Linux) |
+| Telnet check | `lib/features/protocols/telnet_check.dart` | Implemented ("Check" on a Telnet card) |
+| Reaching a Telnet endpoint through an SSH connection | `endpoints.via_connection_id` and the `throughSsh` option | Implemented |
+| Proxies for SSH and SFTP | `lib/features/ssh/proxy_connector.dart`, `proxies` table | Implemented: SOCKS5, HTTP CONNECT |
+| Session lifecycle states (`LinkState`) | — | Planned |
 
 SSH sessions, SFTP and port forwarding keep using the existing stack
 (`features/ssh`, `features/sftp`, `features/port_forwarding`). The registry
@@ -33,6 +36,8 @@ does over it.
 | `ssh` | SSH | 22 | yes | `connections` | terminal, files (SFTP), port forwarding, check |
 | `https` | HTTPS | 443 | yes | `endpoints` | check, open in the browser |
 | `http` | HTTP | 80 | no (warning shown) | `endpoints` | check, open in the browser |
+| `telnet` | Telnet | 23 | no (warning shown) | `endpoints` | terminal, check |
+| `serial` | Serial | — | no (a local cable) | `endpoints` | terminal |
 
 Ids never change once released: rows and backups store them. An id this
 version does not know (from a newer backup) is skipped at import with a
@@ -53,11 +58,49 @@ warning.
    tests for its screens.
 6. Update this page and the feature matrix.
 
+## Terminal backends
+
+A terminal tab holds a `TerminalSession` (screen, clipboard, keys,
+reconnecting, status) and one `TerminalBackend` per connection attempt. A
+backend only moves text: `open` with the screen size, `output`, `write`,
+`resize`, and `done`, which ends with `Exited` (a program's exit code or
+signal, or a line's reason) or `Lost` (worth reconnecting). Where a session
+goes is its `SessionOrigin`: `SshOrigin` for a saved or quick SSH target,
+`EndpointOrigin` for a Telnet or serial endpoint.
+
+| Backend | Speaks | Notes |
+| --- | --- | --- |
+| `SshShellBackend` | An SSH shell channel with a PTY | Environment variables and agent forwarding are requested on this channel only; refusals become a `SessionSetupNotice` banner |
+| `TelnetBackend` | RFC 854 through `TelnetCodec` | Negotiates binary, echo, suppress-go-ahead, NAWS (window size) and terminal type (`XTERM-256COLOR` only). Never NEW-ENVIRON, TERMINAL-SPEED or X-DISPLAY-LOCATION. Character set UTF-8, Latin-1 or ASCII; Enter as CR, LF or CR LF; local echo automatic, on or off. The route is a `DirectTelnetRoute` (a socket from this computer) or an `SshTelnetRoute` (a direct-tcpip channel opened by a saved SSH connection, like `ssh -L`); a route set to go through SSH whose connection is gone becomes `MissingSshTelnetRoute` and refuses |
+| `SerialBackend` | A local serial port through `SerialDriver` | `PosixSerialDriver` (termios through `dart:ffi`; exclusive open with TIOCEXCL; standard rates by their Bxxx code, others by termios2 BOTHER on Linux or IOSSIOSPEED on macOS; only `/dev` paths, and a non-tty is refused) or `WindowsSerialDriver` (Win32 COM ports, overlapped I/O, no sharing). Send break and DTR/RTS through `SerialControls`. No driver on Android. One session per port: a serial pane does not split |
+
+Command history attaches only to saved SSH connections; Telnet and serial
+sessions are never recorded.
+
+## Proxies
+
+`ProxyConnector` opens the first hop's TCP connection (the server, or its
+first jump host) through a saved proxy and hands the SSH layer a socket, so
+the SSH handshake and the host-key check run end to end as usual:
+
+- **SOCKS5** (RFC 1928): no authentication, or username and password
+  (RFC 1929). By default the host name is sent to the proxy, so this
+  computer never looks it up (as Tor needs).
+- **HTTP CONNECT**: optional basic authentication, sent in the clear to the
+  proxy.
+
+A proxy that cannot be reached, refuses or answers wrongly is an error; the
+app never falls back to a direct connection. Ansible leaves proxied servers
+out, and "Check reachability" does not check a proxied server at all,
+because a direct probe would reveal this computer's address to it.
+
 ## Checks
 
 Checks run only when the user asks: a button on the Endpoints page ("Check",
 "Check all"), the check after trusting a certificate, or "Check reachability"
-in a connection's menu. Nothing is checked at startup or in the background.
+in a connection's menu. A Telnet check opens the line (directly or through
+its SSH connection), reads the device's first bytes, answers nothing and
+closes. Nothing is checked at startup or in the background.
 Each check is recorded in the activity history (`endpoint_check`,
 `reachability_check`), with its outcome and time.
 
@@ -128,7 +171,12 @@ in the activity history under Security with the fingerprints.
 
 The `endpoints` table ([DATABASE_SCHEMA.md](DATABASE_SCHEMA.md)) keeps the
 protocol, host, optional port and JSON options. For HTTP and HTTPS the
-options are `path` (path and query) and `pinnedCertificate`.
+options are `path` (path and query) and `pinnedCertificate`. A Telnet
+endpoint keeps its character set, Enter key, local echo and `throughSsh`
+(with `via_connection_id`); a serial endpoint keeps the port in `host` and
+its line settings (baud rate, data bits, parity, stop bits, flow control,
+DTR/RTS on open, Enter key, local echo) in its options. No Telnet password
+is stored.
 
 Addresses are parsed by `HttpAddress.parse`. An address without a scheme is
 taken as HTTPS. These are refused, when typed and when imported from a

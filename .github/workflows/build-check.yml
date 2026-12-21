@@ -1,0 +1,311 @@
+name: Build check
+
+# Tests and builds any branch, tag or commit on all four systems, before it
+# goes to main. It runs only when started by hand (Actions → Build check →
+# Run workflow); no push, pull request or schedule starts it. See
+# docs/RELEASING.md.
+#
+# It publishes nothing. It makes no release, tag or page, uses no
+# environment and no secret, and signs nothing: the Android app gets the
+# debug key. The only things it keeps are its logs and test results, for a
+# few days. The installers it builds are thrown away with the runner.
+#
+# The steps mirror ci.yml, which release.yml runs on main; keep the two in
+# step. Every action is pinned to the same commit SHA as there.
+# test/unit/workflows_test.dart checks these rules.
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag or commit to check (empty means the branch chosen above)
+        type: string
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+# A newer run for the same ref replaces one still running.
+concurrency:
+  group: build-check-${{ inputs.ref || github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.50.3
+
+jobs:
+  test:
+    name: Analyze and test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - name: What is checked
+        run: |
+          mkdir -p logs test-results
+          git log -1 --format='Checking %H (%s)' | tee logs/commit.txt
+      - name: Actions are pinned to full commit SHAs
+        run: |
+          bad=$(grep -nE '^[[:space:]]*(-[[:space:]]+)?uses:[[:space:]]*[^.[:space:]#][^@[:space:]]*@' .github/workflows/*.yml | grep -vE '@([0-9a-f]{40}|[0-9a-f]{64})([[:space:]]|$)' || true)
+          [ -z "$bad" ] || { echo '::error::Not pinned to a commit SHA:'; echo "$bad"; exit 1; }
+      # Needs keytool, from the runner's default JDK.
+      - name: The Android signing scripts refuse any other key
+        run: PATH="${JAVA_HOME:+$JAVA_HOME/bin:}$PATH" tool/test_android_signing.sh
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - name: Install OpenSSH server (for integration tests)
+        run: sudo apt-get update && sudo apt-get install -y openssh-server vim tmux htop
+      - run: flutter pub get --enforce-lockfile 2>&1 | tee logs/pub-get.log
+      - name: Generated code is up to date
+        run: |
+          dart run build_runner build --delete-conflicting-outputs 2>&1 | tee logs/build-runner.log
+          dart format lib
+          git diff --exit-code -- lib
+      - run: dart format --output=none --set-exit-if-changed lib test tool integration_test 2>&1 | tee logs/format.log
+      - run: flutter analyze 2>&1 | tee logs/analyze.log
+      - name: Start a password-auth server for a throwaway account
+        run: |
+          pw=$(openssl rand -hex 16)
+          echo "::add-mask::$pw"
+          sudo useradd -m -s /bin/bash sshtest
+          echo "sshtest:$pw" | sudo chpasswd
+          sudo mkdir -p /run/sshd && sudo ssh-keygen -A
+          sudo /usr/sbin/sshd -f /dev/null -p 22522 -o ListenAddress=127.0.0.1 \
+            -o UsePAM=no -o PasswordAuthentication=yes -o MaxAuthTries=10
+          {
+            echo "SSH_TEST_HOST=127.0.0.1"
+            echo "SSH_TEST_PORT=22522"
+            echo "SSH_TEST_USER=sshtest"
+            echo "SSH_TEST_PASSWORD=$pw"
+          } >> "$GITHUB_ENV"
+      - name: Tests
+        run: flutter test --file-reporter json:test-results/linux.json 2>&1 | tee logs/test.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: test-logs
+          path: |
+            logs/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 5
+
+  build-linux:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    # As in ci.yml: built on the oldest supported system, so the packages
+    # need only its glibc.
+    container: ubuntu:22.04
+    env:
+      DEBIAN_FRONTEND: noninteractive
+      # The commit of Flutter's 3.50.3 tag.
+      FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+      # The newest glibc the packages may need (Ubuntu 22.04's);
+      # tool/package_linux.sh stops if a library raises it.
+      MAX_GLIBC: '2.35'
+    defaults:
+      run:
+        shell: bash
+    steps:
+      # Before the checkout, which needs git to make a real repository.
+      - name: Install the build tools
+        run: |
+          apt-get update
+          apt-get install -y ca-certificates curl git unzip xz-utils zip file binutils \
+            clang cmake ninja-build pkg-config libgtk-3-dev liblzma-dev libsecret-1-dev rpm desktop-file-utils
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - name: Install Flutter
+        run: |
+          mkdir -p logs
+          git -c advice.detachedHead=false clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          commit=$(git -C "$RUNNER_TEMP/flutter" rev-parse HEAD)
+          [ "$commit" = "$FLUTTER_COMMIT" ] || { echo "::error::Flutter $FLUTTER_VERSION is $commit, expected $FLUTTER_COMMIT"; exit 1; }
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+      - run: flutter --version
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter build linux --release 2>&1 | tee logs/build-linux.log
+      - name: Package (.tar.gz, .deb, .rpm, .AppImage)
+        env:
+          # Runs appimagetool without FUSE, which the container lacks.
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+        run: |
+          tool/fetch_appimage_tools.sh "$RUNNER_TEMP/appimage"
+          export APPIMAGETOOL="$RUNNER_TEMP/appimage/appimagetool" APPIMAGE_RUNTIME="$RUNNER_TEMP/appimage/runtime"
+          tool/package_linux.sh 2>&1 | tee logs/package-linux.log
+          ls -l dist | tee -a logs/package-linux.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: linux-logs
+          path: logs/
+          if-no-files-found: warn
+          retention-days: 5
+
+  build-windows:
+    needs: test
+    runs-on: windows-2022
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - name: Install unzip (the Flutter action needs it; the image lacks it)
+        shell: pwsh
+        run: choco install unzip --no-progress -y
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: mkdir -p logs test-results
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --exclude-tags integration --file-reporter json:test-results/windows.json 2>&1 | tee logs/test.log
+      - run: flutter build windows --release 2>&1 | tee logs/build-windows.log
+      - name: Check that the Visual C++ runtime is bundled
+        shell: pwsh
+        run: |
+          foreach ($dll in 'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll') {
+            if (-not (Test-Path "build\windows\x64\runner\Release\$dll")) { throw "$dll is missing; the app would not start on a clean Windows" }
+          }
+      - name: Check that the app starts and closes quickly
+        shell: pwsh
+        run: tool/check_close_time.ps1 -LimitMs 3000
+      - name: Build installer
+        shell: pwsh
+        run: |
+          choco install innosetup --no-progress -y
+          $version = (Select-String -Path pubspec.yaml -Pattern '^version: *([^+ ]+)').Matches[0].Groups[1].Value
+          $iscc = Get-Item "${env:ProgramFiles(x86)}\Inno Setup *\ISCC.exe", "$env:ProgramFiles\Inno Setup *\ISCC.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw 'Inno Setup was not found' }
+          & $iscc.FullName "/DAppVersion=$version" packaging\windows\handu_link.iss *> logs\installer.log
+          $code = $LASTEXITCODE
+          Get-Content logs\installer.log
+          if ($code -ne 0) { exit $code }
+      # As in ci.yml: installs silently as deployment tools do, then again as
+      # the in-app updater does, then uninstalls.
+      - name: Install, update and uninstall with the setup file
+        shell: pwsh
+        run: |
+          $setup = (Get-Item dist\handu-link-*-windows-x64-setup.exe | Select-Object -First 1).FullName
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\handuLINK'
+          function Invoke-Setup([string]$file, [string[]]$arguments) {
+            $p = Start-Process $file -ArgumentList $arguments -PassThru
+            $null = $p.Handle  # so ExitCode is kept
+            $p.WaitForExit()
+            if ($p.ExitCode -ne 0) { throw "$file $arguments exited with $($p.ExitCode)" }
+          }
+          function Wait-App([int]$seconds) {
+            $deadline = (Get-Date).AddSeconds($seconds)
+            do {
+              if (Get-Process handu_link -ErrorAction SilentlyContinue) { return $true }
+              Start-Sleep -Milliseconds 500
+            } while ((Get-Date) -lt $deadline)
+            return $false
+          }
+          Get-Process handu_link -ErrorAction SilentlyContinue | Stop-Process -Force
+          Invoke-Setup $setup '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          foreach ($f in 'handu_link.exe', 'LICENSE', 'NOTICE', 'THIRD_PARTY_NOTICES.txt') {
+            if (-not (Test-Path (Join-Path $dir $f))) { throw "$f was not installed in $dir" }
+          }
+          if (Wait-App 10) { throw 'A silent install without /CLOSEAPPLICATIONS started the app' }
+          Invoke-Setup $setup '/SILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/CLOSEAPPLICATIONS'
+          if (-not (Wait-App 30)) { throw 'The update did not start the app again' }
+          Get-Process handu_link | Stop-Process -Force
+          Invoke-Setup (Join-Path $dir 'unins000.exe') '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART'
+          # The uninstaller hands over to a copy of itself and returns at once.
+          $deadline = (Get-Date).AddSeconds(60)
+          while ((Test-Path (Join-Path $dir 'handu_link.exe')) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
+          if (Test-Path (Join-Path $dir 'handu_link.exe')) { throw 'The program is still there after uninstalling' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: windows-logs
+          path: |
+            logs/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 5
+
+  build-macos:
+    needs: test
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: mkdir -p logs test-results
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter test --exclude-tags integration --file-reporter json:test-results/macos.json 2>&1 | tee logs/test.log
+      - run: flutter build macos --release 2>&1 | tee logs/build-macos.log
+      - name: Check that the app runs on Intel and Apple Silicon
+        run: lipo build/macos/Build/Products/Release/handu_link.app/Contents/MacOS/handu_link -verify_arch x86_64 arm64
+      - run: tool/package_macos.sh 2>&1 | tee logs/package-macos.log
+      - name: The disk image has a valid app with its licence and notices
+        run: |
+          mnt=$(mktemp -d)
+          hdiutil attach -nobrowse -readonly -mountpoint "$mnt" dist/handu-link-*-macos.dmg
+          trap 'hdiutil detach "$mnt"' EXIT
+          codesign --verify --deep --strict "$mnt/handuLINK.app"
+          for f in LICENSE NOTICE THIRD_PARTY_NOTICES.txt; do
+            test -f "$mnt/handuLINK.app/Contents/Resources/$f"
+            test -f "$mnt/$f"
+          done
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: macos-logs
+          path: |
+            logs/
+            test-results/
+          if-no-files-found: warn
+          retention-days: 5
+
+  build-android:
+    needs: test
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with: { distribution: temurin, java-version: '21' }
+      - uses: subosito/flutter-action@65e5822761c45b7f5db6a348c78e39e77e3ff2dc # v2.24.0
+        with: { flutter-version: '${{ env.FLUTTER_VERSION }}', cache: true }
+      - run: mkdir -p logs
+      - run: flutter pub get --enforce-lockfile
+      # Downloads only, so that a busy Maven Central cannot stop the build.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            !~/.gradle/caches/modules-2/modules-2.lock
+            !~/.gradle/caches/modules-2/gc.properties
+          key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
+          restore-keys: gradle-
+      # No release key here: the APK gets the debug key, so it could never
+      # replace a released app.
+      - run: tool/build_android.sh 2>&1 | tee logs/build-android.log
+      - run: tool/package_android.sh 2>&1 | tee logs/package-android.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always()
+        with:
+          name: android-logs
+          path: logs/
+          if-no-files-found: warn
+          retention-days: 5

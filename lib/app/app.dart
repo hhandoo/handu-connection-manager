@@ -11,11 +11,14 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../core/logging/app_logger.dart';
 import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
+import '../features/ansible/ansible_session.dart';
+import '../features/launch/launch_links.dart';
 import '../features/settings/app_lock.dart';
 import '../core/platform/app_window.dart';
 import '../shared/shell/window_frame.dart';
 import '../features/ssh/ssh_connection.dart';
 import '../features/terminal/background_sessions.dart';
+import '../features/terminal/history/history_providers.dart';
 import '../features/terminal/workspace_controller.dart';
 import 'configuration/app_identity.dart';
 import 'providers.dart';
@@ -43,6 +46,8 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     super.initState();
     ref.read(backgroundSessionsProvider);
     ref.read(retentionServiceProvider).start();
+    // Typed command history keeps to its retention settings.
+    unawaited(pruneCommandHistoryAtStart(ref));
     // The first check waits a minute after start, and runs only when the
     // setting is on (Settings → About → Updates).
     ref.read(updateProvider.notifier).start();
@@ -85,7 +90,10 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     final manager = ref.read(connectionManagerProvider);
     _log.event('Closing', {'connections': manager.active.length});
     try {
-      await manager.shutdownAll().timeout(const Duration(milliseconds: 600));
+      // An Ansible run is stopped too: ansible-playbook would otherwise go on
+      // without the app's agent and leave hosts half-changed.
+      await Future.wait([manager.shutdownAll(), ref.read(ansibleSessionProvider.notifier).shutdown()])
+          .timeout(const Duration(milliseconds: 600));
     } on Object catch (e) {
       _log.warn('Shutting down did not finish', error: e);
     }
@@ -147,7 +155,9 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
       // The library enlarges everything by a quarter on phones. Less is
       // enough here and leaves room for host names and the terminal.
       scaling: PlatformInfo.isAndroid ? const AdaptiveScaling(1.1) : AdaptiveScaling.desktop,
-      builder: (context, child) => WindowFrame(child: AppLockGate(child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => WindowFrame(
+        child: AppLockGate(child: LaunchLinkListener(child: child ?? const SizedBox.shrink())),
+      ),
     );
   }
 }

@@ -18,6 +18,7 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../settings/backup_service.dart';
+import '../../settings/confirm_owner.dart';
 import '../ssh_config_exporter.dart';
 import '../ssh_config_importer.dart';
 
@@ -302,10 +303,20 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
     try {
       String content;
       String fileName;
+      var proxied = const <String>[];
       if (_format == _ExportFormat.sshConfig) {
-        final profiles = await ref.read(connectionRepositoryProvider).getAll();
+        // Flattened: each host with the values it is used with, its group's
+        // included, as ssh_config has no groups.
+        final profiles = resolveConnections(
+          await ref.read(connectionRepositoryProvider).getAll(),
+          groups: await ref.read(groupRepositoryProvider).getAll(),
+          defaults: await ref.read(groupSettingsRepositoryProvider).getAll(),
+          settings: ref.read(settingsProvider),
+        );
         final keys = await ref.read(sshKeyRepositoryProvider).getAll();
-        content = SshConfigExporter.export(profiles, keys);
+        final proxies = await ref.read(networkProxyRepositoryProvider).getAll();
+        content = SshConfigExporter.export(profiles, keys, proxies: proxies);
+        proxied = SshConfigExporter.proxiedNames(profiles);
         fileName = 'ssh_config-$stamp';
       } else {
         if (_encrypt || _secrets) {
@@ -314,6 +325,15 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
           if (_pass.text.length < min) return setState(() => _error = 'Use a passphrase of at least $min characters.');
           if (_pass.text != _confirm.text) return setState(() => _error = 'Passphrases do not match.');
         }
+        if (_secrets &&
+            !await confirmOwner(
+              context,
+              ref,
+              reason: 'Exporting saved passwords and keys needs your app passphrase.',
+            )) {
+          return;
+        }
+        if (!mounted) return;
         setState(() => _busy = true);
         content = await ref
             .read(backupServiceProvider)
@@ -325,7 +345,18 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
       if (p.isAbsolute(saved)) await PrivateFiles.restrict([saved]);
       if (!mounted) return;
       Navigator.of(context).pop();
-      showSuccess(context, 'Exported to $saved');
+      if (proxied.isEmpty) {
+        showSuccess(context, 'Exported to $saved');
+      } else {
+        final shown = proxied.length <= 5
+            ? proxied.join(', ')
+            : '${proxied.take(5).join(', ')} and ${proxied.length - 5} more';
+        showInfo(
+          context,
+          'Exported to $saved. Proxies are not exported: ${proxied.length == 1 ? 'this host refuses' : 'these hosts refuse'} '
+          'to connect until you set up the proxy in the file yourself: $shown.',
+        );
+      }
     } on Object catch (e) {
       setState(() => _error = AppException.from(e).message);
     } finally {
@@ -361,7 +392,8 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
           if (_format == _ExportFormat.sshConfig)
             const Text(
               'Writes Host blocks for every connection. Keys stored in the credential store are not written to disk; '
-              'IdentityFile lines are left as comments for you to point at your own key files.',
+              'IdentityFile lines are left as comments for you to point at your own key files. '
+              'Proxies are not exported: a host that uses one gets a line that stops ssh from connecting directly.',
             ).xSmall().muted()
           else ...[
             const Text(

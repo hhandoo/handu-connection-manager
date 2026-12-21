@@ -71,7 +71,8 @@ class StatTile extends StatelessWidget {
                             color: accent ?? theme.colorScheme.foreground,
                           ),
                         ),
-                        Text(label, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted(),
+                        // Two lines before it is cut: a narrow tile keeps the whole label.
+                        Text(label, maxLines: 2, overflow: TextOverflow.ellipsis).xSmall().muted(),
                       ],
                     ),
                   ),

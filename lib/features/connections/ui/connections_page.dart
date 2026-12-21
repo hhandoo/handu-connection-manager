@@ -18,7 +18,9 @@ import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
 import 'connection_actions.dart';
 import 'connection_editor.dart';
+import 'group_editor.dart';
 import 'import_dialogs.dart';
+import '../../cloud/ui/cloud_import_dialog.dart';
 
 enum ConnectionFilter { all, favorites, recent, groups }
 
@@ -120,7 +122,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final asyncConnections = ref.watch(connectionsProvider);
+    // As used: filters and details show what a group gives.
+    final asyncConnections = ref.watch(effectiveConnectionsProvider);
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final history = ref.watch(recentHistoryProvider).value ?? const <SessionHistoryEntry>[];
     final tree = GroupTree(groups);
@@ -417,6 +420,15 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
               body: 'A JSON export from this app, encrypted or plain.',
               onTap: () => Navigator.of(ctx).pop(1),
             ),
+            if (!PlatformInfo.isAndroid) ...[
+              const SizedBox(height: Space.sm),
+              _ImportChoice(
+                icon: LucideIcons.cloudDownload,
+                title: 'From a cloud CLI',
+                body: 'Servers listed by the aws, doctl or az tool you are signed in to. No cloud keys are stored.',
+                onTap: () => Navigator.of(ctx).pop(2),
+              ),
+            ],
           ],
         ),
       ),
@@ -427,6 +439,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
         await showSshConfigImport(context, ref);
       case 1:
         await importJsonExport(context, ref);
+      case 2:
+        await showCloudImport(context);
     }
   }
 }
@@ -642,6 +656,11 @@ class _GroupRow extends ConsumerWidget {
           child: const Text('Rename'),
         ),
         MenuButton(
+          leading: const Icon(LucideIcons.folderCog, size: 14),
+          onPressed: (_) => showGroupEditor(context, group),
+          child: const Text('Group settings…'),
+        ),
+        MenuButton(
           leading: const Icon(LucideIcons.folderInput, size: 14),
           subMenu: [
             MenuButton(
@@ -661,14 +680,15 @@ class _GroupRow extends ConsumerWidget {
         MenuButton(
           leading: const Icon(LucideIcons.trash2, size: 14),
           onPressed: (_) async {
-            final ok = await confirmDialog(
-              context,
-              title: 'Delete group "${group.name}"?',
-              message: 'Subgroups and connections move up to the parent group. No connection is deleted.',
-              confirmLabel: 'Delete group',
-              destructive: true,
-            );
-            if (ok && context.mounted) await guarded(context, () => repo.delete(group.id));
+            final keep = await showDeleteGroupDialog(context, group);
+            if (keep != null && context.mounted) {
+              await guarded(
+                context,
+                () => ref
+                    .read(groupServiceProvider)
+                    .deleteGroup(group.id, keepValues: keep, app: ref.read(settingsProvider)),
+              );
+            }
           },
           child: const Text('Delete group'),
         ),
@@ -747,7 +767,9 @@ class _ConnectionDetails extends ConsumerWidget {
     final p = profile;
     final keys = ref.watch(sshKeysProvider).value ?? const <SshKeyMetadata>[];
     final creds = ref.watch(credentialsProvider).value ?? const <CredentialMetadata>[];
-    final all = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
+    final all = ref.watch(effectiveConnectionsProvider).value ?? const <ConnectionProfile>[];
+    final proxies = ref.watch(networkProxiesProvider).value ?? const <NetworkProxy>[];
+    final proxy = proxies.where((x) => x.id == p.proxyId).firstOrNull;
     final forwards = (ref.watch(forwardRulesProvider).value ?? const <PortForwardRule>[])
         .where((f) => f.connectionId == p.id)
         .toList();
@@ -804,10 +826,7 @@ class _ConnectionDetails extends ConsumerWidget {
             const SizedBox(width: Space.sm),
             OutlineButton(onPressed: () => context.go('/sftp?profile=${p.id}'), child: const Text('Browse files')),
             const SizedBox(width: Space.xs),
-            OutlineButton(
-              onPressed: () => showConnectionEditor(context, ref, existing: p),
-              child: const Text('Edit'),
-            ),
+            OutlineButton(onPressed: () => editProfile(context, ref, p), child: const Text('Edit')),
           ],
         ),
         const SizedBox(height: Space.lg),
@@ -840,7 +859,18 @@ class _ConnectionDetails extends ConsumerWidget {
               if (p.proxyJump.isNotEmpty) kv('ProxyJump', p.proxyJump, mono: true),
               kv('Timeout', '${p.connectTimeoutSeconds} s'),
               kv('Keep-alive', p.keepAliveSeconds == 0 ? 'off' : '${p.keepAliveSeconds} s'),
+              if (p.proxyId != null) kv('Proxy', proxy == null ? 'missing — edit to choose one' : proxy.name),
               kv('App commands', p.executionPolicy.label),
+              if (p.agentForwarding != AgentForwarding.off) kv('Agent forwarding', p.agentForwarding.label),
+              if (p.envVars.isNotEmpty) kv('Variables', p.envVars.map((v) => v.name).join(', '), mono: true),
+              if (p.inheritedFields.isNotEmpty)
+                kv(
+                  'From its group',
+                  [
+                    for (final f in InheritableField.values)
+                      if (p.inheritedFields.contains(f)) f.label,
+                  ].join(', '),
+                ),
               if (p.startupCommand.isNotEmpty) kv('Startup', p.startupCommand, mono: true),
               if (p.tags.isNotEmpty) kv('Tags', p.tags.join(', ')),
               for (final e in p.metadata.entries) kv(e.key, e.value),

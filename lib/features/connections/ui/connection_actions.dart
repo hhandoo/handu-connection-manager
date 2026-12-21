@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -13,12 +14,52 @@ import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../protocols/ui/reachability_dialog.dart';
 import '../../terminal/workspace_controller.dart';
+import '../../launch/launch_links.dart';
+import '../../launch/launch_request.dart';
 import 'connection_editor.dart';
 
 Future<void> connectProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) =>
     guarded(context, () => ref.read(workspaceProvider.notifier).openProfile(p));
 
-Future<void> duplicateProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) async {
+/// Opens the editor on the connection as saved: [p] may be the effective
+/// profile shown on screen, whose inherited values must not be saved as the
+/// connection's own.
+Future<void> editProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) async {
+  final stored = await ref.read(connectionRepositoryProvider).getById(p.id);
+  if (stored == null || !context.mounted) return;
+  await showConnectionEditor(context, ref, existing: stored);
+}
+
+/// The `ssh` command that reaches [p] as it is used (group settings
+/// applied): port, user and jump hosts. Options the command line cannot
+/// carry (a saved proxy, environment variables) are left out.
+String sshCommandFor(ConnectionProfile p, {ConnectionProfile? savedJump}) {
+  String hop(String user, String host, int port) =>
+      '${user.isEmpty ? '' : '$user@'}${host.contains(':') ? '[$host]' : host}${port == 22 ? '' : ':$port'}';
+  final jump = savedJump != null
+      ? hop(savedJump.username, savedJump.host, savedJump.port)
+      : p.proxyJump.trim().isEmpty
+      ? null
+      : p.proxyJump.trim();
+  return [
+    'ssh',
+    if (p.port != 22) '-p ${p.port}',
+    if (jump != null) '-J $jump',
+    if (p.agentForwarding == AgentForwarding.on) '-A',
+    '${p.username}@${p.host}',
+  ].join(' ');
+}
+
+Future<void> copySshCommand(WidgetRef ref, ConnectionProfile p) async {
+  final load = ref.read(effectiveProfileLoaderProvider);
+  final effective = await load(p.id) ?? p;
+  final jump = effective.jumpHostId == null ? null : await load(effective.jumpHostId!);
+  await Clipboard.setData(ClipboardData(text: sshCommandFor(effective, savedJump: jump)));
+}
+
+Future<void> duplicateProfile(BuildContext context, WidgetRef ref, ConnectionProfile shown) async {
+  final p = await ref.read(connectionRepositoryProvider).getById(shown.id) ?? shown;
+  if (!context.mounted) return;
   final now = DateTime.now();
   await showConnectionEditor(
     context,
@@ -49,7 +90,7 @@ Future<void> deleteProfile(BuildContext context, WidgetRef ref, ConnectionProfil
   if (!ok || !context.mounted) return;
   final activity = ref.read(activityRecorderProvider);
   await guarded(context, () async {
-    await ref.read(connectionRepositoryProvider).delete(p.id);
+    await ref.read(credentialVaultProvider).deleteConnection(p.id);
     await activity.record(
       ActivityCategory.configuration,
       'connection_deleted',
@@ -84,7 +125,7 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
   const MenuDivider(),
   MenuButton(
     leading: const Icon(LucideIcons.pencil, size: 14),
-    onPressed: (_) => showConnectionEditor(context, ref, existing: p),
+    onPressed: (_) => editProfile(context, ref, p),
     child: const Text('Edit…'),
   ),
   MenuButton(
@@ -99,10 +140,21 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
   ),
   MenuButton(
     leading: const Icon(LucideIcons.clipboard, size: 14),
-    onPressed: (_) =>
-        Clipboard.setData(ClipboardData(text: 'ssh ${p.port == 22 ? '' : '-p ${p.port} '}${p.username}@${p.host}')),
+    onPressed: (_) => copySshCommand(ref, p),
     child: const Text('Copy ssh command'),
   ),
+  if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
+    MenuButton(
+      leading: const Icon(LucideIcons.squareTerminal, size: 14),
+      onPressed: (_) => _copy(context, launchCommandLine(p.id), 'Command line copied'),
+      child: const Text('Copy command line'),
+    ),
+  if (ref.read(settingsProvider).launchLinksUrls && (PlatformInfo.isLinux || PlatformInfo.isWindows))
+    MenuButton(
+      leading: const Icon(LucideIcons.link, size: 14),
+      onPressed: (_) => _copy(context, LaunchRequestParser.linkFor(LaunchKind.ssh, p.id), 'Launch link copied'),
+      child: const Text('Copy launch link'),
+    ),
   const MenuDivider(),
   MenuButton(
     leading: const Icon(LucideIcons.trash2, size: 14),
@@ -110,6 +162,11 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
     child: const Text('Delete'),
   ),
 ];
+
+Future<void> _copy(BuildContext context, String text, String done) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showSuccess(context, done);
+}
 
 /// Dense list row for a connection.
 class ConnectionRow extends ConsumerStatefulWidget {
@@ -144,7 +201,8 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
 
   @override
   Widget build(BuildContext context) {
-    final p = widget.profile;
+    // Shown as used: the environment badge, user and port a group gives.
+    final p = ref.watch(effectiveConnectionProvider(widget.profile.id)) ?? widget.profile;
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final active =
@@ -293,7 +351,7 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                     IconAction(
                       icon: LucideIcons.pencil,
                       tooltip: 'Edit',
-                      onPressed: () => showConnectionEditor(context, ref, existing: p),
+                      onPressed: () => editProfile(context, ref, p),
                     ),
                     const SizedBox(width: Space.xs),
                     PrimaryButton(

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../core/logging/log_file.dart';
 import '../core/platform/capabilities.dart';
+import '../core/platform/external_tool.dart';
+import '../core/platform/local_process.dart';
 import '../features/activity/activity_recorder.dart';
 import '../features/activity/retention.dart';
 import '../data/database/app_database.dart';
@@ -13,6 +15,8 @@ import '../data/secure/secure_secret_store.dart';
 import '../domain/entities/entities.dart';
 import '../domain/interfaces/repositories.dart';
 import '../domain/interfaces/secret_store.dart';
+import '../domain/services/connection_settings_resolver.dart';
+import '../features/connections/group_service.dart';
 import '../features/connections/ssh_config_importer.dart';
 import '../features/credentials/credential_vault.dart';
 import '../features/port_forwarding/forwarding_service.dart';
@@ -21,7 +25,9 @@ import '../features/sftp/transfer_queue.dart';
 import '../features/ssh/connection_manager.dart';
 import '../features/ssh/host_key_verifier.dart';
 import '../features/ssh/ssh_connection.dart';
+import '../features/ssh/ssh_agent_client.dart';
 import '../features/ssh/ssh_connector.dart';
+import '../features/ssh/proxy_connector.dart';
 import '../features/ssh/ssh_target.dart';
 
 /// Composition root. Infrastructure providers are overridden in
@@ -68,7 +74,17 @@ final logFileProvider = Provider<LogFile?>((ref) => null);
 
 /// What this operating system and computer support. Tests override it to
 /// render other platforms.
-final capabilityRegistryProvider = Provider<CapabilityRegistry>((ref) => CapabilityRegistry());
+final capabilityRegistryProvider = Provider<CapabilityRegistry>(
+  (ref) => CapabilityRegistry(toolPaths: ref.watch(settingsProvider.select((s) => s.toolPaths))),
+);
+
+/// Finds aws, doctl, az and ansible-playbook, honouring the paths saved in
+/// Settings → Integrations.
+final externalToolLocatorProvider = Provider<ExternalToolLocator>(
+  (ref) => ExternalToolLocator(overrides: ref.watch(settingsProvider.select((s) => s.toolPaths))),
+);
+
+final localProcessRunnerProvider = Provider<LocalProcessRunner>((ref) => LocalProcessRunner());
 
 // --------------------------------------------------------------- repositories
 
@@ -114,6 +130,15 @@ final endpointRepositoryProvider = Provider<EndpointRepository>(
 final metricRepositoryProvider = Provider<MetricRepository>(
   (ref) => DriftMetricRepository(ref.watch(databaseProvider)),
 );
+final networkProxyRepositoryProvider = Provider<NetworkProxyRepository>(
+  (ref) => DriftNetworkProxyRepository(ref.watch(databaseProvider)),
+);
+final groupSettingsRepositoryProvider = Provider<GroupSettingsRepository>(
+  (ref) => DriftGroupSettingsRepository(ref.watch(databaseProvider)),
+);
+final commandHistoryStoreProvider = Provider<CommandHistoryStore>(
+  (ref) => DriftCommandHistoryStore(ref.watch(databaseProvider)),
+);
 
 // ---------------------------------------------------------------- live lists
 
@@ -135,6 +160,12 @@ final forwardRulesProvider = StreamProvider<List<PortForwardRule>>(
 final endpointsProvider = StreamProvider<List<Endpoint>>((ref) => ref.watch(endpointRepositoryProvider).watchAll());
 final sftpProfilesProvider = StreamProvider<List<SftpProfile>>(
   (ref) => ref.watch(sftpProfileRepositoryProvider).watchAll(),
+);
+final networkProxiesProvider = StreamProvider<List<NetworkProxy>>(
+  (ref) => ref.watch(networkProxyRepositoryProvider).watchAll(),
+);
+final groupSettingsProvider = StreamProvider<List<GroupDefaults>>(
+  (ref) => ref.watch(groupSettingsRepositoryProvider).watchAll(),
 );
 final snippetsProvider = StreamProvider<List<CommandSnippet>>((ref) => ref.watch(snippetRepositoryProvider).watchAll());
 final terminalProfilesProvider = StreamProvider<List<TerminalProfile>>(
@@ -198,6 +229,8 @@ final credentialVaultProvider = Provider<CredentialVault>(
     keys: ref.watch(sshKeyRepositoryProvider),
     sessionStore: ref.watch(sessionSecretStoreProvider),
     activity: ref.watch(activityRecorderProvider),
+    connections: ref.watch(connectionRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
   ),
 );
 
@@ -209,6 +242,26 @@ final hostKeyVerifierProvider = Provider<HostKeyVerifier>(
   ),
 );
 
+/// Opens SSH and SFTP routes through a saved SOCKS5 or HTTP CONNECT proxy.
+final proxyConnectorProvider = Provider<ProxyConnector>((ref) => SocketProxyConnector());
+
+/// This computer's SSH agent (SSH_AUTH_SOCK, or the OpenSSH pipe on
+/// Windows). Tests put a fake in its place.
+final sshAgentClientProvider = Provider<SshAgentClient>((ref) => SshAgentClient());
+
+/// The keys the agent holds now, for choosing one to pin; empty without an
+/// agent or when it cannot be reached. Read again each time it is watched
+/// anew (the agent's keys change outside the app).
+final agentKeysProvider = FutureProvider.autoDispose<List<SshAgentKey>>((ref) async {
+  final agent = ref.watch(sshAgentClientProvider);
+  if (!agent.isConfigured) return const [];
+  try {
+    return await agent.keys().timeout(const Duration(seconds: 5));
+  } on Object {
+    return const [];
+  }
+});
+
 final sshConnectorProvider = Provider<SshConnector>(
   (ref) => SshConnector(
     vault: ref.watch(credentialVaultProvider),
@@ -216,6 +269,8 @@ final sshConnectorProvider = Provider<SshConnector>(
     history: ref.watch(historyRepositoryProvider),
     keys: ref.watch(sshKeyRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
+    agent: ref.watch(sshAgentClientProvider),
+    proxyConnector: ref.watch(proxyConnectorProvider),
   ),
 );
 
@@ -237,8 +292,94 @@ final activeConnectionsProvider = StreamProvider<List<SshConnection>>((ref) asyn
 });
 
 final targetResolverProvider = Provider<SshTargetResolver>(
-  (ref) => SshTargetResolver(ref.watch(connectionRepositoryProvider)),
+  (ref) => SshTargetResolver(
+    ref.watch(connectionRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
+    groupSettings: ref.watch(groupSettingsRepositoryProvider),
+    proxies: ref.watch(networkProxyRepositoryProvider),
+  ),
 );
+
+/// Every saved connection as it is used: its group settings, and the app
+/// defaults, applied ([ConnectionSettingsResolver]). Read this, not
+/// [connectionsProvider], wherever a setting a group can give is shown or
+/// acted on. Loading until the connections, the groups and their settings
+/// have all loaded, so a stored value is never shown in place of the
+/// group's, even for a moment.
+final effectiveConnectionsProvider = Provider<AsyncValue<List<ConnectionProfile>>>((ref) {
+  final connections = ref.watch(connectionsProvider);
+  final groups = ref.watch(groupsProvider);
+  final defaults = ref.watch(groupSettingsProvider);
+  final settings = ref.watch(settingsProvider);
+  if (connections.hasError) return AsyncError(connections.error!, connections.stackTrace ?? StackTrace.current);
+  final list = connections.value;
+  if (list == null) return const AsyncLoading();
+  // Nothing inherits: nothing to wait for.
+  if (list.every((c) => c.inheritedFields.isEmpty)) return AsyncData(list);
+  if (groups.value == null || defaults.value == null) return const AsyncLoading();
+  return AsyncData(resolveConnections(list, groups: groups.value!, defaults: defaults.value!, settings: settings));
+});
+
+final groupServiceProvider = Provider<GroupService>(
+  (ref) => GroupService(
+    groups: ref.watch(groupRepositoryProvider),
+    settings: ref.watch(groupSettingsRepositoryProvider),
+    connections: ref.watch(connectionRepositoryProvider),
+    vault: ref.watch(credentialVaultProvider),
+    activity: ref.watch(activityRecorderProvider),
+  ),
+);
+
+/// Whether the saved settings of the connection a running session came
+/// from now differ from those it was opened with: the session keeps the
+/// old ones until it is opened again. False for quick connections, a
+/// deleted connection, and while loading.
+final savedTargetChangedProvider = FutureProvider.autoDispose.family<bool, SshTarget>((ref, running) async {
+  final id = running.profileId;
+  if (id == null) return false;
+  final profile = ref.watch(effectiveConnectionProvider(id));
+  ref.watch(networkProxiesProvider);
+  final settings = ref.watch(settingsProvider);
+  if (profile == null) return false;
+  try {
+    final saved = await ref.watch(targetResolverProvider).resolve(profile, settings);
+    return running.differsForSession(saved);
+  } on Object {
+    // A broken route (a deleted jump host) is reported when it is opened.
+    return false;
+  }
+});
+
+/// One connection as it is used, by id; null while loading or once deleted.
+final effectiveConnectionProvider = Provider.family<ConnectionProfile?, String>(
+  (ref, id) => ref.watch(effectiveConnectionsProvider).value?.where((c) => c.id == id).firstOrNull,
+);
+
+/// [list] with group settings applied; see [effectiveConnectionsProvider].
+List<ConnectionProfile> resolveConnections(
+  List<ConnectionProfile> list, {
+  required List<ConnectionGroup> groups,
+  required List<GroupDefaults> defaults,
+  required AppSettings settings,
+}) {
+  const resolver = ConnectionSettingsResolver();
+  final byId = {for (final g in groups) g.id: g};
+  final settingsById = {for (final d in defaults) d.groupId: d};
+  return [for (final c in list) resolver.resolve(c, groups: byId, defaults: settingsById, appDefaults: settings)];
+}
+
+/// Loads one connection as it is used now (group settings applied), or null
+/// when it is no longer saved. For code that acts at a moment of its own
+/// (each poll of a monitor, a command about to run) rather than on screen.
+final effectiveProfileLoaderProvider = Provider<Future<ConnectionProfile?> Function(String id)>((ref) {
+  final connections = ref.watch(connectionRepositoryProvider);
+  final resolver = ref.watch(targetResolverProvider);
+  return (id) async {
+    final stored = await connections.getById(id);
+    if (stored == null) return null;
+    return resolver.effectiveProfile(stored, ref.read(settingsProvider));
+  };
+});
 
 final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) {
   final queue = TransferQueue(
@@ -268,7 +409,10 @@ final backupServiceProvider = Provider<BackupService>(
     transaction: ref.watch(databaseProvider).transaction,
     endpoints: ref.watch(endpointRepositoryProvider),
     sftpProfiles: ref.watch(sftpProfileRepositoryProvider),
+    proxies: ref.watch(networkProxyRepositoryProvider),
+    groupSettings: ref.watch(groupSettingsRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
+    appSettings: () => ref.read(settingsProvider),
   ),
 );
 

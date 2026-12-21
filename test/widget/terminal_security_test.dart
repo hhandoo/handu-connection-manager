@@ -12,6 +12,7 @@ import 'package:handu_link/core/platform/platform_info.dart';
 import 'package:handu_link/domain/entities/app_settings.dart';
 import 'package:handu_link/domain/entities/snippet.dart';
 import 'package:handu_link/features/snippets/snippet_runner.dart';
+import 'package:handu_link/features/ssh/session_setup_notice.dart';
 import 'package:handu_link/features/ssh/ssh_connection.dart';
 import 'package:handu_link/features/ssh/ssh_connector.dart';
 import 'package:handu_link/features/ssh/ssh_interaction.dart';
@@ -86,7 +87,12 @@ class _FakeConnection extends Fake implements SshConnection {
   @override
   Stream<Duration?> get latencyChanges => const Stream.empty();
   @override
-  Future<SSHSession> openShell({required int columns, required int rows, String term = 'xterm-256color'}) async {
+  Future<SSHSession> openShell({
+    required int columns,
+    required int rows,
+    String term = 'xterm-256color',
+    void Function(SessionSetupNotice notice)? onNotice,
+  }) async {
     final shell = _FakeShell();
     shells.add(shell);
     return shell;

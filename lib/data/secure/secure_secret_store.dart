@@ -64,6 +64,18 @@ class SecureSecretStore implements SecretStore {
   @override
   Future<void> delete(String key) => _guard('delete a secret', () => _storage.delete(key: _key(key)), changes: true);
 
+  /// Lists the app's names with the plugin's `readAll`, which also reads
+  /// the values; they are dropped at once and never logged.
+  @override
+  Future<int> deleteByPrefix(String prefix) => _guard('delete secrets', () async {
+    final full = _key(prefix);
+    final names = (await _storage.readAll()).keys.where((k) => k.startsWith(full)).toList();
+    for (final name in names) {
+      await _storage.delete(key: name);
+    }
+    return names.length;
+  }, changes: true);
+
   @override
   Future<SecretStoreStatus> probe() async {
     const probeKey = '__probe__';
@@ -188,6 +200,9 @@ class UnavailableSecretStore implements SecretStore {
   Future<void> delete(String key) async => _fail('delete a secret');
 
   @override
+  Future<int> deleteByPrefix(String prefix) async => _fail('delete secrets');
+
+  @override
   Future<SecretStoreStatus> probe() async => SecretStoreStatus(SecretStoreState.unavailable, detail: detail);
 }
 
@@ -267,6 +282,13 @@ class MemorySecretStore implements SecretStore {
 
   @override
   Future<void> delete(String key) async => _values.remove(key);
+
+  @override
+  Future<int> deleteByPrefix(String prefix) async {
+    final names = _values.keys.where((k) => k.startsWith(prefix)).toList();
+    names.forEach(_values.remove);
+    return names.length;
+  }
 
   @override
   Future<SecretStoreStatus> probe() async => const SecretStoreStatus(SecretStoreState.available);
