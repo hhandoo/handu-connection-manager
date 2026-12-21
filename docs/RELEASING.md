@@ -17,14 +17,51 @@ new version.
 | Branch | Purpose | Runs |
 | --- | --- | --- |
 | `main` | Default branch. Every merge publishes a release | Release workflow: tests, builds for all four systems, publishes |
-| `dev` | Day-to-day development: push changes here | Nothing, ever |
+| `dev` | Day-to-day development: push changes here | Nothing on its own. The Build check, when you start it by hand |
 
 The cycle: push to `dev`, open a pull request from `dev` into `main`, and merge
-it. Merging publishes the release. GitHub Actions run only on `main`: not on
-`dev`, and not for the pull request. So run the checks on your computer before
-merging (`dart format`, `flutter analyze`, `flutter test`). On `main`, the
-release workflow tests and builds everything again, and if anything fails,
-nothing is published.
+it. Merging publishes the release. No GitHub Actions run on their own except on
+`main`: not for pushes to `dev`, and not for the pull request. So run the
+checks on your computer before merging (`dart format`, `flutter analyze`,
+`flutter test`), and start the [Build check](#build-check-before-merging) to
+test and build all four systems. On `main`, the release workflow tests and
+builds everything again, and if anything fails, nothing is published.
+
+## Build check before merging
+
+`.github/workflows/build-check.yml` runs the same tests and builds as a release
+(format, analyze, every test, then Linux packages, the Windows installer, the
+macOS disk image and the Android APK) on any branch, tag or commit, and
+publishes nothing. Use it before merging into `main`, for example to see the
+first Windows, macOS or Android build of a change you could only try on Linux.
+
+To run it:
+
+1. On GitHub, open **Actions → Build check → Run workflow**.
+2. Choose the branch under **Use workflow from** (for example `dev`), or type a
+   branch, tag or commit in **Branch, tag or commit to check**. Left empty, the
+   chosen branch is checked.
+3. Select **Run workflow** and follow the run. A newer run for the same branch
+   cancels one still running.
+
+What it does not do, on purpose:
+
+- It never starts on its own: no push, pull request or schedule runs it.
+- It makes no release, tag, GitHub Pages site or deployment, and uses no
+  environment. Its token can only read the repository.
+- It uses no secret. The Android app is signed with the debug key, never the
+  release key. The Windows and macOS files are unsigned, as in a release.
+- It keeps no installers. Each job uploads only its logs and test results
+  (`logs/`, `test-results/`, the tests as JSON), kept for 5 days; the files
+  it built go away with the runner.
+- It does not run the release's install checks of the Linux packages on
+  other distributions (they need the packages kept as a file between jobs).
+  The Windows installer is still installed, updated and uninstalled, and the
+  macOS disk image is still checked.
+
+A green Build check does not publish or approve anything; only a merge into
+`main` releases. `test/unit/workflows_test.dart` checks these rules, and that
+no workflow runs for pull requests or for pushes to other branches.
 
 ## Every release
 
@@ -41,7 +78,8 @@ the release. Installed copies then offer it through the in-app updater.
   nor does a commit whose message contains `[skip release]`.
 - Pushes to `dev` (or any branch but `main`) and pull requests run no
   workflow. `.github/workflows/ci.yml` holds the test and build jobs, and only
-  the release workflow on `main` starts them. Pushing a `v…` tag does nothing
+  the release workflow on `main` starts them. The Build check runs only when
+  you start it, and publishes nothing. Pushing a `v…` tag does nothing
   either: the workflow creates the tags itself.
 - To retry a release, run the Release workflow by hand on `main` (Actions →
   Release → Run workflow). It refuses any other branch.

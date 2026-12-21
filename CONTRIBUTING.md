@@ -43,7 +43,9 @@ first, in case it's already planned.
 5. Open a pull request into `dev`. No GitHub Actions run on `dev` or on pull
    requests, so the checks in step 4 are what keeps a change from breaking
    the build: run them all, and say in the pull request which systems you
-   tried.
+   tried. A maintainer can also start the Build check workflow by hand
+   (Actions → Build check), which tests and builds the branch on all four
+   systems and publishes nothing (see docs/RELEASING.md).
 
 When `dev` is merged into `main`, the change is released automatically:
 every push to `main` (except one that changes only documentation, or whose

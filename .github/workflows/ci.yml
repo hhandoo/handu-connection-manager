@@ -83,6 +83,9 @@ jobs:
       DEBIAN_FRONTEND: noninteractive
       # The commit of Flutter's 3.50.3 tag.
       FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+      # The newest glibc the packages may need (Ubuntu 22.04's);
+      # tool/package_linux.sh stops if a library raises it.
+      MAX_GLIBC: '2.35'
     steps:
       # Before the checkout, which needs git to make a real repository.
       - name: Install the build tools

@@ -112,6 +112,33 @@ void main() {
     expect(listed.keys.toSet().difference(runtime), isEmpty, reason: 'Listed but no longer a runtime dependency');
   });
 
+  test('THIRD_PARTY_NOTICES.txt gives a path package its own licence and its folder as the source', () {
+    // A package kept in this repository (packages/...) is not on pub.dev:
+    // tool/third_party_notices.py names its folder and copies its LICENSE,
+    // whose copyright lines must reach the file.
+    final lock = _lockEntries();
+    final dirs = _packageDirs();
+    final text = _read('THIRD_PARTY_NOTICES.txt');
+    final root = Directory.current.absolute.uri;
+    for (final name in _runtimePackages().where((n) => lock[n]?.source == 'path')) {
+      final folder = dirs[name]!.absolute.uri
+          .toString()
+          .replaceFirst(root.toString(), '')
+          .replaceAll(RegExp(r'/$'), '');
+      expect(
+        text,
+        contains('Package: $name ${lock[name]!.version}\n'),
+        reason: 'Run python3 tool/third_party_notices.py',
+      );
+      expect(text, contains('Source: $folder in the handuLINK source repository'));
+      final licence = File('${dirs[name]!.path}/LICENSE');
+      expect(licence.existsSync(), isTrue, reason: '$name needs a LICENSE file');
+      for (final line in _read(licence.path).split('\n').where((l) => l.trimLeft().startsWith('Copyright'))) {
+        expect(text, contains(line.trim()), reason: '$name: $line');
+      }
+    }
+  });
+
   test('THIRD_PARTY_NOTICES.txt covers what is shipped but is not a Dart package', () {
     final text = _read('THIRD_PARTY_NOTICES.txt');
     final components = RegExp(
