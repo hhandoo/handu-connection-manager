@@ -66,7 +66,7 @@ void main() {
       listing.servers,
       await env.connections.getAll(),
       addressChoice: AddressChoice.publicIp,
-      source: CloudMetadata.sourceOf('dev', 'eu-west-1'),
+      source: CloudMetadata.sourceOf(CloudProvider.aws, 'dev', 'eu-west-1'),
     );
     final result = await s.apply(
       CloudProvider.aws,
@@ -110,7 +110,7 @@ void main() {
       ],
       await env.connections.getAll(),
       addressChoice: AddressChoice.publicIp,
-      source: CloudMetadata.sourceOf('dev', 'eu-west-1'),
+      source: CloudMetadata.sourceOf(CloudProvider.aws, 'dev', 'eu-west-1'),
     );
     expect(again.map((r) => r.status), [CloudRowStatus.addressChanged, CloudRowStatus.alreadyImported]);
     final second = await s.apply(
@@ -187,6 +187,50 @@ void main() {
     expect(saved['dev-1']!.username, 'dev');
     expect(cli.calls('az').single, ['vm', 'list', '--show-details', '--output', 'json', '--subscription', 'Example']);
     expect(cli.lastEnvironment('az')['AZURE_CORE_COLLECT_TELEMETRY'], 'false');
+  });
+
+  test('an Azure import never saves the subscription id', () async {
+    const subscription = '00000000-0000-4000-8000-000000000001';
+    await cli.install(
+      'az',
+      responses: {'vm list': FakeCliResponse(fixture: FakeCli.fixture('az_vm_list_details.json'))},
+    );
+    final s = service();
+    final listing = await s.list(CloudProvider.azure, scope: subscription);
+    final source = CloudMetadata.sourceOf(CloudProvider.azure, subscription, '');
+    final rows = CloudImportPlanner.plan(
+      CloudProvider.azure,
+      listing.servers,
+      const [],
+      addressChoice: AddressChoice.privateIp,
+      source: source,
+    );
+    await s.apply(
+      CloudProvider.azure,
+      rows,
+      const CloudImportOptions(groupName: 'Azure'),
+      scope: subscription,
+      region: '',
+    );
+    final saved = await env.connections.getAll();
+    expect(saved, hasLength(2));
+    for (final c in saved) {
+      final stored = [c.name, c.host, c.description, ...c.metadata.keys, ...c.metadata.values].join(' ');
+      expect(stored.toLowerCase(), isNot(contains(subscription)));
+      expect(stored, isNot(contains('/subscriptions/')));
+    }
+    final app = saved.firstWhere((c) => c.name == 'app-1');
+    expect(app.description, contains('rg-prod/app-1'));
+    expect(app.metadata[CloudMetadata.source], startsWith('sub-'));
+    // The same listing matches what it imported.
+    final again = CloudImportPlanner.plan(
+      CloudProvider.azure,
+      listing.servers,
+      saved,
+      addressChoice: AddressChoice.privateIp,
+      source: source,
+    );
+    expect(again.map((r) => r.status).toSet(), {CloudRowStatus.alreadyImported});
   });
 
   test('a signed-out tool reports its error and the sign-in command, which is never run', () async {

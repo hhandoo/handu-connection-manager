@@ -52,6 +52,28 @@ abstract final class HistoryFilter {
     // NAME=value for variables whose name says secret (sudo-less forms that
     // the key=value rule misses, like DB_PASS=…)
     RegExp(r'\b[A-Za-z_]*(?:PASS|PASSWD|PWD|TOKEN|SECRET|APIKEY|API_KEY|PRIVATE_KEY)[A-Za-z0-9_]*=\S'),
+    // docker / podman / helm / nerdctl / buildah / skopeo login -p pw, --password pw
+    RegExp(
+      r'\b(?:docker|podman|helm|nerdctl|buildah|skopeo|oras)\b[^\n]*\blogin\b[^\n]*\s(?:-p\s*\S|--password(?:=|\s+)\S)',
+    ),
+    // sudo -S reads the password from what is piped into it
+    RegExp(r'\bsudo(?:\s+-[A-Za-z]+)*\s+-[A-Za-z]*S'),
+    // SQL: CREATE / ALTER USER … IDENTIFIED BY 'pw', SET PASSWORD, PASSWORD 'pw'
+    RegExp(r'''\bIDENTIFIED\s+(?:WITH\s+\S+\s+)?BY\b|\bSET\s+PASSWORD\b|\bPASSWORD\s+['"]''', caseSensitive: false),
+    // redis-cli -a pw, --pass pw
+    RegExp(r'\bredis-cli\b[^\n]*\s(?:-a\s*\S|--pass\s)'),
+    // ldapsearch / ldapmodify / ldapadd … -w pw
+    RegExp(r'\bldap[a-z]*\b[^\n]*\s-w\s*\S'),
+    // mongo / mongosh / mongodump … -p pw, --password pw
+    RegExp(r'\bmongo[a-z]*\b[^\n]*\s(?:-p\s*\S|--password(?:=|\s+)\S)'),
+    // openssl enc … -k pw
+    RegExp(r'\bopenssl\b[^\n]*\s-k\s+\S'),
+    // smbclient / rpcclient -U user%password
+    RegExp(r'''-U\s*["']?[^\s%"']+%\S'''),
+    // net user name password (Windows)
+    RegExp(r'\bnet\s+user\s+\S+\s+[^\s/]', caseSensitive: false),
+    // vault login <token>
+    RegExp(r'\bvault\s+login\s+[^\s-]'),
   ];
 
   /// Whether [command] looks like it carries a password, token or key.
@@ -347,6 +369,9 @@ class CommandHistoryRepository {
   }
 
   Future<int> count({String? connectionId}) => store.count(connectionId: connectionId);
+
+  /// How many commands each connection holds, for connections with any.
+  Future<Map<String, int>> countsByConnection() => store.countsByConnection();
 
   /// Deletes the history of one server. The key stays (other servers use
   /// it), so this deletes rows only.

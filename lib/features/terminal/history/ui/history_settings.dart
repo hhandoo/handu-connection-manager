@@ -10,6 +10,7 @@ import '../../../../domain/entities/entities.dart';
 import '../../../../shared/dialogs/app_dialogs.dart';
 import '../../../../shared/widgets/app_select.dart';
 import '../../../../shared/widgets/common.dart';
+import '../../../../shared/widgets/responsive.dart';
 import '../../../settings/confirm_owner.dart';
 import '../history_providers.dart';
 
@@ -17,10 +18,9 @@ import '../history_providers.dart';
 /// whenever the history changes.
 final commandHistoryCountsProvider = StreamProvider<Map<String?, int>>((ref) async* {
   final repo = ref.watch(commandHistoryProvider);
-  final ids = ref.watch(settingsProvider.select((s) => s.commandHistoryServers));
-  Future<Map<String?, int>> read() async {
-    return {null: await repo.count(), for (final id in ids) id: await repo.count(connectionId: id)};
-  }
+  // Every connection with commands, also one that no longer remembers: it
+  // stays listed so its history can be cleared on its own.
+  Future<Map<String?, int>> read() async => {null: await repo.count(), ...await repo.countsByConnection()};
 
   yield await read();
   await for (final _ in repo.changes) {
@@ -91,6 +91,35 @@ Future<bool> clearServerHistory(BuildContext context, WidgetRef ref, String conn
   return n != null;
 }
 
+/// Stops remembering commands on [connectionId]. When it already holds
+/// some, asks whether to delete them too; kept ones stay listed in
+/// Settings → Terminal, where they can be cleared later.
+Future<void> stopRemembering(BuildContext context, WidgetRef ref, String connectionId, String label, int count) async {
+  if (count == 0) return setServerHistory(ref, connectionId, on: false);
+  final choice = await showAppDialog<bool>(
+    context,
+    (ctx) => AppDialog(
+      title: 'Stop remembering commands on $label?',
+      icon: LucideIcons.history,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+        OutlineButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep them')),
+        DestructiveButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Delete them')),
+      ],
+      child: Text(
+        'New commands will not be remembered. $count command${count == 1 ? ' is' : 's are'} already remembered '
+        'for $label: delete ${count == 1 ? 'it' : 'them'} now, or keep ${count == 1 ? 'it' : 'them'} to search '
+        'until the day limit removes ${count == 1 ? 'it' : 'them'}. Kept commands stay listed here.',
+      ).small(),
+    ),
+  );
+  if (choice == null || !context.mounted) return;
+  await setServerHistory(ref, connectionId, on: false);
+  if (choice && context.mounted) {
+    await guarded(context, () => ref.read(commandHistoryProvider).clearConnection(connectionId));
+  }
+}
+
 /// Settings → Terminal: command history and suggestions.
 class TerminalProductivitySettings extends ConsumerStatefulWidget {
   const TerminalProductivitySettings({super.key});
@@ -144,7 +173,14 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
     final counts = ref.watch(commandHistoryCountsProvider).value ?? const <String?, int>{};
     final connections = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
     final byId = {for (final c in connections) c.id: c};
-    final servers = [for (final id in s.commandHistoryServers) ?byId[id]]
+    // Servers that remember commands, and those that stopped but still
+    // hold some: those stay reachable one server at a time.
+    final serverIds = {
+      ...s.commandHistoryServers,
+      for (final e in counts.entries)
+        if (e.key != null && e.value > 0) e.key!,
+    };
+    final servers = [for (final id in serverIds) ?byId[id]]
       ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final update = ref.read(settingsProvider.notifier).update;
     final total = counts[null] ?? 0;
@@ -259,12 +295,10 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                 ).xSmall().muted()
               else
                 for (final c in servers)
-                  SettingRow(
-                    title: c.name,
-                    description: '${counts[c.id] ?? 0} remembered',
-                    control: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: Space.sm),
+                    child: ActionRow(
+                      actions: [
                         GhostButton(
                           size: ButtonSize.small,
                           onPressed: (counts[c.id] ?? 0) == 0
@@ -272,13 +306,26 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                               : () => unawaited(clearServerHistory(context, ref, c.id, c.name)),
                           child: const Text('Clear'),
                         ),
-                        const SizedBox(width: Space.xs),
-                        OutlineButton(
-                          size: ButtonSize.small,
-                          onPressed: () => unawaited(setServerHistory(ref, c.id, on: false)),
-                          child: const Text('Stop remembering'),
-                        ),
+                        if (s.commandHistoryServers.contains(c.id)) ...[
+                          const SizedBox(width: Space.xs),
+                          OutlineButton(
+                            size: ButtonSize.small,
+                            onPressed: () => unawaited(stopRemembering(context, ref, c.id, c.name, counts[c.id] ?? 0)),
+                            child: const Text('Stop remembering'),
+                          ),
+                        ],
                       ],
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(c.name).small().medium(),
+                          Text(
+                            s.commandHistoryServers.contains(c.id)
+                                ? '${counts[c.id] ?? 0} remembered'
+                                : '${counts[c.id] ?? 0} remembered earlier · no longer remembering',
+                          ).xSmall().muted(),
+                        ],
+                      ),
                     ),
                   ),
               const SizedBox(height: Space.md),

@@ -187,7 +187,9 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
       );
     }
     final session = ref.watch(ansibleSessionProvider);
-    ref.listen(connectionsProvider, (_, _) => _replan());
+    // Group settings can change what a connection uses (its login, proxy or
+    // policy), so the plan follows the connections as they are used.
+    ref.listen(effectiveConnectionsProvider, (_, _) => _replan());
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -234,7 +236,9 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
 
   Widget _serversCard(bool busy) {
     final theme = Theme.of(context);
-    final all = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
+    // Shown as used (group settings applied); the runner resolves the stored
+    // ones itself.
+    final all = ref.watch(effectiveConnectionsProvider).value ?? const <ConnectionProfile>[];
     final q = _search.text.trim().toLowerCase();
     final list =
         all.where((c) => q.isEmpty || c.name.toLowerCase().contains(q) || c.host.toLowerCase().contains(q)).toList()

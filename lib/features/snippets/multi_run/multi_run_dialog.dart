@@ -6,13 +6,17 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/security/command_policy.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/services/snippet_template.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
+import '../../activity/activity_recorder.dart';
 import '../../remote/command_runner.dart';
+import '../../remote/remote_access.dart';
 import '../../remote/remote_providers.dart';
 import '../../settings/app_lock.dart';
 import '../snippet_runner.dart';
@@ -35,7 +39,11 @@ Future<void> runSnippetOnServers(BuildContext context, WidgetRef ref, CommandSni
   if (rendered == null || !context.mounted) return;
   final command = withoutControlCharacters(rendered).trim();
   if (command.isEmpty) return;
-  final connections = await ref.read(connectionRepositoryProvider).getAll();
+  // As they are used: a login, policy or address a server takes from its
+  // group is what the picker shows and what the run checks.
+  final connections = await ref
+      .read(targetResolverProvider)
+      .effectiveProfiles(await ref.read(connectionRepositoryProvider).getAll(), ref.read(settingsProvider));
   final groups = await ref.read(groupRepositoryProvider).getAll();
   if (!context.mounted) return;
   if (connections.isEmpty) {
@@ -70,22 +78,47 @@ MultiRunService buildMultiRunService(
   required CommandSnippet snippet,
   required String command,
   required MultiRunChoice choice,
-}) {
-  final access = ref.read(remoteAccessProvider);
-  final repo = ref.read(connectionRepositoryProvider);
-  return MultiRunService(
-    snippetName: snippet.name,
-    template: command,
-    profiles: choice.profiles,
-    elevation: choice.elevation,
-    activity: ref.read(activityRecorderProvider),
-    loadProfile: repo.getById,
-    connect: (profile) async {
-      final lease = await access.lease(profile);
-      return MultiRunLink(lease.runner, lease.release);
-    },
-  );
-}
+}) => wireMultiRunService(
+  snippetName: snippet.name,
+  command: command,
+  choice: choice,
+  access: ref.read(remoteAccessProvider),
+  loadStored: ref.read(connectionRepositoryProvider).getById,
+  loadEffective: ref.read(effectiveProfileLoaderProvider),
+  activity: ref.read(activityRecorderProvider),
+);
+
+/// [buildMultiRunService] without Riverpod.
+///
+/// [choice] holds the servers as they are used (group settings applied):
+/// their policy, name, address and user are what the run checks and fills
+/// in. Just before a command is sent, the policy is checked again with
+/// [loadEffective]. The connection is opened from the server as stored
+/// ([loadStored]): [RemoteAccess] resolves it with its group settings, so the
+/// login, jump hosts and proxy are the group's where it gives them. A shared
+/// connection carries neither agent forwarding nor environment variables.
+MultiRunService wireMultiRunService({
+  required String snippetName,
+  required String command,
+  required MultiRunChoice choice,
+  required RemoteAccess access,
+  required Future<ConnectionProfile?> Function(String id) loadStored,
+  required Future<ConnectionProfile?> Function(String id) loadEffective,
+  ActivityRecorder? activity,
+}) => MultiRunService(
+  snippetName: snippetName,
+  template: command,
+  profiles: choice.profiles,
+  elevation: choice.elevation,
+  activity: activity,
+  loadProfile: loadEffective,
+  connect: (profile) async {
+    final stored = await loadStored(profile.id);
+    if (stored == null) throw AppException(FailureKind.notFound, '${profile.name} is no longer saved.');
+    final lease = await access.lease(stored);
+    return MultiRunLink(lease.runner, lease.release);
+  },
+);
 
 /// Picks the servers to run on.
 class MultiRunPicker extends StatefulWidget {
@@ -155,19 +188,19 @@ class _MultiRunPickerState extends State<MultiRunPicker> {
     final visible = _visible;
     final tooMany = _selected.length > MultiRunService.maxTargets;
     final groups = [...widget.groups]..sort((a, b) => _tree.path(a.id).compareTo(_tree.path(b.id)));
+    final count = Text(
+      tooMany
+          ? 'At most ${MultiRunService.maxTargets} servers at once.'
+          : '${_selected.length} server${_selected.length == 1 ? '' : 's'} chosen',
+    ).xSmall().muted();
     return AppDialog(
       title: 'Run "${widget.snippet.name}" on…',
       subtitle: 'Choose the servers. Nothing runs until you confirm on the next step.',
       icon: LucideIcons.play,
       width: 640,
       actions: [
-        Expanded(
-          child: Text(
-            tooMany
-                ? 'At most ${MultiRunService.maxTargets} servers at once.'
-                : '${_selected.length} server${_selected.length == 1 ? '' : 's'} chosen',
-          ).xSmall().muted(),
-        ),
+        // On a phone the actions wrap, where Expanded cannot be used.
+        if (Layout.isPhone(context)) count else Expanded(child: count),
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         PrimaryButton(
           onPressed: _selected.isEmpty || tooMany

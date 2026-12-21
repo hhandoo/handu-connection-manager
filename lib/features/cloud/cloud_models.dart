@@ -1,3 +1,8 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:pointycastle/export.dart' as pc;
+
 import '../../core/platform/external_tool.dart';
 import '../../core/security/validators.dart';
 
@@ -105,13 +110,22 @@ class CloudServer {
     this.privateDns,
     this.defaultUser,
     this.tags = const [],
+    this.shownId,
   });
 
   final CloudProvider provider;
 
-  /// The provider's id for the server (`i-0abc…`, a droplet number, an
-  /// Azure resource id).
+  /// The provider's id for the server (`i-0abc…`, a droplet number). For
+  /// Azure, the resource group and name after a pseudonym of the
+  /// subscription ([CloudPseudonym]), so the subscription id itself is
+  /// never saved.
   final String id;
+
+  /// The id to show when it differs from [id] (Azure: `resource-group/name`).
+  final String? shownId;
+
+  /// The id to show and to write in a connection's description.
+  String get displayId => shownId ?? id;
   final String name;
   final String region;
 
@@ -162,4 +176,15 @@ class CloudListing {
 
   /// More than [CloudParsers.maxServers] were listed; the rest were dropped.
   final bool truncated;
+}
+
+/// A short, stable stand-in for an account id (an Azure subscription), so
+/// servers and listings can be told apart without saving the id itself:
+/// the first 12 hex digits of its SHA-256. A subscription id is a random
+/// UUID, so the pseudonym does not give it away.
+abstract final class CloudPseudonym {
+  static String of(String accountId) {
+    final digest = pc.SHA256Digest().process(Uint8List.fromList(utf8.encode(accountId.trim().toLowerCase())));
+    return 'sub-${[for (final b in digest.take(6)) b.toRadixString(16).padLeft(2, '0')].join()}';
+  }
 }

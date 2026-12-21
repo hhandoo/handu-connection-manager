@@ -2,7 +2,8 @@ import '../../domain/entities/entities.dart';
 import 'cloud_models.dart';
 
 /// Metadata keys saved on imported connections. Provenance only: no
-/// account id, ARN or key is ever saved.
+/// account id, ARN or key is ever saved. An Azure subscription is named by
+/// [CloudPseudonym] only.
 abstract final class CloudMetadata {
   static const provider = 'cloud.provider';
   static const id = 'cloud.id';
@@ -10,10 +11,15 @@ abstract final class CloudMetadata {
 
   /// The profile, context or subscription and the region the server was
   /// listed with (`profile@region`; either may be empty). Only servers from
-  /// the same listing are reported as missing from it.
+  /// the same listing are reported as missing from it. A subscription
+  /// typed for Azure is saved as its pseudonym.
   static const source = 'cloud.source';
 
-  static String sourceOf(String scope, String region) => '$scope@$region';
+  static String sourceOf(CloudProvider provider, String scope, String region) {
+    final s = scope.trim();
+    final shown = provider == CloudProvider.azure && s.isNotEmpty ? CloudPseudonym.of(s) : scope;
+    return '$shown@$region';
+  }
 
   static bool isCloudKey(String key) => key.startsWith('cloud.');
 

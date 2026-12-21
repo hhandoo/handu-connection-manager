@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/errors/app_exception.dart';
@@ -36,6 +38,7 @@ class AnsibleSessionState {
 class AnsibleSession extends Notifier<AnsibleSessionState> {
   static const maxLines = 20000;
   CancellationToken? _cancel;
+  Completer<void>? _finished;
 
   @override
   AnsibleSessionState build() => const AnsibleSessionState();
@@ -46,6 +49,7 @@ class AnsibleSession extends Notifier<AnsibleSessionState> {
   Future<AnsibleRunResult?> start(AnsiblePlan plan, AnsibleOptions options, {required PassphrasePrompt ask}) async {
     if (state.running) return null;
     final cancel = _cancel = CancellationToken();
+    final finished = _finished = Completer<void>();
     state = AnsibleSessionState(running: true, plan: plan, options: options);
     final buffer = <ProcessLine>[];
     var dropped = 0;
@@ -103,11 +107,24 @@ class AnsibleSession extends Notifier<AnsibleSessionState> {
       return null;
     } finally {
       if (identical(_cancel, cancel)) _cancel = null;
+      if (identical(_finished, finished)) _finished = null;
+      finished.complete();
     }
   }
 
   /// Stops the run: ansible-playbook and everything it started.
   void stop() => _cancel?.cancel();
+
+  /// Stops the run, if any, and returns once ansible-playbook and the
+  /// programs it started are stopped and the run folder (inventory, keys'
+  /// public halves, private agent socket) is removed. For the app closing:
+  /// a playbook left running would lose its agent halfway through.
+  Future<void> shutdown() async {
+    final finished = _finished;
+    if (finished == null) return;
+    stop();
+    await finished.future;
+  }
 
   void clear() {
     if (!state.running) state = const AnsibleSessionState();

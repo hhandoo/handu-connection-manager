@@ -12,9 +12,11 @@ servers you tell it to, and to GitHub once a day to check for a new version
 lists every network call in the code.
 
 **Where are my passwords stored?**
-In your operating system's credential store (Windows Credential Manager, macOS
-Keychain, GNOME Keyring or KWallet, Android Keystore), never in the app's
-database or in a plain file. See [SECURITY.md](../SECURITY.md).
+In your operating system's credential store: the macOS Keychain, the Secret
+Service on Linux (GNOME Keyring, KWallet, KeePassXC), Android storage
+encrypted with a key in the Android Keystore, and on Windows a file encrypted
+with DPAPI for your Windows account. Never in the app's database or in a
+plain file. See [SECURITY.md](../SECURITY.md).
 
 **Can I sync my servers between computers?**
 Not automatically: there is no cloud. Export from one computer (Settings →
@@ -28,8 +30,23 @@ reads your `~/.ssh/known_hosts`. On the desktop the app can also use your
 running SSH agent.
 
 **Does it support Telnet, RDP, VNC or serial?**
-Not yet: the app is SSH and SFTP today. The [roadmap](project/IMPLEMENTATION_ROADMAP.md)
-lists what's planned.
+Telnet and serial, yes, since 0.4.0 (serial on Windows, macOS and Linux, not
+Android yet): see [Telnet and serial connections](USER_GUIDE.md#telnet-and-serial-connections).
+RDP, VNC, Mosh and a local terminal are not built yet. The
+[roadmap](project/IMPLEMENTATION_ROADMAP.md) lists what's planned.
+
+**Why is Telnet marked as not encrypted?**
+Because it isn't: everything typed on a Telnet line, passwords included,
+crosses the network as plain text. Use it only for devices that offer
+nothing else, on a network you trust, or set the Telnet connection to go
+through an SSH server close to the device so that only the last hop is
+unencrypted.
+
+**Does it remember the commands I type?**
+Not unless you ask. Command history is off by default; when you turn it on
+for a server, commands are kept encrypted on this device, never in backups,
+and never from password prompts, full-screen programs, Telnet or serial
+lines. See [Command history](USER_GUIDE.md#command-history).
 
 **Does the server monitor need an agent on the server?**
 No. It reads standard Linux files (`/proc`, `df`) over your SSH connection,
@@ -68,6 +85,34 @@ servers) from its default of 30 seconds, for example to 15 seconds.
 Yes: set **Jump host** in the connection's editor. Jump hosts can be chained,
 and imported from `ProxyJump` lines.
 
+**Can I connect through a SOCKS or HTTP proxy, or Tor?**
+Yes: add the proxy in Settings → Network and choose it under **Proxy** in the
+connection's editor. If the proxy is down, the connection fails instead of
+going direct.
+
+**My proxy only allows port 443**
+Many HTTP proxies only connect to port 443. The proxy decides this, not the
+app: make the SSH server (or a jump host) listen on 443 too, or use a SOCKS5
+proxy.
+
+**An environment variable isn't set on the server**
+The server must allow it: OpenSSH only accepts the names listed in
+`AcceptEnv` in `/etc/ssh/sshd_config`. The terminal shows a notice when the
+server refuses one. Variables are sent to terminals only, not to the
+commands the app runs by itself.
+
+**My security key is never asked to be touched**
+The app signs with a FIDO2 key through your SSH agent only. Check that an
+agent is running and that the key is loaded (`ssh-add -l` lists it; add it
+with `ssh-add` or `ssh-add -K`), that the agent supports FIDO keys (on macOS
+the built-in one does not), and that the connection signs in with **SSH
+agent**. The app waits 60 seconds for the touch.
+
+**Is agent forwarding safe?**
+Only with servers you trust: while you are connected, the server's root user
+can use your keys. Choose **Ask before each use** so that each key needs your
+OK, and check Activity, which records every signature.
+
 ## Terminal
 
 **Ctrl+C, Ctrl+W or Ctrl+R don't do what the app does / do what the shell does**
@@ -100,9 +145,24 @@ The app needs a Secret Service keyring: GNOME Keyring, KWallet or KeePassXC.
 Install one, make sure it's unlocked, and restart the app. The app never falls
 back to saving secrets in a plain file.
 
-**The app doesn't start on Ubuntu 22.04 / Debian 12**
-The released builds need glibc 2.38 or newer. Build the app from source on
-that system ([DEVELOPMENT.md](DEVELOPMENT.md)).
+**The app doesn't start on an older distribution**
+The released builds need glibc 2.35 or newer (Ubuntu 22.04, Debian 12, Fedora
+36 and later). On anything older, build the app from source on that system
+([DEVELOPMENT.md](DEVELOPMENT.md)).
+
+**Opening a serial port says "permission denied"**
+Add your user to the group that owns the port, usually `dialout` (`uucp` on
+Arch): `sudo usermod -aG dialout $USER`, then log out and in again.
+
+**Why is there no fingerprint unlock on Linux?**
+Linux has no standard fingerprint prompt that apps can use, so biometric
+unlock is offered on macOS (Touch ID), Windows (Windows Hello) and Android
+only. The passphrase works everywhere.
+
+**handulink:// links don't open the app**
+Turn links on in Settings → Integrations → Launch links. They need the
+`.deb` or `.rpm` package, which registers the link type; an AppImage or the
+`.tar.gz` do not.
 
 **The AppImage doesn't start**
 Make it executable (`chmod +x`), and install FUSE 2 if your system lacks it
@@ -125,6 +185,13 @@ Control** is on and blocks all unsigned programs; see
 **The SSH agent option doesn't find my keys**
 The app uses the Windows OpenSSH agent. Start the **OpenSSH Authentication
 Agent** service and add your keys with `ssh-add`.
+
+**Can I use Ansible on Windows?**
+No: Ansible itself does not run on Windows. Use it from WSL or a Linux server.
+
+**Windows Hello accepts my PIN, not only my face or fingerprint**
+That is how Windows Hello works for apps: it always accepts the Hello PIN.
+The app passphrase is still needed once after every start.
 
 ## Android
 

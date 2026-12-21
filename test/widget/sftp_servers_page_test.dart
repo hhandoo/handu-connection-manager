@@ -49,6 +49,43 @@ void main() {
     await finish(tester, env);
   });
 
+  testApp('editing an SFTP server keeps its proxy and agent key, and shows the proxy', (tester) async {
+    final env = await pumpApp(
+      tester,
+      location: '/sftp/servers',
+      before: (env) async {
+        await env.proxies.upsert(
+          NetworkProxy(id: 'px', name: 'Tor', host: '127.0.0.1', port: 9050, createdAt: at, updatedAt: at),
+        );
+        await env.sftpProfiles.upsert(
+          SftpProfile(
+            id: 'a',
+            name: 'Media',
+            host: 'a.example.com',
+            username: 'u',
+            authMethod: AuthMethod.agent,
+            proxyId: 'px',
+            agentKeyFingerprint: 'SHA256:abc',
+            createdAt: at,
+            updatedAt: at,
+          ),
+        );
+      },
+    );
+    await tester.tap(find.byType(MenuIconButton).last);
+    await settle(tester);
+    await tester.tap(find.text('Edit…'));
+    await settle(tester);
+    expect(inDialog(find.text('Proxy')), findsOneWidget);
+    expect(inDialog(find.text('Tor · socks5://127.0.0.1:9050')), findsOneWidget);
+    await tester.tap(inDialog(find.text('Save')));
+    await settle(tester);
+    expect(find.byType(AppDialog), findsNothing);
+    final saved = (await tester.runAsync(env.sftpProfiles.getAll))!.single;
+    expect((saved.proxyId, saved.agentKeyFingerprint), ('px', 'SHA256:abc'));
+    await finish(tester, env);
+  });
+
   testApp('the empty page\'s two buttons are stacked, centred and the same width', (tester) async {
     final env = await pumpApp(tester, location: '/sftp/servers');
     Rect button<T extends Widget>(String label) => tester.getRect(

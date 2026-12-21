@@ -412,6 +412,7 @@ final backupServiceProvider = Provider<BackupService>(
     proxies: ref.watch(networkProxyRepositoryProvider),
     groupSettings: ref.watch(groupSettingsRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
+    appSettings: () => ref.read(settingsProvider),
   ),
 );
 

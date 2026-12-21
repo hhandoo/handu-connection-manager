@@ -298,5 +298,42 @@ void main() {
       expect(text, isNot(contains('never-written')));
       expect(text, contains('CertificateFile /home/me/.ssh/id_ed25519-cert.pub'));
     });
+
+    test('a host behind a proxy refuses to connect instead of going direct', () {
+      final proxy = NetworkProxy(
+        id: 'px',
+        name: 'Tor\n    ProxyCommand touch /tmp/pwned',
+        host: '127.0.0.1',
+        port: 9050,
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+      final profiles = [
+        profile('bastion').copyWith(proxyId: () => 'px'),
+        profile('web', jump: 'bastion'),
+        profile('db', jump: 'bastion').copyWith(proxyId: () => 'px'),
+        profile('plain'),
+      ];
+      final text = SshConfigExporter.export(profiles, const [], proxies: [proxy]);
+      List<String> block(String alias) {
+        final lines = text.split('\n');
+        final start = lines.indexOf('Host $alias');
+        final end = lines.indexWhere((l) => l.startsWith('Host '), start + 1);
+        return lines.sublist(start + 1, end < 0 ? lines.length : end).map((l) => l.trim()).toList();
+      }
+
+      for (final alias in ['bastion', 'db']) {
+        final b = block(alias);
+        expect(b, contains('ProxyCommand false'), reason: alias);
+        final jump = b.indexWhere((l) => l.startsWith('ProxyJump'));
+        if (jump >= 0) expect(b.indexOf('ProxyCommand false'), lessThan(jump), reason: 'the first one wins');
+      }
+      expect(block('plain').where((l) => l.startsWith('ProxyCommand')), isEmpty);
+      // Jumping through a refusing host fails too, so web is never reached directly.
+      expect(block('web'), contains('ProxyJump bastion'));
+      // The proxy's name cannot start a directive.
+      expect(text.split('\n').where((l) => l.trim().startsWith('ProxyCommand touch')), isEmpty);
+      expect(SshConfigExporter.proxiedNames(profiles), ['bastion', 'db']);
+    });
   });
 }

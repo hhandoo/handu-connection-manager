@@ -26,7 +26,8 @@ class DashboardPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final connectionsRead = ref.watch(connectionsProvider);
+    // As used: a group's user, port and environment tag show here too.
+    final connectionsRead = ref.watch(effectiveConnectionsProvider);
     final connections = connectionsRead.value ?? const <ConnectionProfile>[];
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final history = ref.watch(recentHistoryProvider).value ?? const <SessionHistoryEntry>[];

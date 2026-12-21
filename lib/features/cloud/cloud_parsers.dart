@@ -196,16 +196,30 @@ abstract final class CloudParsers {
   }
 
   static CloudServer? _azure(Map<String, Object?> m) {
-    // A resource id: /subscriptions/…/virtualMachines/name.
+    // A resource id: /subscriptions/…/resourceGroups/rg/providers/…/virtualMachines/name.
+    // The subscription id in it is never kept: the saved id names it by a
+    // pseudonym only.
     final rawId = m['id'];
     if (rawId is! String || rawId.length > 512 || !RegExp(r'^/[A-Za-z0-9._/()-]+$').hasMatch(rawId)) return null;
+    final parts = rawId.split('/').where((p) => p.isNotEmpty).toList();
+    String? after(String key) {
+      final i = parts.indexWhere((p) => p.toLowerCase() == key);
+      return i >= 0 && i + 1 < parts.length ? parts[i + 1] : null;
+    }
+
+    final subscription = after('subscriptions');
+    final group = after('resourcegroups');
+    final vmName = parts.isEmpty ? null : parts.last;
+    if (subscription == null || group == null || vmName == null) return null;
+    final shown = '$group/$vmName';
     String? first(Object? v) => v is String ? address(v.split(',').first.trim()) : null;
     final user = text(_map(m['osProfile'])?['adminUsername'], max: 64);
     final tagMap = _map(m['tags']);
     return CloudServer(
       provider: CloudProvider.azure,
-      id: rawId,
-      name: text(m['name']) ?? rawId.split('/').last,
+      id: '${CloudPseudonym.of(subscription)}/${shown.toLowerCase()}',
+      shownId: shown,
+      name: text(m['name']) ?? vmName,
       region: text(m['location'], max: 64) ?? '',
       state: text(m['powerState'], max: 32) ?? '',
       publicIp: first(m['publicIps']),

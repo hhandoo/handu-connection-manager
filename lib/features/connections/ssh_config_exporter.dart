@@ -22,7 +22,24 @@ class SshConfigExporter {
     return '"${clean.replaceAll(r'\', r'\\').replaceAll('"', r'\"')}"';
   }
 
-  static String export(List<ConnectionProfile> profiles, List<SshKeyMetadata> keys) {
+  /// The names of [profiles] that go through a saved proxy. ssh_config has
+  /// no form for the app's proxies, so their Host blocks refuse to connect
+  /// (see [export]); the export dialog lists them.
+  static List<String> proxiedNames(List<ConnectionProfile> profiles) => [
+    for (final p in profiles)
+      if (p.proxyId != null) p.name,
+  ];
+
+  /// [profiles] as Host blocks. A connection that goes through a saved
+  /// proxy (its own or its group's) gets `ProxyCommand false` before any
+  /// other route line, so `ssh <alias>` fails instead of connecting
+  /// directly, with the proxy named in a comment for the user to set up
+  /// themselves. Jumping through such a host fails the same way.
+  static String export(
+    List<ConnectionProfile> profiles,
+    List<SshKeyMetadata> keys, {
+    List<NetworkProxy> proxies = const [],
+  }) {
     final byId = {for (final p in profiles) p.id: p};
     final aliases = <String, String>{};
     final used = <String>{};
@@ -46,6 +63,18 @@ class SshConfigExporter {
         ..writeln('    HostName ${_value(p.host)}')
         ..writeln('    User ${_value(p.username)}');
       if (p.port != 22) b.writeln('    Port ${p.port}');
+      if (p.proxyId case final proxyId?) {
+        final proxy = proxies.where((x) => x.id == proxyId).firstOrNull;
+        final named = proxy == null
+            ? 'a saved proxy'
+            : 'the ${proxy.type.label} proxy "${_value(proxy.name)}" at ${_value(proxy.host)}:${proxy.port}';
+        b
+          ..writeln('    # handuLINK connects to this host through $named.')
+          ..writeln('    # The proxy was not exported: set it up yourself and replace the next line,')
+          ..writeln('    # for example with: ProxyCommand nc -X 5 -x <proxy host>:<port> %h %p')
+          ..writeln('    # Until then ssh refuses to connect rather than connect directly.')
+          ..writeln('    ProxyCommand false');
+      }
       final jump = p.jumpHostId != null ? aliases[p.jumpHostId] : (p.proxyJump.isEmpty ? null : p.proxyJump);
       if (jump != null && (p.jumpHostId == null || byId.containsKey(p.jumpHostId))) {
         b.writeln('    ProxyJump ${_value(jump)}');

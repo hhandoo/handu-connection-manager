@@ -114,6 +114,9 @@ class AnsibleExclusion {
 }
 
 /// A connection as resolved for the run: its target, or why it has none.
+/// [profile] is the connection as it is used, its group settings applied
+/// (see `AnsibleRunner.plan`): its execution policy and environment tag
+/// are the effective ones.
 class AnsibleCandidate {
   const AnsibleCandidate(this.profile, {this.target, this.error});
   final ConnectionProfile profile;

@@ -248,6 +248,18 @@ class SshTargetResolver {
     return _settings.resolve(profile, groups: ctx.groups, defaults: ctx.defaults, appDefaults: settings);
   }
 
+  /// [effectiveProfile] for each of [profiles] (as stored), loading the
+  /// group tree once. Resolving is idempotent, so [resolve] gives the same
+  /// target for one of these as for the stored profile: a variable taken
+  /// from a group keeps the group's scope (it is known by its id).
+  Future<List<ConnectionProfile>> effectiveProfiles(List<ConnectionProfile> profiles, AppSettings settings) async {
+    if (profiles.isEmpty) return const [];
+    final ctx = await _ResolveContext.load(_groups, _groupSettings, null);
+    return [
+      for (final p in profiles) _settings.resolve(p, groups: ctx.groups, defaults: ctx.defaults, appDefaults: settings),
+    ];
+  }
+
   /// A saved SFTP server. Its jump host, if any, is an SSH connection whose
   /// own jump hosts come first. SFTP records take no group settings.
   Future<SshTarget> resolveSftp(SftpProfile profile, AppSettings settings) async {

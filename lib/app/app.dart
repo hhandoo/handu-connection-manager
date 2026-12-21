@@ -11,6 +11,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../core/logging/app_logger.dart';
 import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
+import '../features/ansible/ansible_session.dart';
 import '../features/launch/launch_links.dart';
 import '../features/settings/app_lock.dart';
 import '../core/platform/app_window.dart';
@@ -89,7 +90,10 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     final manager = ref.read(connectionManagerProvider);
     _log.event('Closing', {'connections': manager.active.length});
     try {
-      await manager.shutdownAll().timeout(const Duration(milliseconds: 600));
+      // An Ansible run is stopped too: ansible-playbook would otherwise go on
+      // without the app's agent and leave hosts half-changed.
+      await Future.wait([manager.shutdownAll(), ref.read(ansibleSessionProvider.notifier).shutdown()])
+          .timeout(const Duration(milliseconds: 600));
     } on Object catch (e) {
       _log.warn('Shutting down did not finish', error: e);
     }

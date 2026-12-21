@@ -30,7 +30,8 @@ taken from the schema dump `drift_schemas/drift_schema_v4.json`.
 No password, private key, passphrase or token is written to this database.
 `credentials.secret_ref`, `ssh_keys.private_key_ref` and
 `ssh_keys.passphrase_ref` name entries in the operating system's credential
-store (Keychain, Credential Manager, Secret Service, Android Keystore), which
+store (macOS Keychain, a DPAPI-encrypted file on Windows, Secret Service, Android
+Keystore-encrypted storage), which
 `CredentialVault` reads and writes. Activity events and job logs are redacted
 before they are written (`redact`, `redactKnown`): known token and key
 formats, `password=`-style pairs and the literal secrets the caller passes are

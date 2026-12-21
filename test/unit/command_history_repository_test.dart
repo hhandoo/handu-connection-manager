@@ -288,6 +288,48 @@ void main() {
   });
 
   group('filter', () {
+    test('common command-line password forms are skipped', () {
+      for (final c in [
+        'docker login -u me -p hunter2',
+        'podman login --password hunter2 quay.io',
+        'echo hunter2 | sudo -S ls',
+        'sudo -kS apt update',
+        "CREATE USER u IDENTIFIED BY 'hunter2';",
+        "ALTER USER root IDENTIFIED BY 'hunter2';",
+        'redis-cli -a hunter2',
+        'ldapsearch -x -D cn=admin -w hunter2',
+        'mongo -u admin -p hunter2',
+        'mongosh --password hunter2',
+        'openssl enc -aes-256-cbc -k hunter2 -in a',
+        'smbclient //h/s -U user%hunter2',
+        'net user bob hunter2',
+        'vault login s.abcdefghijklmnop',
+        'mysql -phunter2',
+        'sshpass -p hunter2 ssh host',
+      ]) {
+        expect(HistoryFilter.skipReason(c, const []), 'looks like it holds a secret', reason: c);
+      }
+    });
+
+    test('ordinary commands are kept', () {
+      for (final c in [
+        'mkdir -p /tmp/a',
+        'ssh -p 2222 host',
+        'docker ps -a',
+        'docker login registry.example.com',
+        'sudo apt update',
+        'sudo -i',
+        'redis-cli ping',
+        'net user',
+        'vault login -method=oidc',
+        'openssl x509 -in cert.pem -noout -text',
+        'git log -p',
+        'ls -la',
+      ]) {
+        expect(HistoryFilter.skipReason(c, const []), isNull, reason: c);
+      }
+    });
+
     test('patterns', () {
       expect(HistoryFilter.matches('ls', 'ls'), isTrue);
       expect(HistoryFilter.matches('ls', 'ls -la'), isTrue);

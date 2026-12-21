@@ -16,6 +16,8 @@ class _Echo {
   _Echo._(this._server) {
     _server.listen((s) {
       _open.add(s);
+      // A write racing the other end's close fails here, not in the test.
+      s.done.ignore();
       s.add(utf8.encode('HELLO\n'));
       s.listen(s.add, onDone: s.destroy, onError: (Object _) => s.destroy());
     });
@@ -244,10 +246,27 @@ void main() {
         port: echo.port,
         timeout: timeout,
       );
-      expect(await _readLine(s), 'HELLO\n');
+      // One listener for the whole exchange: cancelling it after the banner
+      // would shut the socket's reading side while the echo is on its way.
+      final received = <int>[];
+      final more = StreamController<void>.broadcast();
+      final sub = s.stream.listen((chunk) {
+        received.addAll(chunk);
+        more.add(null);
+      });
+      Future<void> until(String text) async {
+        while (utf8.decode(received, allowMalformed: true) != text) {
+          await more.stream.first.timeout(timeout);
+        }
+      }
+
+      await until('HELLO\n');
       s.sink.add(utf8.encode('ping'));
+      await until('HELLO\nping');
       expect(relay.requests.single.headers['host'], '127.0.0.1:${echo.port}');
       expect(relay.requests.single.headers.containsKey('proxy-authorization'), isFalse);
+      await sub.cancel();
+      await more.close();
       s.destroy();
     });
 

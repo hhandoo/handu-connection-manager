@@ -1,5 +1,51 @@
 # handuLINK 0.4.0 feature plan
 
+## Status (merged on dev, not yet released)
+
+**Shipped in 0.4.0:** schema v4; proxies (SOCKS5, HTTP CONNECT; fail
+closed); agent forwarding (Off / Ask / On, signatures in Activity); agent key
+pinning; environment variables (secret values in the credential store);
+SSH certificates (pasted or file, re-read each connection); FIDO2 keys
+through ssh-agent; group settings with the resolver, impact check and safe
+group delete; biometric unlock after the passphrase; encrypted opt-in
+command history; autocomplete; snippet multi-run (Mode B: run on saved
+servers and collect output); Telnet (direct or through SSH); serial on
+Windows, macOS and Linux; cloud import through aws, doctl and az; the
+Ansible runner (Linux and macOS, no PTY); launch links (`--open` on desktop,
+`handulink://` on Linux and Windows); the manual Build check workflow and the
+Linux glibc 2.35 floor.
+
+**Dropped by owner decision:** local terminal, Mosh and `handu_pty` (no
+native PTY); Android USB serial.
+
+**Deferred or not done:**
+
+- Multi-run Mode A (typing a snippet into several open terminals) and a file
+  export of multi-run results; the autocomplete key (Ctrl+Space) is not in
+  the rebindable keymap.
+- `handulink://` links on macOS and Android (need a URL-event plugin);
+  single-instance forwarding, so a link opened while the app runs starts a
+  second copy, which still asks before opening anything.
+- Ansible on Windows; Ansible vault and become passwords; "Refresh from
+  cloud" on an imported group (importing again does the same through the
+  preview).
+- A group cannot say "no proxy" to override its parent's proxy, and a
+  deleted terminal profile set by a group falls through to the parent.
+- Security keys are not in backups. Environment variables go to interactive
+  shells only, not exec channels (owner to confirm). "Reconnect to apply"
+  opens a new tab instead of reconnecting the old one in place.
+- Per-server "Remember commands" lives in the settings JSON, not a schema
+  column, and is set from the terminal and Settings, not the connection
+  editor.
+- Never run on real hardware or systems: FIDO2 keys, Windows and macOS
+  serial I/O, the native Android, macOS and Windows biometric code,
+  Windows and macOS agent forwarding, real proxies, CA-issued RSA
+  certificates against older servers, real cloud accounts, Ansible on macOS,
+  `handulink://` registration on installed packages, and the Build check
+  workflow itself on GitHub. Each track's manual checks list what to try
+  before release.
+- PRODUCT_VISION and FEATURE_MATRIX are not updated for these features yet.
+
 ## Owner decisions (these override anything below)
 
 - **Cloud:** import servers only through the installed, signed-in `aws`, `doctl` and `az` CLIs; desktop only; the app stores no cloud keys.

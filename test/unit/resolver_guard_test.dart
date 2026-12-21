@@ -39,6 +39,14 @@ void main() {
     'lib/features/server_monitoring/server_monitor.dart',
     // Resolves its choices with resolveConnections.
     'lib/features/server_monitoring/ui/watch_dialog.dart',
+    // Given effective profiles by AnsibleRunner.plan (effectiveProfiles; the
+    // stored ones go to SshTargetResolver.resolve).
+    'lib/features/ansible/ansible_plan.dart',
+    // Given effective profiles by runSnippetOnServers (effectiveProfiles) and
+    // checked again with effectiveProfileLoaderProvider; the picker and the
+    // confirmation show those.
+    'lib/features/snippets/multi_run/multi_run_service.dart',
+    'lib/features/snippets/multi_run/multi_run_dialog.dart',
     // SFTP records take no group settings.
     'lib/features/sftp/ui/sftp_editor.dart',
   };

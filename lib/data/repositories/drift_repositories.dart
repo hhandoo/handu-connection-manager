@@ -1188,6 +1188,16 @@ class DriftCommandHistoryStore implements CommandHistoryStore {
     return (await query.getSingle()).read(n) ?? 0;
   }
 
+  @override
+  Future<Map<String, int>> countsByConnection() async {
+    final n = _db.commandHistory.id.count();
+    final id = _db.commandHistory.connectionId;
+    final query = _db.selectOnly(_db.commandHistory)
+      ..addColumns([id, n])
+      ..groupBy([id]);
+    return {for (final row in await query.get()) ?row.read(id): row.read(n) ?? 0};
+  }
+
   /// Runs [delete] with SQLite's secure_delete on, so the deleted rows'
   /// bytes are overwritten with zeros in the database file rather than left
   /// in free pages, then checkpoints the write-ahead log so the old pages do

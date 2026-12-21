@@ -100,12 +100,16 @@ class AnsibleRunner {
   ToolLookup locate() => locator.locate(ExternalTool.ansiblePlaybook);
 
   /// Works out which of [profiles] the run reaches, and why the others are
-  /// left out.
+  /// left out. [profiles] are the connections as stored: each is resolved
+  /// here, so what a group gives it (login, jump host, proxy, execution
+  /// policy, environment tag) decides whether and how it takes part.
   Future<AnsiblePlan> plan(List<ConnectionProfile> profiles, AppSettings settings, {required bool checkMode}) async {
     final candidates = <AnsibleCandidate>[];
-    for (final profile in profiles) {
+    final effective = await resolver.effectiveProfiles(profiles, settings);
+    for (final (i, stored) in profiles.indexed) {
+      final profile = effective[i];
       try {
-        candidates.add(AnsibleCandidate(profile, target: await resolver.resolve(profile, settings)));
+        candidates.add(AnsibleCandidate(profile, target: await resolver.resolve(stored, settings)));
       } on Object catch (e) {
         candidates.add(AnsibleCandidate(profile, error: AppException.from(e).message));
       }

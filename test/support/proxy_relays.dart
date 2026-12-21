@@ -117,6 +117,9 @@ abstract class _Relay {
   void _accept(Socket client) {
     accepted++;
     _open.add(client);
+    // A write racing the other end's close (a test ending while bytes are
+    // relayed) fails the write, not the test.
+    client.done.ignore();
     unawaited(_handle(client, _Reader(client)).catchError((Object _) => client.destroy()));
   }
 
@@ -127,6 +130,7 @@ abstract class _Relay {
     try {
       final upstream = await Socket.connect(host, port, timeout: const Duration(seconds: 5));
       _open.add(upstream);
+      upstream.done.ignore();
       return upstream;
     } on SocketException {
       return null;

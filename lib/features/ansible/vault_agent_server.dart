@@ -210,11 +210,24 @@ class VaultAgentServer {
     }
     final pass = _passThrough;
     if (pass != null && _passedBlobs.contains(_hex(blob))) {
+      // The user's own agent would sign with SHA-1 for an RSA key when
+      // neither SHA-2 flag is set: refused here as for the app's keys.
+      if (_isRsa(blob) && flags & 6 == 0) return Uint8List.fromList([_failure]);
       final reply = await pass.client.forwardRaw(message);
       if (reply.isNotEmpty && reply[0] == _signResponse) _signatures++;
       return reply;
     }
     return Uint8List.fromList([_failure]);
+  }
+
+  /// Whether [blob] is an RSA key or RSA certificate.
+  static bool _isRsa(Uint8List blob) {
+    try {
+      final type = String.fromCharCodes(_Reader(blob, 0).string());
+      return type == 'ssh-rsa' || type == 'ssh-rsa-cert-v01@openssh.com';
+    } on FormatException {
+      return false;
+    }
   }
 
   /// The encoded signature, or null when [flags] ask for SHA-1 RSA.

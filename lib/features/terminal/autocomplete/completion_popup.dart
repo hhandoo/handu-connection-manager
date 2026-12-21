@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/semantics.dart' show SemanticsService;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -100,15 +101,69 @@ Future<void> acceptCompletion(BuildContext context, CompletionController c, {Com
 
 /// The list, drawn under the cursor (or above it near the bottom), inside a
 /// terminal pane's stack.
-class CompletionPopup extends StatelessWidget {
+class CompletionPopup extends StatefulWidget {
   const CompletionPopup({super.key, required this.controller, required this.viewKey, required this.onAccept});
 
   final CompletionController controller;
   final GlobalKey<TerminalViewState> viewKey;
   final void Function(Completion chosen) onAccept;
 
+  @override
+  State<CompletionPopup> createState() => _CompletionPopupState();
+}
+
+class _CompletionPopupState extends State<CompletionPopup> {
   static const _width = 440.0;
   static const _rowHeight = 30.0;
+
+  CompletionController get controller => widget.controller;
+  GlobalKey<TerminalViewState> get viewKey => widget.viewKey;
+  void Function(Completion chosen) get onAccept => widget.onAccept;
+
+  /// The suggestion last read out, so moving through the list tells a
+  /// screen reader which one is chosen, once per change.
+  Completion? _announced;
+
+  @override
+  void initState() {
+    super.initState();
+    controller.addListener(_announce);
+  }
+
+  @override
+  void didUpdateWidget(CompletionPopup old) {
+    super.didUpdateWidget(old);
+    if (!identical(old.controller, controller)) {
+      old.controller.removeListener(_announce);
+      controller.addListener(_announce);
+    }
+  }
+
+  @override
+  void dispose() {
+    controller.removeListener(_announce);
+    super.dispose();
+  }
+
+  void _announce() {
+    // Only a list opened on request is moved through; one that follows the
+    // typing would talk over every key.
+    final current = controller.active ? controller.current : null;
+    if (current == null) {
+      _announced = null;
+      return;
+    }
+    if (identical(current, _announced) || !mounted) return;
+    _announced = current;
+    final n = controller.items.length;
+    unawaited(
+      SemanticsService.sendAnnouncement(
+        View.of(context),
+        '${current.label}, ${controller.selected + 1} of $n',
+        Directionality.of(context),
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
@@ -171,46 +226,58 @@ class CompletionPopup extends StatelessWidget {
                 padding: const EdgeInsets.all(3),
                 children: [
                   for (final (i, c) in controller.items.indexed)
-                    GestureDetector(
+                    Semantics(
+                      button: true,
+                      selected: i == controller.selected,
+                      label: c.label,
+                      hint: c.detail,
                       onTap: () => onAccept(c),
-                      child: MouseRegion(
-                        cursor: SystemMouseCursors.click,
-                        onEnter: (_) => controller.select(i),
-                        child: Container(
-                          height: _rowHeight,
-                          padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                          decoration: BoxDecoration(
-                            color: i == controller.selected ? cs.primary.withValues(alpha: 0.18) : null,
-                            borderRadius: BorderRadius.circular(theme.radiusSm),
-                          ),
-                          child: Row(
-                            children: [
-                              Icon(
-                                c.kind == CompletionKind.history ? LucideIcons.history : LucideIcons.code,
-                                size: 12,
-                                color: cs.mutedForeground,
-                              ),
-                              const SizedBox(width: Space.sm),
-                              Expanded(
-                                child: Text(
-                                  c.label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontFamily: c.kind == CompletionKind.history ? monoFont : null,
-                                    package: c.kind == CompletionKind.history ? monoPackage : null,
-                                    fontSize: 12,
+                      excludeSemantics: true,
+                      child: GestureDetector(
+                        onTap: () => onAccept(c),
+                        child: MouseRegion(
+                          cursor: SystemMouseCursors.click,
+                          onEnter: (_) => controller.select(i),
+                          child: Container(
+                            height: _rowHeight,
+                            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                            decoration: BoxDecoration(
+                              color: i == controller.selected ? cs.primary.withValues(alpha: 0.18) : null,
+                              borderRadius: BorderRadius.circular(theme.radiusSm),
+                            ),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  c.kind == CompletionKind.history ? LucideIcons.history : LucideIcons.code,
+                                  size: 12,
+                                  color: cs.mutedForeground,
+                                ),
+                                const SizedBox(width: Space.sm),
+                                Expanded(
+                                  child: Text(
+                                    c.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontFamily: c.kind == CompletionKind.history ? monoFont : null,
+                                      package: c.kind == CompletionKind.history ? monoPackage : null,
+                                      fontSize: 12,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              if (c.detail != null) ...[
-                                const SizedBox(width: Space.sm),
-                                ConstrainedBox(
-                                  constraints: const BoxConstraints(maxWidth: 160),
-                                  child: Text(c.detail!, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted(),
-                                ),
+                                if (c.detail != null) ...[
+                                  const SizedBox(width: Space.sm),
+                                  ConstrainedBox(
+                                    constraints: const BoxConstraints(maxWidth: 160),
+                                    child: Text(
+                                      c.detail!,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                    ).xSmall().muted(),
+                                  ),
+                                ],
                               ],
-                            ],
+                            ),
                           ),
                         ),
                       ),

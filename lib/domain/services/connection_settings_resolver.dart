@@ -155,7 +155,16 @@ class ConnectionSettingsResolver {
         byName[v.name] = (v, d.groupId);
       }
     }
+    // A variable with the id of one a group sets is that group's, carried
+    // over by an earlier resolve: resolving an effective profile again must
+    // not make it the connection's own (its secret lives in the group's
+    // scope). Variable ids are random, so a connection's own never match.
+    final groupIds = {
+      for (final d in nearestFirst)
+        for (final v in d.envVars ?? const <ConnectionEnvVar>[]) v.id,
+    };
     for (final v in own) {
+      if (groupIds.contains(v.id)) continue;
       byName.remove(v.name);
       byName[v.name] = (v, null);
     }

@@ -198,7 +198,13 @@ class BackupService {
     this.proxies,
     this.groupSettings,
     this.activity,
+    this.appSettings,
   });
+
+  /// The app's settings now: an inherited field that no group sets takes
+  /// the app default, in the export as in the app. Without it (older
+  /// callers) such a field keeps its stored value.
+  final AppSettings Function()? appSettings;
 
   /// Saved proxies. Exports from before 0.4 have none.
   final NetworkProxyRepository? proxies;
@@ -247,8 +253,9 @@ class BackupService {
     List<ConnectionProfile> stored,
     List<ConnectionGroup> groups,
     List<GroupDefaults> defaults,
+    AppSettings? app,
   ) {
-    if (defaults.isEmpty) return stored;
+    if (defaults.isEmpty && app == null) return stored;
     const resolver = ConnectionSettingsResolver();
     final byId = {for (final g in groups) g.id: g};
     final settingsById = {for (final d in defaults) d.groupId: d};
@@ -257,7 +264,7 @@ class BackupService {
         c.inheritedFields.isEmpty
             ? c
             : resolver
-                  .resolve(c, groups: byId, defaults: settingsById)
+                  .resolve(c, groups: byId, defaults: settingsById, appDefaults: app)
                   .copyWith(envVars: c.envVars, inheritedFields: c.inheritedFields),
     ];
   }
@@ -283,7 +290,7 @@ class BackupService {
     final keyList = await keys.getAll();
     final settingsList = await groupSettings?.getAll() ?? const <GroupDefaults>[];
     final groupList = await groups.getAll();
-    final connectionList = _flattened(await connections.getAll(), groupList, settingsList);
+    final connectionList = _flattened(await connections.getAll(), groupList, settingsList, appSettings?.call());
     final data = <String, Object?>{
       'connections': connectionList.map((e) => e.toJson()).toList(),
       'groups': groupList.map((e) => e.toJson()).toList(),

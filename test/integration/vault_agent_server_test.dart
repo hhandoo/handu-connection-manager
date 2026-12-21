@@ -126,4 +126,26 @@ void main() {
     expect((await sshThrough(agent.socketPath, 'rsa')).exitCode, isNot(0));
     await agent.close();
   }, skip: skip);
+
+  test('refuses SHA-1 RSA signatures for a key of the user\'s own agent too', () async {
+    if (!TestSshAgent.available) return;
+    final own = await TestSshAgent.start();
+    addTearDown(own.dispose);
+    await own.add(p.join(sshd.dir.path, 'rsa'));
+    final agent = await VaultAgentServer.start(
+      const [],
+      passThrough: AgentPassThrough(SshAgentClient(socketPath: own.socketPath), fingerprints: {rsa.fingerprint}),
+      parent: temp,
+    );
+    final client = SshAgentClient(socketPath: agent.socketPath);
+    expect((await client.keys()).map((k) => k.fingerprint), [rsa.fingerprint]);
+    final data = Uint8List.fromList([1, 2, 3]);
+    Future<Uint8List> sign(int flags) =>
+        client.forwardRaw(Uint8List.fromList([13, ..._str(rsa.publicBlob), ..._str(data), ..._u32(flags)]));
+    expect((await sign(0))[0], 5, reason: 'SHA-1 RSA is refused');
+    expect((await sign(2))[0], 14);
+    expect((await sign(4))[0], 14);
+    expect(agent.signatures, 2);
+    await agent.close();
+  }, skip: skip);
 }

@@ -10,7 +10,7 @@ changes.
 | Windows 10 or 11, 64-bit | `handu-link-<version>-windows-x64-setup.exe` |
 | macOS 12 or later, Intel or Apple Silicon | `handu-link-<version>-macos.dmg` |
 | Android 7 or later | `handu-link-<version>-android.apk` |
-| Ubuntu 24.04 or later, Debian 13 or later | `handu-link-<version>-linux-x64.deb` |
+| Ubuntu 22.04 or later, Debian 12 or later | `handu-link-<version>-linux-x64.deb` |
 | Fedora | `handu-link-<version>-linux-x64.rpm` |
 | Any other 64-bit Linux | `handu-link-<version>-linux-x64.AppImage` or `.tar.gz` |
 
@@ -23,7 +23,9 @@ confirm it the first time. The steps below show what to click.
 2. If **Windows protected your PC** appears, click **More info**, then
    **Run anyway**. (The installer isn't signed with a paid certificate yet.)
 3. Follow the installer. It adds a Start menu entry, and optionally a desktop
-   icon.
+   icon. It also registers `handulink://` links for your account; they do
+   nothing until you turn them on in Settings → Integrations → Launch links,
+   and uninstalling removes the registration.
 
 **Smart App Control.** On a new Windows 11 PC with **Smart App Control** turned
 on, Windows refuses every program that isn't signed with a trusted
@@ -49,6 +51,14 @@ Uninstall**.
 You only do this once. The app runs natively on both Intel and Apple Silicon
 Macs. It stores secrets in your login keychain; macOS may ask whether the app
 may use it.
+
+- **Touch ID** can unlock the app lock on Macs that have it.
+- **Security keys (FIDO2)** need an OpenSSH agent with FIDO support, such as
+  Homebrew's `openssh`: the agent that comes with macOS has none.
+- **Serial ports** are the `/dev/cu.*` devices; no driver or program is needed
+  beyond the adapter's own driver.
+- `handulink://` links are not passed to the app on macOS in this release;
+  `--open` on the command line works.
 
 To uninstall: drag the app from Applications to the Bin.
 
@@ -91,9 +101,33 @@ Then run `handu_link` from the extracted folder.
   KeePassXC (any Secret Service provider). Most desktops have one. Without
   one the app shows a message at start-up instead of opening: it never falls
   back to keeping passwords or keys in a plain file.
-- **glibc 2.38 or newer** (Ubuntu 24.04, Debian 13, Fedora 39 and later). On
-  older systems the app won't start; build it from source on that system
-  instead (see [DEVELOPMENT.md](DEVELOPMENT.md)).
+- **glibc 2.35 or newer** (Ubuntu 22.04, Debian 12, Fedora 36 and later).
+  The packages are built on Ubuntu 22.04, and the build stops if anything
+  would need a newer glibc. They are install-tested on Ubuntu 22.04 and
+  24.04, Debian 12 and 13, and recent Fedora. On older systems the app won't
+  start; build it from source on that system instead (see
+  [DEVELOPMENT.md](DEVELOPMENT.md)).
+- **Command history** keeps its encryption key in the same keyring; without
+  one, its switch is turned off and says why.
+
+### Serial ports on Linux
+
+Serial devices such as `/dev/ttyUSB0` usually belong to the `dialout` group
+(`uucp` on Arch). If opening one fails with "permission denied", add your
+user to that group, then log out and in again:
+
+```bash
+sudo usermod -aG dialout $USER
+```
+
+Baud rates other than the standard ones need Linux 2.6.36 or later.
+
+### handulink:// links on Linux
+
+The `.deb` and `.rpm` packages install a launcher that registers the
+`handulink` link type (`x-scheme-handler/handulink`, run as
+`handu-link %u`). A bare AppImage or the `.tar.gz` register nothing. Links
+do nothing until you turn them on in Settings → Integrations → Launch links.
 
 ## Android
 
@@ -126,6 +160,28 @@ That is planned; see [docs/RELEASING.md](RELEASING.md#code-signing).
 
 To keep sessions alive while the screen is off, allow notifications when
 asked; the app shows one while connections are open.
+
+On Android 7 or later the app lock can be unlocked with a fingerprint or face
+(the app asks for the biometric permission). Serial adapters, cloud import,
+Ansible, launch links, agent forwarding and security keys are not available
+on Android.
+
+## Programs the app can use
+
+Some features run a program you install yourself. Nothing is bundled, and
+the app finds them on `PATH` and in their usual install folders; Settings →
+Integrations → Program paths takes a full path otherwise.
+
+| Feature | Needs | Systems |
+| --- | --- | --- |
+| Cloud import | The AWS CLI (`aws`), `doctl` or the Azure CLI (`az`), signed in | Windows, macOS, Linux |
+| Ansible | `ansible-playbook` (ansible-core) and OpenSSH 8.5 or later, with `ssh-keygen` | macOS, Linux |
+| SSH agent, agent forwarding | `ssh-agent` (macOS, Linux) or the OpenSSH Authentication Agent service (Windows) | Windows, macOS, Linux |
+| Security keys (FIDO2) | An agent with FIDO support: OpenSSH 8.2 or later on Linux, the Windows OpenSSH agent 8.9 or later, Homebrew's OpenSSH on macOS | Windows, macOS, Linux |
+
+On Windows, **Windows Hello** (face, fingerprint or PIN) can unlock the app
+lock once it is set up in Windows; it is not offered in a Remote Desktop
+session.
 
 ## Checking a download
 

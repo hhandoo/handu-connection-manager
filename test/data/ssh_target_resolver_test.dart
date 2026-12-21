@@ -201,6 +201,44 @@ void main() {
     expect(own.agentForwarding, AgentForwarding.off);
   });
 
+  test('resolving the effective profile again gives the same target (group secrets keep their scope)', () async {
+    await env.groups.upsert(const ConnectionGroup(id: 'g', name: 'G'));
+    await env.groupSettings.save(
+      const GroupDefaults(
+        groupId: 'g',
+        port: 2200,
+        envVars: [
+          ConnectionEnvVar(id: 'gv', name: 'API_TOKEN', secret: true),
+          ConnectionEnvVar(id: 'gl', name: 'LANG', value: 'C'),
+        ],
+      ),
+    );
+    await env.connections.upsert(
+      profile(
+        'c',
+        groupId: 'g',
+        env: const [ConnectionEnvVar(id: 'own', name: 'MINE', value: '1')],
+        inherits: {InheritableField.envVars, InheritableField.port, InheritableField.username},
+      ),
+    );
+    final stored = (await env.connections.getById('c'))!;
+    final r = resolver();
+    const settings = AppSettings();
+    final once = await r.resolve(stored, settings);
+    // What the Connections page, the dashboard and the monitor hand over.
+    final effective = await r.effectiveProfile(stored, settings);
+    final twice = await r.resolve(effective, settings);
+    expect(once.envVars.map((v) => v.identity), [
+      'API_TOKEN=secret:${SecretScope.group('g').envRef('gv')}',
+      'LANG=value:C',
+      'MINE=value:1',
+    ]);
+    expect(twice.envVars.map((v) => v.identity), once.envVars.map((v) => v.identity));
+    expect(twice.routeFingerprint, once.routeFingerprint);
+    expect(twice.differsForSession(once), isFalse);
+    expect(once.port, 2200);
+  });
+
   test("a group's deleted jump host means no jump, not the parent group's", () async {
     await env.connections.upsert(profile('bastion-root'));
     await env.connections.upsert(profile('bastion-child'));

@@ -12,6 +12,10 @@ import '../support/test_env.dart';
 /// Exports and imports with the records and fields of schema v4: they
 /// round-trip, files from earlier versions import as before, and a file
 /// cannot turn on agent forwarding, reach saved secrets or plant commands.
+/// Each backup derives its key with Argon2id (64 MiB) in Dart: seconds
+/// apiece on a loaded machine running other test files alongside.
+const _slowBackups = Timeout(Duration(minutes: 2));
+
 void main() {
   late TestEnv env;
   setUp(() => env = TestEnv());
@@ -22,7 +26,7 @@ void main() {
   const conn = '0b6c8a3e-0000-4000-8000-000000000001';
   const gid = '0b6c8a3e-0000-4000-8000-0000000000aa';
 
-  BackupService backup(TestEnv e) => BackupService(
+  BackupService backup(TestEnv e, {AppSettings? app}) => BackupService(
     connections: e.connections,
     groups: e.groups,
     snippets: e.snippets,
@@ -37,6 +41,7 @@ void main() {
     sftpProfiles: e.sftpProfiles,
     proxies: e.proxies,
     groupSettings: e.groupSettings,
+    appSettings: app == null ? null : () => app,
   );
 
   String file(Map<String, Object?> data, {Map<String, Object?>? secrets}) => jsonEncode({
@@ -207,6 +212,37 @@ void main() {
     final imported = (await other.connections.getById(conn))!;
     expect((imported.username, imported.port), ('deploy', 2222));
     expect(imported.inheritedFields, isEmpty);
+  });
+
+  test('an inherited field no group sets is exported with the app default the app uses', () async {
+    await env.groups.upsert(const ConnectionGroup(id: gid, name: 'G'));
+    await env.connections.upsert(
+      ConnectionProfile(
+        id: conn,
+        name: 'web',
+        host: 'web.example.com',
+        username: 'u',
+        port: 2222,
+        groupId: gid,
+        authMethod: AuthMethod.agent,
+        inheritedFields: const {InheritableField.port, InheritableField.login},
+        createdAt: at,
+        updatedAt: at,
+      ),
+    );
+    const app = AppSettings(defaultPort: 22);
+    final text = await backup(env, app: app).export(const ExportOptions());
+    final data = (jsonDecode(text) as Map)['data']! as Map;
+    final c = ((data['connections']! as List).single as Map).cast<String, Object?>();
+    // What the app connects with: no group sets them, so the app defaults.
+    expect(c['port'], 22);
+    expect(c['authMethod'], AuthMethod.password.name);
+
+    final other = TestEnv();
+    addTearDown(other.dispose);
+    await backup(other, app: app).import(text);
+    final imported = (await other.connections.getById(conn))!;
+    expect((imported.port, imported.authMethod), (22, AuthMethod.password));
   });
 
   test('a plain export holds no secret value; importing it asks for them again', () async {
@@ -485,46 +521,79 @@ void main() {
       return ((await env.keys.getById(key.id))!, s.warnings);
     }
 
-    test('a user certificate for the key is kept, any other is dropped', () async {
-      final pem = await f.key('me');
-      await f.key('someone');
-      final mine = await f.sign('me', ca: 'ca', principals: ['me']);
-      var (key, warnings) = await roundTrip(pem, mine, '/home/me/.ssh/me-cert.pub');
-      expect((key.certificate, key.certificatePath), (mine, '/home/me/.ssh/me-cert.pub'));
-      expect(warnings, isEmpty);
+    test(
+      'a user certificate for the key is kept, any other is dropped',
+      () async {
+        final pem = await f.key('me');
+        await f.key('someone');
+        final mine = await f.sign('me', ca: 'ca', principals: ['me']);
+        var (key, warnings) = await roundTrip(pem, mine, '/home/me/.ssh/me-cert.pub');
+        expect((key.certificate, key.certificatePath), (mine, '/home/me/.ssh/me-cert.pub'));
+        expect(warnings, isEmpty);
 
-      final theirs = await f.sign('someone', ca: 'ca', principals: ['me']);
-      (key, warnings) = await roundTrip(pem, theirs, null);
-      expect(key.certificate, isNull);
-      expect(warnings, contains(contains('not a user certificate for this key')));
+        final theirs = await f.sign('someone', ca: 'ca', principals: ['me']);
+        (key, warnings) = await roundTrip(pem, theirs, null);
+        expect(key.certificate, isNull);
+        expect(warnings, contains(contains('not a user certificate for this key')));
 
-      final host = await f.sign('me', ca: 'ca', host: true);
-      (key, warnings) = await roundTrip(pem, host, null);
-      expect(key.certificate, isNull);
-    }, skip: skip);
+        final host = await f.sign('me', ca: 'ca', host: true);
+        (key, warnings) = await roundTrip(pem, host, null);
+        expect(key.certificate, isNull);
+      },
+      skip: skip,
+      timeout: _slowBackups,
+    );
 
-    test('a certificate path is kept only when it names a local file', () async {
-      final pem = await f.key('me');
-      for (final path in ['relative/c.pub', '//attacker/share/c.pub', r'\\attacker\share\c.pub', '/c.pub\n/x']) {
-        final (key, warnings) = await roundTrip(pem, null, path);
-        expect(key.certificatePath, isNull, reason: path);
-        expect(warnings, contains(contains('Choose the certificate file again')));
+    /// Like [roundTrip] for several paths at once: one key each (labelled by
+    /// its path), in one backup, so the slow passphrase step runs once per
+    /// call rather than once per path. Returns each key's imported path and
+    /// the warnings.
+    var batches = 0;
+    Future<(Map<String, String?>, List<String>)> roundTripPaths(List<String> paths) async {
+      final source = TestEnv();
+      addTearDown(source.dispose);
+      final ids = <String, String>{};
+      final batch = ++batches;
+      for (final (i, path) in paths.indexed) {
+        final pem = await f.key('path$batch-$i');
+        final key = await source.vault.importKey(label: 'key $i', privatePem: pem);
+        await source.keys.upsert(key.copyWith(certificatePath: () => path));
+        ids[path] = key.id;
       }
-      BackupService.debugWindowsPaths = true;
-      for (final path in [
-        r'\\attacker\share\c.pub',
-        r'\\?\C:\c.pub',
-        r'\\.\COM1',
-        r'C:\c.pub:stream',
-        r'C:\c.pub.',
-        '/c.pub',
-      ]) {
-        final (key, _) = await roundTrip(pem, null, path);
-        expect(key.certificatePath, isNull, reason: path);
-      }
-      final (key, _) = await roundTrip(pem, null, r'C:\Users\me\.ssh\me-cert.pub');
-      expect(key.certificatePath, r'C:\Users\me\.ssh\me-cert.pub');
-    }, skip: skip);
+      final text = await backup(source).export(const ExportOptions(includeSecrets: true, passphrase: pass));
+      final s = await backup(env).import(text, passphrase: pass, replaceExisting: true);
+      return ({for (final e in ids.entries) e.key: (await env.keys.getById(e.value))!.certificatePath}, s.warnings);
+    }
+
+    test(
+      'a certificate path is kept only when it names a local file',
+      () async {
+        const refused = ['relative/c.pub', '//attacker/share/c.pub', r'\\attacker\share\c.pub', '/c.pub\n/x'];
+        final (kept, warnings) = await roundTripPaths([...refused, '/home/me/.ssh/me-cert.pub']);
+        for (final path in refused) {
+          expect(kept[path], isNull, reason: path);
+        }
+        expect(kept['/home/me/.ssh/me-cert.pub'], '/home/me/.ssh/me-cert.pub');
+        expect(warnings.where((w) => w.contains('Choose the certificate file again')), hasLength(refused.length));
+
+        BackupService.debugWindowsPaths = true;
+        const refusedOnWindows = [
+          r'\\attacker\share\c.pub',
+          r'\\?\C:\c.pub',
+          r'\\.\COM1',
+          r'C:\c.pub:stream',
+          r'C:\c.pub.',
+          '/c.pub',
+        ];
+        final (keptOnWindows, _) = await roundTripPaths([...refusedOnWindows, r'C:\Users\me\.ssh\me-cert.pub']);
+        for (final path in refusedOnWindows) {
+          expect(keptOnWindows[path], isNull, reason: path);
+        }
+        expect(keptOnWindows[r'C:\Users\me\.ssh\me-cert.pub'], r'C:\Users\me\.ssh\me-cert.pub');
+      },
+      skip: skip,
+      timeout: _slowBackups,
+    );
   });
 
   test('Telnet and serial endpoints are imported; their options read safely', () async {

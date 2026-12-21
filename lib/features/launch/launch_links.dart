@@ -148,7 +148,7 @@ class _LaunchLinkListenerState extends ConsumerState<LaunchLinkListener> {
       _refuse(
         request.source == LaunchSource.url
             ? 'A handulink:// link was ignored: links are turned off in Settings → Integrations.'
-            : 'handu_link --open was ignored: it is turned off in Settings → Integrations.',
+            : 'The --open option was ignored: it is turned off in Settings → Integrations.',
       );
       return;
     }
@@ -164,6 +164,16 @@ class _LaunchLinkListenerState extends ConsumerState<LaunchLinkListener> {
       _refuse(e.message);
       return;
     }
+    // Where it really goes: a user, port or jump host its group gives it.
+    var address = target.address;
+    if (target case SshLaunchTarget(:final profile)) {
+      try {
+        address = (await ref.read(targetResolverProvider).effectiveProfile(profile, settings)).displayAddress;
+      } on Object catch (e) {
+        _log.warn('Could not apply group settings for the launch dialog', error: e.runtimeType.toString());
+      }
+    }
+    if (!mounted) return;
     final context = _context;
     if (context == null || !context.mounted) return;
     final from = request.source == LaunchSource.url ? 'A handulink:// link' : 'The command line';
@@ -172,7 +182,7 @@ class _LaunchLinkListenerState extends ConsumerState<LaunchLinkListener> {
       title: 'Open "${target.title}"?',
       message:
           '$from asks to open this saved ${target is SftpLaunchTarget ? 'SFTP ' : ''}connection '
-          '(${target.address}). Open it only if you started this yourself.',
+          '($address). Open it only if you started this yourself.',
       confirmLabel: 'Open',
     );
     if (!mounted) return;
@@ -194,7 +204,7 @@ class _LaunchLinkListenerState extends ConsumerState<LaunchLinkListener> {
           summary:
               'Opened "${profile.name}" from ${request.source == LaunchSource.url ? 'a link' : 'the command line'}',
           connectionId: profile.id,
-          target: profile.displayAddress,
+          target: address,
         );
       case SftpLaunchTarget(:final profile):
         GoRouter.of(ctx).go('/sftp?server=${profile.id}');

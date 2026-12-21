@@ -11,6 +11,9 @@ import 'package:handu_link/core/utilities/cancellation.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/credentials/credential_vault.dart';
 import 'package:handu_link/features/remote/command_runner.dart';
+import 'package:handu_link/features/settings/app_lock.dart';
+import 'package:handu_link/features/settings/biometric_unlock.dart';
+import 'package:handu_link/features/settings/confirm_owner.dart';
 import 'package:handu_link/features/snippets/multi_run/multi_run_dialog.dart';
 import 'package:handu_link/features/snippets/multi_run/multi_run_service.dart';
 import 'package:handu_link/features/terminal/history/history_providers.dart';
@@ -140,6 +143,54 @@ void main() {
       await finish(tester, env);
     });
 
+    testWidgets('a policy and user taken from the group are what the picker shows and the review checks', (
+      tester,
+    ) async {
+      final env = await pumpApp(
+        tester,
+        location: '/snippets',
+        before: (env) async {
+          await env.groups.upsert(const ConnectionGroup(id: 'locked', name: 'Locked'));
+          await env.groupSettings.save(
+            const GroupDefaults(groupId: 'locked', username: 'deployer', executionPolicy: ExecutionPolicy.readOnly),
+          );
+          await env.connections.upsert(_server('a'));
+          // Stores the most open policy and user ops; the group says
+          // read-only and deployer.
+          await env.connections.upsert(
+            _server(
+              'b',
+              group: 'locked',
+              policy: ExecutionPolicy.standard,
+            ).copyWith(inheritedFields: const {InheritableField.username, InheritableField.executionPolicy}),
+          );
+          await env.snippets.upsert(
+            CommandSnippet(
+              id: 's',
+              name: 'Clean cache',
+              command: 'systemctl restart app',
+              createdAt: _at,
+              updatedAt: _at,
+            ),
+          );
+        },
+      );
+      await tester.tap(find.text('Run on…'));
+      await settle(tester);
+      expect(find.text('Read-only'), findsOneWidget, reason: "the group's policy, not the stored one");
+      expect(find.textContaining('deployer@b.lan'), findsOneWidget);
+      await tester.tap(find.text('server-a'));
+      await tester.tap(find.text('server-b'));
+      await settle(tester);
+      await tester.tap(find.text('Review…'));
+      await settle(tester);
+      expect(find.text('Run "Clean cache" on 1 server?'), findsOneWidget);
+      expect(find.textContaining('Will not run'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await settle(tester);
+      await finish(tester, env);
+    });
+
     testWidgets('results show each server, a summary, output and Re-run failed', (tester) async {
       final env = await pumpApp(tester);
       final s = MultiRunService(
@@ -214,6 +265,40 @@ void main() {
       await finish(tester, env);
     });
 
+    for (final delete in [false, true]) {
+      testWidgets('Stop remembering asks about the remembered commands and '
+          '${delete ? 'deletes them' : 'keeps them reachable'}', (tester) async {
+        final (env, container) = await openSettings(
+          tester,
+          const AppSettings(commandHistoryEnabled: true, commandHistoryServers: ['web']),
+        );
+        await tester.tap(find.text('Stop remembering'));
+        await settle(tester);
+        expect(find.text('Stop remembering commands on server-web?'), findsOneWidget);
+        await tester.tap(find.text(delete ? 'Delete them' : 'Keep them'));
+        await settle(tester);
+        await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+        await settle(tester);
+        expect(container.read(settingsProvider).commandHistoryServers, isEmpty);
+        expect(container.read(historyStateProvider('web')), HistoryState.off);
+        expect(await tester.runAsync(() => env.commandHistory.count()), delete ? 0 : 1);
+        if (!delete) {
+          // Still listed, so it can be cleared on its own later.
+          expect(find.text('1 remembered earlier · no longer remembering'), findsOneWidget);
+          expect(find.text('Stop remembering'), findsNothing);
+          await tester.tap(find.text('Clear'));
+          await settle(tester);
+          await tester.tap(find.text('Clear').last);
+          await settle(tester);
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+          await settle(tester);
+          expect(await tester.runAsync(() => env.commandHistory.count()), 0);
+          expect(find.text('server-web'), findsNothing);
+        }
+        await finish(tester, env);
+      });
+    }
+
     testWidgets('with the app lock on, Clear all needs the passphrase; cancelling keeps the history', (tester) async {
       final (env, container) = await openSettings(
         tester,
@@ -234,6 +319,65 @@ void main() {
       await finish(tester, env);
     });
 
+    for (final passes in [true, false]) {
+      testWidgets('with biometric unlock on, Clear all asks for the biometric check '
+          '${passes ? 'and clears' : 'first, then the passphrase'}', (tester) async {
+        const passphrase = 'correct horse battery';
+        final reasons = <String>[];
+        final env = await pumpApp(
+          tester,
+          location: '/settings?section=terminal',
+          size: const Size(1360, 4000),
+          settings: const AppSettings(
+            commandHistoryEnabled: true,
+            commandHistoryServers: ['web'],
+            appLockEnabled: true,
+            appLockBiometric: true,
+          ),
+          before: (env) async {
+            await env.connections.upsert(_server('web'));
+            await AppLockVault(env.secrets).setPassphrase(passphrase);
+            // The setting counts only with its wrapped key in the store.
+            await env.secrets.write(
+              CredentialVault.appLockBiometricRef,
+              await BiometricKeyWrap.seal(passphrase: passphrase, enrollment: null, deviceCredential: false),
+            );
+          },
+          overrides: [
+            biometricCheckProvider.overrideWithValue((reason) async {
+              reasons.add(reason);
+              return passes;
+            }),
+          ],
+        );
+        final container = ProviderScope.containerOf(rootNavigatorKey.currentContext!);
+        await tester.runAsync(() => container.read(appLockProvider.notifier).unlock(passphrase));
+        await settle(tester);
+        await tester.runAsync(() => container.read(commandHistoryProvider).record('web', 'uptime'));
+        await settle(tester);
+        expect(await tester.runAsync(() => env.commandHistory.count()), 1);
+        await tester.tap(find.text('Clear all history…'));
+        await settle(tester);
+        await tester.tap(find.text('Clear all'));
+        await settle(tester);
+        expect(reasons, ['Clear all command history']);
+        if (passes) {
+          expect(find.text('Enter your app passphrase'), findsNothing);
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 100)));
+          await settle(tester);
+          expect(await tester.runAsync(() => env.commandHistory.count()), 0);
+        } else {
+          // A failed check falls back to the passphrase; cancelling keeps
+          // everything.
+          expect(find.text('Enter your app passphrase'), findsOneWidget);
+          await tester.tap(find.text('Cancel').last);
+          await settle(tester);
+          expect(await tester.runAsync(() => env.commandHistory.count()), 1);
+        }
+        await finish(tester, env);
+      });
+    }
+
     testWidgets('ignore patterns are added and removed', (tester) async {
       final (env, container) = await openSettings(tester, const AppSettings());
       final field = find.descendant(
@@ -247,19 +391,6 @@ void main() {
       await tester.tap(find.byWidgetPredicate((w) => w is IconAction && w.tooltip == 'Remove mysql'));
       await settle(tester);
       expect(container.read(settingsProvider).commandHistoryIgnorePatterns, isEmpty);
-      await finish(tester, env);
-    });
-
-    testWidgets('Stop remembering takes the server off the list; its history stays until cleared', (tester) async {
-      final (env, container) = await openSettings(
-        tester,
-        const AppSettings(commandHistoryEnabled: true, commandHistoryServers: ['web']),
-      );
-      await tester.tap(find.text('Stop remembering'));
-      await settle(tester);
-      expect(container.read(settingsProvider).commandHistoryServers, isEmpty);
-      expect(container.read(historyStateProvider('web')), HistoryState.off);
-      expect(await tester.runAsync(() => env.commandHistory.count()), 1);
       await finish(tester, env);
     });
   });

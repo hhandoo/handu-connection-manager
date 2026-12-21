@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -133,6 +134,41 @@ void main() {
       expect(sent(), anyOf('git status', 'git pull'));
       expect(sent(), isNot(contains('\r')));
       expect(find.text('git pull'), findsNothing, reason: 'the list closed');
+      await finish(tester, env);
+    });
+
+    testWidgets('screen readers get each suggestion as a button and hear the chosen one', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final announced = <String>[];
+      tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(SystemChannels.accessibility, (
+        message,
+      ) async {
+        final m = message! as Map;
+        if (m['type'] == 'announce') announced.add((m['data'] as Map)['message'] as String);
+        return null;
+      });
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockDecodedMessageHandler<Object?>(
+          SystemChannels.accessibility,
+          null,
+        ),
+      );
+      final (env, _, s) = await open(tester, remembered: ['git status', 'git pull']);
+      await typeText(tester, s, 'git');
+      await ctrlSpace(tester);
+      final rows = ['git status', 'git pull'].map((t) => tester.getSemantics(find.bySemanticsLabel(t))).toList();
+      for (final r in rows) {
+        expect(r.flagsCollection.isButton, isTrue);
+      }
+      expect(rows.where((r) => r.flagsCollection.isSelected == Tristate.isTrue), hasLength(1));
+      expect(announced, hasLength(1), reason: 'the first choice is read out when the list opens');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await settle(tester);
+      expect(announced, hasLength(2));
+      expect(announced.last, endsWith('2 of 2'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await settle(tester);
+      semantics.dispose();
       await finish(tester, env);
     });
 

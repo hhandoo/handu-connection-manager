@@ -11,7 +11,7 @@ Already installed? From 0.3.2 on, the app offers new versions on its own (Settin
 | Windows 10/11 (64-bit) | `…-windows-x64-setup.exe` |
 | macOS 12 or later (Intel and Apple Silicon) | `…-macos.dmg` |
 | Android 7 or later | `…-android.apk` |
-| Debian 13, Ubuntu 24.04 or later | `…-linux-x64.deb` |
+| Debian 12, Ubuntu 22.04 or later | `…-linux-x64.deb` |
 | Fedora | `…-linux-x64.rpm` |
 | Other Linux | `…-linux-x64.AppImage` or `.tar.gz` |
 

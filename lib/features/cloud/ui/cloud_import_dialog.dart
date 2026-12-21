@@ -117,7 +117,11 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
     _listedRegion = region;
     _listing = listing;
     if (_group.text.trim().isEmpty) {
-      _group.text = [_provider.label, if (scope.isNotEmpty) scope, if (region.isNotEmpty) region].join(' ');
+      _group.text = [
+        _provider.label,
+        if (scope.isNotEmpty && _provider != CloudProvider.azure) scope,
+        if (region.isNotEmpty) region,
+      ].join(' ');
     }
     _replan(selectNew: true);
     setState(() => _step = _Step.preview);
@@ -132,7 +136,7 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
       listing.servers,
       saved,
       addressChoice: _address,
-      source: CloudMetadata.sourceOf(_listedScope, _listedRegion),
+      source: CloudMetadata.sourceOf(_provider, _listedScope, _listedRegion),
     );
     if (selectNew) {
       _ticked
@@ -513,7 +517,7 @@ class _ServerRow extends StatelessWidget {
       if (row.status == CloudRowStatus.addressChanged) '${row.existing!.host} → ${row.address}' else ?row.address,
       if (s != null && s.region.isNotEmpty) s.region,
       if (s != null && s.state.isNotEmpty) s.state,
-      ?s?.id,
+      ?s?.displayId,
     ].join('  ·  ');
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),

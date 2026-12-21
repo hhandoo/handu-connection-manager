@@ -69,6 +69,10 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
   // From the database, not the live lists: those are loaded only once a page
   // showing them has been opened (a phone started on Settings).
   final connections = await connectionRepository.getAll();
+  // Shown as used: an address with the user or port a group gives. Opened
+  // from the stored record, which the workspace resolves itself.
+  final shown = await ref.read(targetResolverProvider).effectiveProfiles(connections, ref.read(settingsProvider));
+  final addresses = {for (final c in shown) c.id: c.displayAddress};
   final snippets = await snippetRepository.getAll();
   final lines = (await ref.read(endpointRepositoryProvider).getAll())
       .where((e) => opensInTerminal(e) && terminalBlockedReason(ref, e) == null)
@@ -81,7 +85,7 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
     ]..sort((a, b) => (b.lastConnectedAt ?? DateTime(0)).compareTo(a.lastConnectedAt ?? DateTime(0))))
       PaletteEntry(
         title: c.name,
-        subtitle: c.displayAddress,
+        subtitle: addresses[c.id] ?? c.displayAddress,
         icon: c.favorite ? LucideIcons.star : LucideIcons.server,
         category: 'Connect',
         keywords: '${c.tags.join(' ')} ${c.host} ssh connect',

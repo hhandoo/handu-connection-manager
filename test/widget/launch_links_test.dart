@@ -15,6 +15,7 @@ import '../support/test_env.dart';
 
 const sshId = '3f2504e0-4f89-41d3-9a0c-0305e82c3301';
 const sftpId = '9b2c1a7e-0d3f-4c55-8f0e-6a1b2c3d4e5f';
+const endpointId = '7c9e6679-7425-40de-944b-e07fc1f90ae7';
 
 void main() {
   setUpAll(loadAppFonts);
@@ -104,6 +105,80 @@ void main() {
     expect(find.text('Open'), findsNothing);
     await finish(tester, env);
   });
+
+  testApp('the dialog shows the address as used, with the user its group gives', (tester) async {
+    final env = await pumpApp(
+      tester,
+      overrides: [
+        launchArgumentsProvider.overrideWithValue(['--open', sshId]),
+      ],
+      before: (env) async {
+        await env.groups.upsert(const ConnectionGroup(id: 'g', name: 'Team'));
+        await env.groupSettings.save(const GroupDefaults(groupId: 'g', username: 'team-user'));
+        await env.connections.upsert(
+          ConnectionProfile(
+            id: sshId,
+            name: 'web-1',
+            host: '127.0.0.1',
+            port: 1,
+            username: 'stored-user',
+            groupId: 'g',
+            inheritedFields: const {InheritableField.username},
+            createdAt: at,
+            updatedAt: at,
+          ),
+        );
+      },
+    );
+    expect(find.text('Open "web-1"?'), findsOneWidget);
+    expect(find.textContaining('team-user@127.0.0.1:1'), findsOneWidget);
+    expect(find.textContaining('stored-user'), findsNothing);
+    await tester.tap(find.text('Cancel'));
+    await settle(tester);
+    expect(tabs(tester), 0);
+    await finish(tester, env);
+  });
+
+  for (final args in [
+    ['--open', endpointId],
+    ['--open', 'Core switch'],
+    ['--open', 'Console'],
+    ['handulink://open/ssh/$endpointId'],
+  ]) {
+    testApp('a Telnet or serial endpoint cannot be opened by a launch request: ${args.join(' ')}', (tester) async {
+      final env = await pumpApp(
+        tester,
+        settings: const AppSettings(launchLinksUrls: true),
+        overrides: [launchArgumentsProvider.overrideWithValue(args)],
+        before: (env) async {
+          await env.endpoints.upsert(
+            Endpoint(
+              id: endpointId,
+              name: 'Core switch',
+              protocol: 'telnet',
+              host: 'core.lan',
+              createdAt: at,
+              updatedAt: at,
+            ),
+          );
+          await env.endpoints.upsert(
+            Endpoint(
+              id: 'ser',
+              name: 'Console',
+              protocol: 'serial',
+              host: '/dev/ttyUSB0',
+              createdAt: at,
+              updatedAt: at,
+            ),
+          );
+        },
+      );
+      expect(find.textContaining('No saved SSH connection'), findsOneWidget);
+      expect(find.text('Open'), findsNothing);
+      expect(tabs(tester), 0);
+      await finish(tester, env);
+    });
+  }
 
   testApp('the command line is ignored when turned off', (tester) async {
     final env = await launch(tester, ['--open', 'web-1'], settings: const AppSettings(launchLinksCommandLine: false));

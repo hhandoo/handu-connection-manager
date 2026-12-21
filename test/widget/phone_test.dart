@@ -294,6 +294,7 @@ void main() {
       ('/known-hosts', 'Import known_hosts'),
       ('/forwarding', 'New rule'),
       ('/snippets', 'New snippet'),
+      ('/snippets', 'Run on…'),
       ('/settings?section=terminal', 'New profile'),
       ('/settings?section=data', 'Export…'),
       ('/settings?section=network', 'Add proxy'),
@@ -314,6 +315,24 @@ void main() {
       }
       await settle(tester);
     }
+    await finish(tester, env);
+  });
+
+  testPhone('the servers that remember commands fit a phone', (tester) async {
+    final env = await pumpApp(
+      tester,
+      data: true,
+      size: portrait,
+      pixelRatio: 2,
+      location: '/settings?section=terminal',
+      settings: const AppSettings(commandHistoryEnabled: true, commandHistoryServers: ['c1', 'c0']),
+    );
+    await settle(tester);
+    final row = find.text('Stop remembering');
+    await tester.scrollUntilVisible(row.first, 200, scrollable: find.byType(Scrollable).last);
+    await settle(tester);
+    expect(row, findsNWidgets(2));
+    expectNoOverflow(tester, reason: 'history servers');
     await finish(tester, env);
   });
 

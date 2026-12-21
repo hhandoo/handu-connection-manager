@@ -148,6 +148,9 @@ abstract interface class CommandHistoryStore {
   /// How many commands are stored, for one server or for all.
   Future<int> count({String? connectionId});
 
+  /// How many commands each connection holds, for connections with any.
+  Future<Map<String, int>> countsByConnection();
+
   /// Keeps a server's [keep] most recently used commands and deletes the
   /// rest; returns how many went.
   Future<int> trimTo(String connectionId, int keep);

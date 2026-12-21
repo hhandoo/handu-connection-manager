@@ -13,6 +13,7 @@ import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/connections/ui/quick_connect.dart';
 import 'package:handu_link/features/terminal/backends/serial/serial_backend.dart';
 import 'package:handu_link/features/terminal/backends/serial/serial_port.dart';
+import 'package:handu_link/features/terminal/history/history_providers.dart';
 import 'package:handu_link/features/terminal/session_origin.dart';
 import 'package:handu_link/features/terminal/terminal_session.dart';
 import 'package:handu_link/features/terminal/ui/terminal_workspace.dart';
@@ -322,6 +323,74 @@ void main() {
     expect(find.text('Grafana'), findsNothing, reason: 'web services do not open in a terminal');
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await settleAll(tester);
+    await finish(tester, env);
+  });
+
+  testApp('Telnet and serial lines never feed command history or history suggestions', (tester) async {
+    final at = DateTime(2026);
+    final telnet = Endpoint(
+      id: 'tel1',
+      name: 'Core switch',
+      protocol: 'telnet',
+      host: 'core.lan',
+      viaConnectionId: 'bastion',
+      options: const {'throughSsh': true},
+      createdAt: at,
+      updatedAt: at,
+    );
+    final serial = Endpoint(
+      id: 'ser1',
+      name: 'Console',
+      protocol: 'serial',
+      host: '/dev/ttyUSB0',
+      createdAt: at,
+      updatedAt: at,
+    );
+    final env = await pumpApp(
+      tester,
+      overrides: overrides(),
+      // History is on, even for the ids of the endpoints and of the SSH
+      // connection the Telnet line goes through.
+      settings: const AppSettings(commandHistoryEnabled: true, commandHistoryServers: ['bastion', 'tel1', 'ser1']),
+      before: (env) async {
+        await env.connections.upsert(
+          ConnectionProfile(
+            id: 'bastion',
+            name: 'Bastion',
+            host: 'bastion.lan',
+            username: 'ops',
+            createdAt: at,
+            updatedAt: at,
+          ),
+        );
+        await env.endpoints.upsert(telnet);
+        await env.endpoints.upsert(serial);
+      },
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(Overlay).first));
+    final ws = container.read(workspaceProvider.notifier);
+    final sessions = [ws.openEndpoint(telnet), ws.openEndpoint(serial)];
+    await settleAll(tester);
+    for (final s in sessions) {
+      expect(historyConnectionId(s), isNull);
+      expect(s.capture.onCommand, isNull, reason: '${s.origin.label}: nothing listens for typed commands');
+    }
+    // A device prompt and the password typed at it.
+    telnetBackends.lastWhere((b) => b.opened).print('Password: ');
+    await settleAll(tester);
+    sessions.first.terminal.textInput('enable-secret');
+    sessions.first.terminal.keyInput(TerminalKey.enter);
+    driver.links.last.input0.add(Uint8List.fromList('login: '.codeUnits));
+    await settleAll(tester);
+    sessions.last.terminal.textInput('admin');
+    sessions.last.terminal.keyInput(TerminalKey.enter);
+    await settleAll(tester);
+    final history = container.read(commandHistoryProvider);
+    expect(await tester.runAsync(history.count), 0);
+    for (final s in sessions) {
+      expect(await tester.runAsync(() => history.suggestionsFor(historyConnectionId(s))), isEmpty);
+    }
+    expect(find.text('Recording'), findsNothing);
     await finish(tester, env);
   });
 
