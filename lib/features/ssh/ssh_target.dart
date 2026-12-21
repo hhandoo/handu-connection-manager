@@ -152,6 +152,27 @@ class SshTarget {
         '|proxy=$proxyPart|forward=${agentForwarding.name}|env=$env|agentKey=${agentKeyFingerprint ?? '-'}';
   }
 
+  /// Whether a session opened with this target would behave differently
+  /// if opened with [saved] now: where it goes and how, the login, timeouts
+  /// and what runs when the shell opens. The label does not count.
+  bool differsForSession(SshTarget saved) =>
+      routeFingerprint != saved.routeFingerprint ||
+      _sessionPart != saved._sessionPart ||
+      jumpChain.length != saved.jumpChain.length ||
+      [for (var i = 0; i < jumpChain.length; i++) jumpChain[i]._sessionPart != saved.jumpChain[i]._sessionPart]
+          .any((d) => d);
+
+  String get _sessionPart => [
+    authMethod.name,
+    credentialId ?? '-',
+    keyId ?? '-',
+    connectTimeout.inMilliseconds,
+    keepAlive?.inMilliseconds ?? '-',
+    startupCommand,
+    terminalProfileId ?? '-',
+    tryAgentAndPassword,
+  ].join('|');
+
   static String _digest(String s) => base64.encode(pc.SHA256Digest().process(Uint8List.fromList(utf8.encode(s))));
 
   SshTarget copyWith({

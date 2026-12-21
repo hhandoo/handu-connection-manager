@@ -330,6 +330,26 @@ final groupServiceProvider = Provider<GroupService>(
   ),
 );
 
+/// Whether the saved settings of the connection a running session came
+/// from now differ from those it was opened with: the session keeps the
+/// old ones until it is opened again. False for quick connections, a
+/// deleted connection, and while loading.
+final savedTargetChangedProvider = FutureProvider.autoDispose.family<bool, SshTarget>((ref, running) async {
+  final id = running.profileId;
+  if (id == null) return false;
+  final profile = ref.watch(effectiveConnectionProvider(id));
+  ref.watch(networkProxiesProvider);
+  final settings = ref.watch(settingsProvider);
+  if (profile == null) return false;
+  try {
+    final saved = await ref.watch(targetResolverProvider).resolve(profile, settings);
+    return running.differsForSession(saved);
+  } on Object {
+    // A broken route (a deleted jump host) is reported when it is opened.
+    return false;
+  }
+});
+
 /// One connection as it is used, by id; null while loading or once deleted.
 final effectiveConnectionProvider = Provider.family<ConnectionProfile?, String>(
   (ref, id) => ref.watch(effectiveConnectionsProvider).value?.where((c) => c.id == id).firstOrNull,
