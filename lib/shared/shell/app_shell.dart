@@ -1258,6 +1258,7 @@ class StatusBar extends ConsumerWidget {
                           seg(
                             Semantics(
                               label: 'Warning: $part',
+                              excludeSemantics: true,
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [

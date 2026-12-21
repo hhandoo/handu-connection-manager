@@ -94,6 +94,8 @@ void main() {
 
     await tester.tap(find.text('Add endpoint'));
     await settle(tester);
+    await tester.tap(find.text('Web service (HTTP, HTTPS)'));
+    await settle(tester);
     final fields = inDialog(find.byType(TextField));
     await tester.enterText(fields.at(0), 'https://admin:hunter2@nas.example.com');
     await tester.tap(inDialog(find.text('Add')));

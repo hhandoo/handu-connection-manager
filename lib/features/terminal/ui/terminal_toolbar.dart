@@ -179,6 +179,7 @@ class _LineToggle extends StatelessWidget {
       button: true,
       toggled: on,
       label: '$label ${on ? 'raised' : 'lowered'}',
+      excludeSemantics: true,
       child: Tooltip(
         tooltip: (_) => TooltipContainer(child: Text(tip)),
         child: GhostButton(
