@@ -195,15 +195,23 @@ class CompletionController extends ChangeNotifier {
     return true;
   }
 
+  /// True while a suggestion is being sent: that is not typing.
+  bool _inserting = false;
+
   void _insert(String text) {
-    _typed = false;
-    session.sendText(text);
+    _inserting = true;
+    try {
+      session.sendText(text);
+    } finally {
+      _inserting = false;
+      _typed = false;
+    }
   }
 
   // ----------------------------------------------------------- following
 
   void _onUserInput(String data) {
-    if (_disposed) return;
+    if (_disposed || _inserting) return;
     final printable = !RegExp(r'[\x00-\x08\x0a-\x1f]').hasMatch(data);
     if (data == '\x7f' || data == '\b' || (printable && !data.startsWith('\x1b'))) {
       _typed = true;
