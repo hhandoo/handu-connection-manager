@@ -6,7 +6,6 @@ import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/connections/ui/group_editor.dart';
 import 'package:handu_link/features/connections/ui/profile_fields.dart';
 import 'package:handu_link/shared/widgets/app_select.dart';
-import 'package:handu_link/shared/widgets/common.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
