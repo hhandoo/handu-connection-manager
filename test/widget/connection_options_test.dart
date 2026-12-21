@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/app/router.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/connections/ui/connection_editor.dart';
-import 'package:handu_link/features/connections/ui/profile_fields.dart';
 import 'package:handu_link/shared/dialogs/app_dialogs.dart';
 import 'package:handu_link/shared/widgets/app_select.dart';
 import 'package:handu_link/shared/widgets/common.dart';
