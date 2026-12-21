@@ -11,6 +11,7 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
+import '../history/ui/history_indicator.dart';
 import '../terminal_clipboard.dart';
 import '../terminal_session.dart';
 import '../workspace_controller.dart';
@@ -79,6 +80,8 @@ class TerminalToolbar extends ConsumerWidget {
             ).xSmall().muted(),
           ),
           const Spacer(),
+          HistoryIndicator(session: s),
+          divider(),
           action(
             LucideIcons.copy,
             tip('Copy', clip(TerminalClipboardAction.copy)),
