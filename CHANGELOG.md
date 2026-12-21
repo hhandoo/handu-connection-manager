@@ -7,6 +7,16 @@ and the app shows them in Settings → About → What's new.
 Add a `## <next version>` section before merging to `main`; leave out
 screenshots, the app does not show them.
 
+## 0.4.1
+
+### Fixes
+
+- Linux: on KDE Plasma and other desktops that draw their own window
+  frames, the window showed two title bars, the desktop's and the app's,
+  with two sets of window buttons and two logos. The app's title bar is
+  now the only one. With Settings → Title bar set to System, the
+  window gets a GTK title bar instead.
+
 ## 0.4.0
 
 ### Connections and security
