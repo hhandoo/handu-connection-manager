@@ -117,4 +117,23 @@ void main() {
     );
     expect(isFailure(await h.handleRequest(Uint8List.fromList([11]))), isTrue);
   });
+
+  test('each forwarded signature is reported by fingerprint, allowed or not', () async {
+    final seen = <(String, bool)>[];
+    final h = ForwardedAgentHandler(
+      agent: SshAgentClient(transport: agent.transport),
+      mode: AgentForwarding.ask,
+      interaction: ui,
+      server: 'web-1',
+      onSignature: (fp, {required allowed}) => seen.add((fp, allowed)),
+    );
+    ui.agentUse = AgentUseDecision.deny;
+    await h.handleRequest(FakeAgent.signRequest(key));
+    ui.agentUse = AgentUseDecision.allowOnce;
+    await h.handleRequest(FakeAgent.signRequest(key));
+    await h.handleRequest(Uint8List.fromList([11]));
+    expect(seen, hasLength(2));
+    expect(seen.first.$1, startsWith('SHA256:'));
+    expect(seen.map((e) => e.$2), [false, true]);
+  });
 }

@@ -19,6 +19,8 @@ import '../../../shared/widgets/hold_size.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../ssh/ssh_target.dart';
+import '../session_origin.dart';
 import '../terminal_clipboard.dart';
 import 'terminal_toolbar.dart';
 import '../terminal_session.dart';
@@ -303,6 +305,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
   final _focusNode = FocusNode(debugLabel: 'terminal');
   final _viewKey = GlobalKey<TerminalViewState>();
   bool _bellFlash = false;
+  bool _changeHintDismissed = false;
   Timer? _bellTimer;
   Timer? _copyOnSelectTimer;
 
@@ -596,6 +599,13 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 ref.read(terminalViewStateProvider.notifier).closeFind(s.id);
                 _focusNode.requestFocus();
               },
+            ),
+          if (s.origin case SshOrigin(:final target) when target.profileId != null && !_changeHintDismissed)
+            ListenableBuilder(
+              listenable: s,
+              builder: (context, _) => s.status == TerminalStatus.connected
+                  ? SettingsChangedHint(target: target, onDismiss: () => setState(() => _changeHintDismissed = true))
+                  : const SizedBox.shrink(),
             ),
           Expanded(child: menu),
         ],
@@ -894,6 +904,47 @@ class _FindBarState extends State<_FindBar> {
           IconAction(icon: LucideIcons.chevronUp, tooltip: 'Previous (Enter)', onPressed: () => _step(-1)),
           IconAction(icon: LucideIcons.chevronDown, tooltip: 'Next (Shift+Enter)', onPressed: () => _step(1)),
           IconAction(icon: LucideIcons.x, tooltip: 'Close (Esc)', onPressed: widget.onClose),
+        ],
+      ),
+    );
+  }
+}
+
+/// "Reconnect to apply": the saved connection this session came from was
+/// changed since it opened. The session keeps the settings it opened with;
+/// the button opens the connection again in a new tab.
+class SettingsChangedHint extends ConsumerWidget {
+  const SettingsChangedHint({super.key, required this.target, required this.onDismiss});
+  final SshTarget target;
+  final VoidCallback onDismiss;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (ref.watch(savedTargetChangedProvider(target)).value != true) return const SizedBox.shrink();
+    final theme = Theme.of(context);
+    return Container(
+      key: const ValueKey('settings-changed-hint'),
+      color: theme.colorScheme.muted,
+      padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs),
+      child: Row(
+        children: [
+          Icon(LucideIcons.info, size: 13, color: theme.colorScheme.mutedForeground),
+          const SizedBox(width: Space.sm),
+          const Expanded(
+            child: Text(
+              'Reconnect to apply: this connection\'s saved settings changed. This tab keeps the ones it opened with.',
+            ),
+          ).xSmall(),
+          GhostButton(
+            size: ButtonSize.small,
+            onPressed: () async {
+              final profile = ref.read(effectiveConnectionProvider(target.profileId!));
+              if (profile == null) return;
+              await guarded(context, () => ref.read(workspaceProvider.notifier).openProfile(profile));
+            },
+            child: const Text('Open with new settings'),
+          ),
+          IconButton.ghost(size: ButtonSize.small, icon: const Icon(LucideIcons.x, size: 13), onPressed: onDismiss),
         ],
       ),
     );

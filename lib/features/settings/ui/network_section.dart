@@ -18,31 +18,44 @@ import '../../connections/ui/profile_fields.dart';
 class NetworkSection extends ConsumerWidget {
   const NetworkSection({super.key});
 
+  /// Deleting a proxy never quietly turns its users direct: a proxy in use
+  /// is deleted only after the user picks where they go, another proxy or
+  /// explicitly no proxy.
   Future<void> _delete(BuildContext context, WidgetRef ref, NetworkProxy proxy) async {
     final repo = ref.read(networkProxyRepositoryProvider);
     final usage = await guarded(context, () => repo.usage(proxy.id));
     if (usage == null || !context.mounted) return;
-    final users = [
-      ...usage.connections.map((n) => 'SSH connection "$n"'),
-      ...usage.sftpServers.map((n) => 'SFTP server "$n"'),
-      ...usage.groups.map((n) => 'group "$n"'),
-    ];
-    final ok = await confirmDialog(
-      context,
-      title: 'Delete proxy "${proxy.name}"?',
-      message: [
-        if (users.isEmpty) 'Nothing uses this proxy.',
-        if (users.isNotEmpty)
-          'Used by ${users.take(5).join(', ')}${users.length > 5 ? ' and ${users.length - 5} more' : ''}. '
-              'They will connect directly, without a proxy.',
-        if (proxy.credentialId != null) 'Its saved password stays under Credentials.',
-      ].join(' '),
-      confirmLabel: 'Delete',
-      destructive: true,
-    );
-    if (!ok || !context.mounted) return;
+    final String? replacement;
+    if (usage.isEmpty) {
+      final ok = await confirmDialog(
+        context,
+        title: 'Delete proxy "${proxy.name}"?',
+        message: [
+          'Nothing uses this proxy.',
+          if (proxy.credentialId != null) 'Its saved password stays under Credentials.',
+        ].join(' '),
+        confirmLabel: 'Delete',
+        destructive: true,
+      );
+      if (!ok || !context.mounted) return;
+      replacement = null;
+    } else {
+      final others = (ref.read(networkProxiesProvider).value ?? const <NetworkProxy>[])
+          .where((p) => p.id != proxy.id)
+          .toList();
+      final choice = await showAppDialog<ProxyReplacement>(
+        context,
+        (_) => DeleteProxyDialog(proxy: proxy, usage: usage, others: others),
+      );
+      if (choice == null || !context.mounted) return;
+      replacement = choice.proxyId;
+    }
     await guarded(context, () async {
-      await repo.delete(proxy.id);
+      if (usage.isEmpty) {
+        await repo.delete(proxy.id);
+      } else {
+        await repo.deleteReassigning(proxy.id, replacementId: replacement);
+      }
       await ref
           .read(activityRecorderProvider)
           .record(
@@ -51,6 +64,10 @@ class NetworkSection extends ConsumerWidget {
             outcome: ActivityOutcome.success,
             summary: 'Deleted the proxy "${proxy.name}"',
             target: proxy.address,
+            details: {
+              if (!usage.isEmpty) 'moved': usage.total,
+              if (!usage.isEmpty) 'to': replacement == null ? 'direct' : 'proxy',
+            },
           );
     });
   }
@@ -148,6 +165,80 @@ class _ProxyRow extends StatelessWidget {
       ],
     ),
   );
+}
+
+/// Where the users of a deleted proxy go: [proxyId], or no proxy (null).
+class ProxyReplacement {
+  const ProxyReplacement(this.proxyId);
+  final String? proxyId;
+}
+
+/// Asks where the records that use [proxy] should go before it is deleted:
+/// to another saved proxy, or, only when chosen, to a direct connection.
+class DeleteProxyDialog extends StatefulWidget {
+  const DeleteProxyDialog({super.key, required this.proxy, required this.usage, required this.others});
+  final NetworkProxy proxy;
+  final ProxyUsage usage;
+  final List<NetworkProxy> others;
+
+  @override
+  State<DeleteProxyDialog> createState() => _DeleteProxyDialogState();
+}
+
+class _DeleteProxyDialogState extends State<DeleteProxyDialog> {
+  /// Nothing is chosen at first: the user must pick.
+  static const _direct = '\u0000direct';
+  String? _choice;
+
+  @override
+  Widget build(BuildContext context) {
+    final users = [
+      ...widget.usage.connections.map((n) => 'SSH connection "$n"'),
+      ...widget.usage.sftpServers.map((n) => 'SFTP server "$n"'),
+      ...widget.usage.groups.map((n) => 'group "$n"'),
+    ];
+    return AppDialog(
+      title: 'Delete proxy "${widget.proxy.name}"?',
+      icon: LucideIcons.trash2,
+      actions: [
+        OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+        DestructiveButton(
+          onPressed: _choice == null
+              ? null
+              : () => Navigator.of(context).pop(ProxyReplacement(_choice == _direct ? null : _choice)),
+          child: const Text('Delete proxy'),
+        ),
+      ],
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('Used by ${users.take(8).join(', ')}${users.length > 8 ? ' and ${users.length - 8} more' : ''}.')
+              .small(),
+          const SizedBox(height: Space.md),
+          LabeledField(
+            label: 'Move them to',
+            help: _choice == _direct
+                ? 'They will connect without a proxy, revealing this computer\'s address to their servers. '
+                      'Groups stop setting a proxy.'
+                : null,
+            child: AppSelect<String>(
+              value: _choice,
+              placeholder: 'Choose…',
+              options: [...widget.others.map((p) => p.id), _direct],
+              label: (id) => id == _direct
+                  ? 'No proxy: connect directly'
+                  : widget.others.where((p) => p.id == id).map((p) => '${p.name} · ${p.address}').firstOrNull ?? id,
+              onChanged: (v) => setState(() => _choice = v),
+            ),
+          ),
+          if (widget.proxy.credentialId != null) ...[
+            const SizedBox(height: Space.sm),
+            const Text('Its saved password stays under Credentials.').xSmall().muted(),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 /// Add or edit a proxy. Returns the saved proxy.

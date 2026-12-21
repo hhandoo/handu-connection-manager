@@ -983,9 +983,9 @@
             "moor_type": "string",
             "nullable": true,
             "customConstraints": null,
-            "defaultConstraints": "REFERENCES network_proxies (id) ON DELETE SET NULL",
+            "defaultConstraints": "REFERENCES network_proxies (id) ON DELETE RESTRICT",
             "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES network_proxies (id) ON DELETE SET NULL"
+              "sqlite": "REFERENCES network_proxies (id) ON DELETE RESTRICT"
             },
             "default_dart": null,
             "default_client_dart": null,
@@ -998,7 +998,7 @@
                   },
                   "initially_deferred": false,
                   "on_update": null,
-                  "on_delete": "setNull"
+                  "on_delete": "restrict"
                 }
               }
             ]
@@ -2787,9 +2787,9 @@
             "moor_type": "string",
             "nullable": true,
             "customConstraints": null,
-            "defaultConstraints": "REFERENCES network_proxies (id) ON DELETE SET NULL",
+            "defaultConstraints": "REFERENCES network_proxies (id) ON DELETE RESTRICT",
             "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES network_proxies (id) ON DELETE SET NULL"
+              "sqlite": "REFERENCES network_proxies (id) ON DELETE RESTRICT"
             },
             "default_dart": null,
             "default_client_dart": null,
@@ -2802,7 +2802,7 @@
                   },
                   "initially_deferred": false,
                   "on_update": null,
-                  "on_delete": "setNull"
+                  "on_delete": "restrict"
                 }
               }
             ]
@@ -2991,9 +2991,9 @@
             "moor_type": "string",
             "nullable": true,
             "customConstraints": null,
-            "defaultConstraints": "REFERENCES network_proxies (id) ON DELETE SET NULL",
+            "defaultConstraints": "REFERENCES network_proxies (id) ON DELETE RESTRICT",
             "dialectAwareDefaultConstraints": {
-              "sqlite": "REFERENCES network_proxies (id) ON DELETE SET NULL"
+              "sqlite": "REFERENCES network_proxies (id) ON DELETE RESTRICT"
             },
             "default_dart": null,
             "default_client_dart": null,
@@ -3006,7 +3006,7 @@
                   },
                   "initially_deferred": false,
                   "on_update": null,
-                  "on_delete": "setNull"
+                  "on_delete": "restrict"
                 }
               }
             ]
@@ -3719,7 +3719,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"connections\" (\"id\" TEXT NOT NULL, \"name\" TEXT NOT NULL, \"host\" TEXT NOT NULL, \"port\" INTEGER NOT NULL DEFAULT 22, \"username\" TEXT NOT NULL DEFAULT '', \"description\" TEXT NOT NULL DEFAULT '', \"group_id\" TEXT NULL REFERENCES connection_groups (id) ON DELETE SET NULL, \"tags\" TEXT NOT NULL DEFAULT '[]', \"auth_method\" TEXT NOT NULL, \"credential_id\" TEXT NULL REFERENCES credentials (id) ON DELETE SET NULL, \"key_id\" TEXT NULL REFERENCES ssh_keys (id) ON DELETE SET NULL, \"terminal_profile_id\" TEXT NULL REFERENCES terminal_profiles (id) ON DELETE SET NULL, \"startup_command\" TEXT NOT NULL DEFAULT '', \"connect_timeout_seconds\" INTEGER NOT NULL DEFAULT 15, \"keep_alive_seconds\" INTEGER NOT NULL DEFAULT 30, \"compression\" INTEGER NOT NULL DEFAULT 0 CHECK (\"compression\" IN (0, 1)), \"jump_host_id\" TEXT NULL REFERENCES connections (id) ON DELETE SET NULL, \"proxy_jump\" TEXT NOT NULL DEFAULT '', \"environment\" TEXT NOT NULL DEFAULT 'none', \"execution_policy\" TEXT NOT NULL DEFAULT 'approval', \"metadata\" TEXT NOT NULL DEFAULT '{}', \"favorite\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorite\" IN (0, 1)), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, \"last_connected_at\" INTEGER NULL, \"connect_count\" INTEGER NOT NULL DEFAULT 0, \"agent_forwarding\" TEXT NOT NULL DEFAULT 'off', \"proxy_id\" TEXT NULL REFERENCES network_proxies (id) ON DELETE SET NULL, \"env_vars\" TEXT NOT NULL DEFAULT '[]', \"agent_key_fingerprint\" TEXT NULL, \"inherited_fields\" TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"connections\" (\"id\" TEXT NOT NULL, \"name\" TEXT NOT NULL, \"host\" TEXT NOT NULL, \"port\" INTEGER NOT NULL DEFAULT 22, \"username\" TEXT NOT NULL DEFAULT '', \"description\" TEXT NOT NULL DEFAULT '', \"group_id\" TEXT NULL REFERENCES connection_groups (id) ON DELETE SET NULL, \"tags\" TEXT NOT NULL DEFAULT '[]', \"auth_method\" TEXT NOT NULL, \"credential_id\" TEXT NULL REFERENCES credentials (id) ON DELETE SET NULL, \"key_id\" TEXT NULL REFERENCES ssh_keys (id) ON DELETE SET NULL, \"terminal_profile_id\" TEXT NULL REFERENCES terminal_profiles (id) ON DELETE SET NULL, \"startup_command\" TEXT NOT NULL DEFAULT '', \"connect_timeout_seconds\" INTEGER NOT NULL DEFAULT 15, \"keep_alive_seconds\" INTEGER NOT NULL DEFAULT 30, \"compression\" INTEGER NOT NULL DEFAULT 0 CHECK (\"compression\" IN (0, 1)), \"jump_host_id\" TEXT NULL REFERENCES connections (id) ON DELETE SET NULL, \"proxy_jump\" TEXT NOT NULL DEFAULT '', \"environment\" TEXT NOT NULL DEFAULT 'none', \"execution_policy\" TEXT NOT NULL DEFAULT 'approval', \"metadata\" TEXT NOT NULL DEFAULT '{}', \"favorite\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorite\" IN (0, 1)), \"sort_order\" INTEGER NOT NULL DEFAULT 0, \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, \"last_connected_at\" INTEGER NULL, \"connect_count\" INTEGER NOT NULL DEFAULT 0, \"agent_forwarding\" TEXT NOT NULL DEFAULT 'off', \"proxy_id\" TEXT NULL REFERENCES network_proxies (id) ON DELETE RESTRICT, \"env_vars\" TEXT NOT NULL DEFAULT '[]', \"agent_key_fingerprint\" TEXT NULL, \"inherited_fields\" TEXT NOT NULL DEFAULT '[]', PRIMARY KEY (\"id\"));"
         }
       ]
     },
@@ -3818,7 +3818,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"sftp_connections\" (\"id\" TEXT NOT NULL, \"name\" TEXT NOT NULL, \"host\" TEXT NOT NULL, \"port\" INTEGER NOT NULL DEFAULT 22, \"username\" TEXT NOT NULL DEFAULT '', \"description\" TEXT NOT NULL DEFAULT '', \"group_id\" TEXT NULL REFERENCES connection_groups (id) ON DELETE SET NULL, \"tags\" TEXT NOT NULL DEFAULT '[]', \"auth_method\" TEXT NOT NULL, \"credential_id\" TEXT NULL REFERENCES credentials (id) ON DELETE SET NULL, \"key_id\" TEXT NULL REFERENCES ssh_keys (id) ON DELETE SET NULL, \"connect_timeout_seconds\" INTEGER NOT NULL DEFAULT 15, \"keep_alive_seconds\" INTEGER NOT NULL DEFAULT 30, \"jump_host_id\" TEXT NULL REFERENCES connections (id) ON DELETE SET NULL, \"options\" TEXT NOT NULL DEFAULT '{}', \"favorite\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorite\" IN (0, 1)), \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, \"last_connected_at\" INTEGER NULL, \"connect_count\" INTEGER NOT NULL DEFAULT 0, \"proxy_id\" TEXT NULL REFERENCES network_proxies (id) ON DELETE SET NULL, \"agent_key_fingerprint\" TEXT NULL, PRIMARY KEY (\"id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"sftp_connections\" (\"id\" TEXT NOT NULL, \"name\" TEXT NOT NULL, \"host\" TEXT NOT NULL, \"port\" INTEGER NOT NULL DEFAULT 22, \"username\" TEXT NOT NULL DEFAULT '', \"description\" TEXT NOT NULL DEFAULT '', \"group_id\" TEXT NULL REFERENCES connection_groups (id) ON DELETE SET NULL, \"tags\" TEXT NOT NULL DEFAULT '[]', \"auth_method\" TEXT NOT NULL, \"credential_id\" TEXT NULL REFERENCES credentials (id) ON DELETE SET NULL, \"key_id\" TEXT NULL REFERENCES ssh_keys (id) ON DELETE SET NULL, \"connect_timeout_seconds\" INTEGER NOT NULL DEFAULT 15, \"keep_alive_seconds\" INTEGER NOT NULL DEFAULT 30, \"jump_host_id\" TEXT NULL REFERENCES connections (id) ON DELETE SET NULL, \"options\" TEXT NOT NULL DEFAULT '{}', \"favorite\" INTEGER NOT NULL DEFAULT 0 CHECK (\"favorite\" IN (0, 1)), \"created_at\" INTEGER NOT NULL, \"updated_at\" INTEGER NOT NULL, \"last_connected_at\" INTEGER NULL, \"connect_count\" INTEGER NOT NULL DEFAULT 0, \"proxy_id\" TEXT NULL REFERENCES network_proxies (id) ON DELETE RESTRICT, \"agent_key_fingerprint\" TEXT NULL, PRIMARY KEY (\"id\"));"
         }
       ]
     },
@@ -3827,7 +3827,7 @@
       "sql": [
         {
           "dialect": "sqlite",
-          "sql": "CREATE TABLE IF NOT EXISTS \"connection_group_settings\" (\"group_id\" TEXT NOT NULL REFERENCES connection_groups (id) ON DELETE CASCADE, \"username\" TEXT NULL, \"port\" INTEGER NULL, \"auth_method\" TEXT NULL, \"credential_id\" TEXT NULL REFERENCES credentials (id) ON DELETE SET NULL, \"key_id\" TEXT NULL REFERENCES ssh_keys (id) ON DELETE SET NULL, \"jump_host_id\" TEXT NULL REFERENCES connections (id) ON DELETE SET NULL, \"proxy_jump\" TEXT NULL, \"proxy_id\" TEXT NULL REFERENCES network_proxies (id) ON DELETE SET NULL, \"connect_timeout_seconds\" INTEGER NULL, \"keep_alive_seconds\" INTEGER NULL, \"compression\" INTEGER NULL CHECK (\"compression\" IN (0, 1)), \"terminal_profile_id\" TEXT NULL REFERENCES terminal_profiles (id) ON DELETE SET NULL, \"startup_command\" TEXT NULL, \"execution_policy\" TEXT NULL, \"environment\" TEXT NULL, \"agent_forwarding\" TEXT NULL, \"env_vars\" TEXT NULL, PRIMARY KEY (\"group_id\"));"
+          "sql": "CREATE TABLE IF NOT EXISTS \"connection_group_settings\" (\"group_id\" TEXT NOT NULL REFERENCES connection_groups (id) ON DELETE CASCADE, \"username\" TEXT NULL, \"port\" INTEGER NULL, \"auth_method\" TEXT NULL, \"credential_id\" TEXT NULL REFERENCES credentials (id) ON DELETE SET NULL, \"key_id\" TEXT NULL REFERENCES ssh_keys (id) ON DELETE SET NULL, \"jump_host_id\" TEXT NULL REFERENCES connections (id) ON DELETE SET NULL, \"proxy_jump\" TEXT NULL, \"proxy_id\" TEXT NULL REFERENCES network_proxies (id) ON DELETE RESTRICT, \"connect_timeout_seconds\" INTEGER NULL, \"keep_alive_seconds\" INTEGER NULL, \"compression\" INTEGER NULL CHECK (\"compression\" IN (0, 1)), \"terminal_profile_id\" TEXT NULL REFERENCES terminal_profiles (id) ON DELETE SET NULL, \"startup_command\" TEXT NULL, \"execution_policy\" TEXT NULL, \"environment\" TEXT NULL, \"agent_forwarding\" TEXT NULL, \"env_vars\" TEXT NULL, PRIMARY KEY (\"group_id\"));"
         }
       ]
     },

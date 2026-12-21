@@ -14,6 +14,7 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
+import '../credential_vault.dart';
 
 Future<SshKeyMetadata?> showImportKeyDialog(BuildContext context, WidgetRef ref) =>
     showAppDialog<SshKeyMetadata>(context, (_) => const _ImportKeyDialog(), dismissible: false);
@@ -36,8 +37,14 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
   String? _error;
   PrivateKeyInfo? _info;
 
+  /// Set when the text is a FIDO2 security key (`sk-*`): its type and
+  /// fingerprint. Only its public part is saved.
+  (String, String)? _securityKey;
+  bool _closing = false;
+
   @override
   void dispose() {
+    _closing = true;
     _label.dispose();
     _pem.clear();
     _pem.dispose();
@@ -47,6 +54,22 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
   }
 
   void _inspect() {
+    // Clearing the field on close reports a change too.
+    if (_closing) return;
+    _securityKey = null;
+    final text = _pem.text.trim();
+    if (text.startsWith('sk-') || text.contains('BEGIN OPENSSH PRIVATE KEY')) {
+      try {
+        final (blob, _) = CredentialVault.securityKeyPublic(text);
+        _securityKey = (SshKeyCodec.publicKeyLine(blob).split(' ').first, SshKeyCodec.fingerprintOfBlob(blob));
+        _info = null;
+        _error = null;
+        setState(() {});
+        return;
+      } on AppException {
+        // Not a security key: read it as an ordinary key below.
+      }
+    }
     try {
       _info = _pem.text.trim().isEmpty ? null : SshKeyCodec.inspect(_pem.text);
       _error = null;
@@ -73,7 +96,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
       );
       if (picked == null || !mounted) return;
       final (name, text) = picked;
-      if (text.contains('ssh-') && !text.contains('PRIVATE KEY')) {
+      if (text.contains('ssh-') && !text.contains('PRIVATE KEY') && !text.trim().startsWith('sk-')) {
         throw AppException(
           FailureKind.validation,
           'That looks like a public key. Select the private key file (without .pub).',
@@ -94,6 +117,13 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
       _error = null;
     });
     try {
+      if (_securityKey != null) {
+        final key = await ref
+            .read(credentialVaultProvider)
+            .importSecurityKey(label: _label.text.trim(), text: _pem.text);
+        if (mounted) Navigator.of(context).pop(key);
+        return;
+      }
       final key = await ref
           .read(credentialVaultProvider)
           .importKey(
@@ -159,6 +189,36 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
               onChanged: (_) => _inspect(),
             ),
           ),
+          if (_securityKey case (final type, final fingerprint))
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.md),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      const Pill(label: 'security key', color: StatusColors.staging),
+                      const SizedBox(width: Space.sm),
+                      Pill(label: type),
+                      const SizedBox(width: Space.sm),
+                      Expanded(
+                        child: Text(
+                          fingerprint,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: Space.xs),
+                  const Text(
+                    'Only the public key is saved; the key handle in this file is not. The key signs through the SSH '
+                    'agent: add it there with ssh-add (ssh-add -K for a resident key), then choose it for a '
+                    'connection. You touch the key when a server asks.',
+                  ).xSmall().muted(),
+                ],
+              ),
+            ),
           if (info != null)
             Padding(
               padding: const EdgeInsets.only(bottom: Space.md),
@@ -178,7 +238,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                 ],
               ),
             ),
-          if (info == null || info.encrypted) ...[
+          if (_securityKey == null && (info == null || info.encrypted)) ...[
             LabeledField(
               label: 'Passphrase',
               help: 'Only needed for encrypted keys. Validated before the key is saved.',

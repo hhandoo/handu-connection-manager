@@ -304,7 +304,14 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
       String content;
       String fileName;
       if (_format == _ExportFormat.sshConfig) {
-        final profiles = await ref.read(connectionRepositoryProvider).getAll();
+        // Flattened: each host with the values it is used with, its group's
+        // included, as ssh_config has no groups.
+        final profiles = resolveConnections(
+          await ref.read(connectionRepositoryProvider).getAll(),
+          groups: await ref.read(groupRepositoryProvider).getAll(),
+          defaults: await ref.read(groupSettingsRepositoryProvider).getAll(),
+          settings: ref.read(settingsProvider),
+        );
         final keys = await ref.read(sshKeyRepositoryProvider).getAll();
         content = SshConfigExporter.export(profiles, keys);
         fileName = 'ssh_config-$stamp';

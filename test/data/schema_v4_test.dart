@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/data/database/app_database.dart';
 import 'package:handu_link/data/repositories/drift_repositories.dart';
 import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
 
 import '../support/test_env.dart';
 import 'generated/schema.dart';
@@ -296,8 +297,26 @@ Future<void> _checkForeignKeys(TestEnv env, DateTime at) async {
   await vault.deleteCredential(cred.id);
   expect((await env.proxies.getById('fk-p'))!.credentialId, isNull);
 
-  // Deleting the proxy: everything that used it connects directly.
-  await env.proxies.delete('fk-p');
+  // A proxy in use cannot be deleted: nothing may go direct because its
+  // proxy disappeared, not even through a raw delete.
+  await expectLater(env.proxies.delete('fk-p'), throwsA(isA<AppException>()));
+  await expectLater(
+    env.db.customStatement("DELETE FROM network_proxies WHERE id = 'fk-p'"),
+    throwsA(anything),
+    reason: 'ON DELETE RESTRICT',
+  );
+  expect((await env.connections.getById('fk-web'))!.proxyId, 'fk-p');
+
+  // Moving its users to another proxy, then deleting it.
+  await env.proxies.upsert(NetworkProxy(id: 'fk-p2', name: 'p2', host: 'h2', port: 1080, createdAt: at, updatedAt: at));
+  await env.proxies.deleteReassigning('fk-p', replacementId: 'fk-p2');
+  expect(await env.proxies.getById('fk-p'), isNull);
+  expect((await env.connections.getById('fk-web'))!.proxyId, 'fk-p2');
+  expect((await env.sftpProfiles.getById('fk-s'))!.proxyId, 'fk-p2');
+  expect((await env.groupSettings.get('fk-g'))!.proxyId, 'fk-p2');
+
+  // Connecting directly only when chosen explicitly.
+  await env.proxies.deleteReassigning('fk-p2', replacementId: null);
   expect((await env.connections.getById('fk-web'))!.proxyId, isNull);
   expect((await env.sftpProfiles.getById('fk-s'))!.proxyId, isNull);
   expect((await env.groupSettings.get('fk-g'))!.proxyId, isNull);

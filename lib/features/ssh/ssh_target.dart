@@ -152,6 +152,27 @@ class SshTarget {
         '|proxy=$proxyPart|forward=${agentForwarding.name}|env=$env|agentKey=${agentKeyFingerprint ?? '-'}';
   }
 
+  /// Whether a session opened with this target would behave differently
+  /// if opened with [saved] now: where it goes and how, the login, timeouts
+  /// and what runs when the shell opens. The label does not count.
+  bool differsForSession(SshTarget saved) =>
+      routeFingerprint != saved.routeFingerprint ||
+      _sessionPart != saved._sessionPart ||
+      jumpChain.length != saved.jumpChain.length ||
+      [for (var i = 0; i < jumpChain.length; i++) jumpChain[i]._sessionPart != saved.jumpChain[i]._sessionPart]
+          .any((d) => d);
+
+  String get _sessionPart => [
+    authMethod.name,
+    credentialId ?? '-',
+    keyId ?? '-',
+    connectTimeout.inMilliseconds,
+    keepAlive?.inMilliseconds ?? '-',
+    startupCommand,
+    terminalProfileId ?? '-',
+    tryAgentAndPassword,
+  ].join('|');
+
   static String _digest(String s) => base64.encode(pc.SHA256Digest().process(Uint8List.fromList(utf8.encode(s))));
 
   SshTarget copyWith({
@@ -222,9 +243,9 @@ class SshTargetResolver {
   /// The connection as it is used: its group settings applied. Loads the
   /// group tree; callers resolving many connections should load it once and
   /// use [ConnectionSettingsResolver] directly.
-  Future<ConnectionProfile> effectiveProfile(ConnectionProfile profile) async {
+  Future<ConnectionProfile> effectiveProfile(ConnectionProfile profile, AppSettings settings) async {
     final ctx = await _ResolveContext.load(_groups, _groupSettings, null);
-    return _settings.resolve(profile, groups: ctx.groups, defaults: ctx.defaults);
+    return _settings.resolve(profile, groups: ctx.groups, defaults: ctx.defaults, appDefaults: settings);
   }
 
   /// A saved SFTP server. Its jump host, if any, is an SSH connection whose
@@ -275,7 +296,12 @@ class SshTargetResolver {
     if (visiting.length > _maxHops) {
       throw AppException(FailureKind.validation, 'Too many jump hosts (maximum $_maxHops).');
     }
-    final resolved = _settings.resolveDetailed(stored, groups: ctx.groups, defaults: ctx.defaults);
+    final resolved = _settings.resolveDetailed(
+      stored,
+      groups: ctx.groups,
+      defaults: ctx.defaults,
+      appDefaults: settings,
+    );
     final profile = resolved.profile;
     final chain = <SshTarget>[];
     if (profile.jumpHostId != null) {

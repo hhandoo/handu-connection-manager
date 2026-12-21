@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../core/errors/app_exception.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../database/app_database.dart';
@@ -998,7 +999,38 @@ class DriftNetworkProxyRepository implements NetworkProxyRepository {
       );
 
   @override
-  Future<void> delete(String id) => (_db.delete(_db.networkProxies)..where((t) => t.id.equals(id))).go();
+  Future<void> delete(String id) async {
+    final usage = await this.usage(id);
+    if (!usage.isEmpty) {
+      throw AppException(
+        FailureKind.validation,
+        'The proxy is still used by ${usage.total} saved ${usage.total == 1 ? 'record' : 'records'}.',
+        hint: 'Choose another proxy for them, or to connect them directly, when deleting it.',
+      );
+    }
+    await (_db.delete(_db.networkProxies)..where((t) => t.id.equals(id))).go();
+  }
+
+  @override
+  Future<void> deleteReassigning(String id, {required String? replacementId}) async {
+    if (replacementId == id) throw ArgumentError.value(replacementId, 'replacementId', 'is the proxy being deleted');
+    await _db.transaction(() async {
+      if (replacementId != null && await getById(replacementId) == null) {
+        throw AppException(FailureKind.notFound, 'The replacement proxy no longer exists.');
+      }
+      final now = DateTime.now();
+      await (_db.update(_db.connections)..where((t) => t.proxyId.equals(id))).write(
+        ConnectionsCompanion(proxyId: Value(replacementId), updatedAt: Value(now)),
+      );
+      await (_db.update(_db.sftpConnections)..where((t) => t.proxyId.equals(id))).write(
+        SftpConnectionsCompanion(proxyId: Value(replacementId), updatedAt: Value(now)),
+      );
+      await (_db.update(
+        _db.connectionGroupSettings,
+      )..where((t) => t.proxyId.equals(id))).write(ConnectionGroupSettingsCompanion(proxyId: Value(replacementId)));
+      await (_db.delete(_db.networkProxies)..where((t) => t.id.equals(id))).go();
+    });
+  }
 
   @override
   Future<ProxyUsage> usage(String id) async {
@@ -1054,7 +1086,10 @@ class DriftGroupSettingsRepository implements GroupSettingsRepository {
     credentialId: Value(d.credentialId),
     keyId: Value(d.keyId),
     jumpHostId: Value(d.jumpHostId),
-    proxyJump: Value(d.proxyJump),
+    // With a saved jump host the text is stored empty, not null: if that
+    // host is deleted the group still sets "no jump host", and a parent
+    // group's jump host does not take its place.
+    proxyJump: Value(d.jumpHostId != null ? '' : d.proxyJump),
     proxyId: Value(d.proxyId),
     connectTimeoutSeconds: Value(d.connectTimeoutSeconds),
     keepAliveSeconds: Value(d.keepAliveSeconds),

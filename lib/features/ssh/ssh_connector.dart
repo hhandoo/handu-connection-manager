@@ -1,5 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:dartssh2/dartssh2.dart';
 import 'package:logging/logging.dart';
@@ -10,6 +12,7 @@ import '../../core/platform/platform_info.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/redaction.dart';
+import '../../core/security/validators.dart';
 import '../../domain/entities/activity_event.dart';
 import '../../domain/entities/connection_settings.dart';
 import '../../domain/entities/connection_profile.dart';
@@ -17,6 +20,7 @@ import '../../domain/entities/session_history.dart';
 import '../../domain/entities/ssh_key.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/known_hosts.dart';
+import '../../domain/services/ssh_certificate.dart';
 import '../../domain/services/ssh_key_codec.dart';
 import '../activity/activity_recorder.dart';
 import '../credentials/credential_vault.dart';
@@ -354,6 +358,19 @@ class SshConnector {
             mode: target.agentForwarding,
             interaction: guardedUi,
             server: target.label,
+            onSignature: (fingerprint, {required allowed}) => unawaited(
+              activity?.record(
+                ActivityCategory.security,
+                allowed ? 'agent_forwarded_signature' : 'agent_forwarded_signature_denied',
+                outcome: allowed ? ActivityOutcome.success : ActivityOutcome.cancelled,
+                summary: allowed
+                    ? '${target.label} used a forwarded agent key'
+                    : 'Refused ${target.label} the use of a forwarded agent key',
+                connectionId: target.profileId,
+                target: _address(target),
+                details: {'key': fingerprint},
+              ),
+            ),
           )
         : null;
     if (forwarding && agentHandler == null) {
@@ -529,7 +546,13 @@ class SshConnector {
       if (target.keyId == null) {
         throw AppException(FailureKind.validation, 'No SSH key is selected for ${target.label}.');
       }
-      result.add(await _lazyKeyIdentity(target.keyId!, ui, auth));
+      final key = await keys.getById(target.keyId!);
+      if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
+      if (key.source == SshKeySource.securityKey) {
+        result.addAll(await _securityKeyIdentities(target, key, ui, auth));
+      } else {
+        result.addAll(await _keyIdentities(target, key, ui, auth));
+      }
     }
     if (target.authMethod == AuthMethod.agent || target.tryAgentAndPassword) {
       if (_agent.isConfigured) {
@@ -537,7 +560,7 @@ class SshConnector {
           result.addAll(
             await _agent.identities(
               fingerprint: target.agentKeyFingerprint,
-              aroundSign: (key, sign) => _agentSign(target, ui, key, sign),
+              aroundSign: (key, sign) => _agentSign(target, ui, auth, key, sign),
             ),
           );
         } on AppException catch (e) {
@@ -563,6 +586,7 @@ class SshConnector {
   Future<SSHSignature> _agentSign(
     SshTarget target,
     SshInteraction ui,
+    _AuthState auth,
     SshAgentKey key,
     Future<SSHSignature> Function() sign,
   ) async {
@@ -571,9 +595,67 @@ class SshConnector {
       SecurityKeyRequest(server: target.label, keyComment: key.comment, fingerprint: key.fingerprint),
     );
     try {
-      return await sign();
+      return await _paused(ui, sign).timeout(
+        securityKeyTimeout,
+        onTimeout: () => throw AppException(
+          FailureKind.authentication,
+          'The security key was not touched in time.',
+          hint: 'Touch the key when its light blinks, then connect again.',
+        ),
+      );
+    } on AppException catch (e) {
+      final error = e.message.contains('in time')
+          ? e
+          : AppException(
+              FailureKind.authentication,
+              'The security key did not sign: it was not touched, or it needs a PIN the agent could not ask for.',
+              hint:
+                  'Touch the key when its light blinks. A key that needs a PIN must be added with ssh-add from a '
+                  'terminal, and the agent needs an askpass program to ask for the PIN.',
+            );
+      auth.keyError ??= error;
+      throw error;
     } finally {
       dismiss();
+    }
+  }
+
+  /// How long a security key may wait for its touch.
+  static const securityKeyTimeout = Duration(seconds: 60);
+
+  /// A FIDO2 security key saved as a public-only reference: the agent holds
+  /// the key handle and signs, and only this key (with its certificates) is
+  /// offered.
+  Future<List<SSHIdentity>> _securityKeyIdentities(
+    SshTarget target,
+    SshKeyMetadata key,
+    SshInteraction ui,
+    _AuthState auth,
+  ) async {
+    if (!_agent.isConfigured) {
+      throw AppException(
+        FailureKind.authentication,
+        'The security key "${key.label}" is used through the SSH agent, and no agent is available.',
+        hint: PlatformInfo.hasSshAgent
+            ? 'Start ssh-agent (on Windows, the OpenSSH Authentication Agent service), plug the key in and add it '
+                  'with ssh-add.'
+            : 'Security keys need an SSH agent, which this device does not have.',
+      );
+    }
+    try {
+      final found = await _agent.identities(
+        fingerprint: key.fingerprint,
+        aroundSign: (agentKey, sign) => _agentSign(target, ui, auth, agentKey, sign),
+      );
+      auth.usedKeyId = key.id;
+      return found;
+    } on AppException catch (e) {
+      if (!e.message.contains('does not hold')) rethrow;
+      throw AppException(
+        FailureKind.authentication,
+        'The security key "${key.label}" is not loaded in the SSH agent.',
+        hint: 'Plug the key in and add it with ssh-add (ssh-add -K loads a resident key from the device).',
+      );
     }
   }
 
@@ -584,9 +666,17 @@ class SshConnector {
   /// Builds an identity from the stored public key. The private key is
   /// read and decrypted only when the server has accepted the public key
   /// (probe) and asks for a signature, i.e. after host-key verification.
-  Future<SSHIdentity> _lazyKeyIdentity(String keyId, SshInteraction ui, _AuthState auth) async {
-    final key = await keys.getById(keyId);
-    if (key == null) throw AppException(FailureKind.notFound, 'The selected SSH key no longer exists.');
+  ///
+  /// A certificate attached to the key (stored, or read from its file now)
+  /// is offered first, with the same signer, so the passphrase is asked
+  /// once whichever the server takes.
+  Future<List<SSHIdentity>> _keyIdentities(
+    SshTarget target,
+    SshKeyMetadata key,
+    SshInteraction ui,
+    _AuthState auth,
+  ) async {
+    final keyId = key.id;
     final parts = key.publicKey.trim().split(RegExp(r'\s+'));
     if (parts.length < 2) {
       throw AppException(FailureKind.keyDecode, 'The stored public key for "${key.label}" is malformed.');
@@ -594,21 +684,91 @@ class SshConnector {
     final blob = base64.decode(parts[1]);
     auth.usedKeyId = keyId;
     List<SSHKeyPair>? decoded;
-    return SSHIdentity.custom(
+    Future<SSHSignature> signer(Uint8List data) async {
+      try {
+        decoded ??= await _keyPairs(keyId, ui);
+        return decoded!.first.sign(data);
+      } on AppException catch (e) {
+        auth.keyError = e;
+        rethrow;
+      }
+    }
+
+    final plain = SSHIdentity.custom(
       type: key.algorithm == 'ssh-rsa' ? 'rsa-sha2-256' : key.algorithm,
       publicKey: SSHRawHostKey(blob),
       comment: key.label,
       shouldProbe: true,
-      signer: (data) async {
-        try {
-          decoded ??= await _keyPairs(keyId, ui);
-          return decoded!.first.sign(data);
-        } on AppException catch (e) {
-          auth.keyError = e;
-          rethrow;
-        }
-      },
+      signer: signer,
     );
+    final cert = await _storedCertificate(target, key, blob);
+    if (cert == null) return [plain];
+    return [
+      SSHIdentity.custom(
+        type: cert.loginAlgorithm(),
+        publicKey: SSHRawHostKey(cert.blob),
+        comment: key.label,
+        shouldProbe: true,
+        signer: signer,
+      ),
+      plain,
+    ];
+  }
+
+  /// The certificate to offer with [key], or null. A path is read again at
+  /// every connection (short-lived certificates are renewed outside the
+  /// app). One that cannot be read, does not belong to the key, or is not
+  /// valid now is skipped with a warning in the activity log, and the plain
+  /// key is still offered. The key id inside (often an e-mail address) is
+  /// never logged: the serial and the CA fingerprint are.
+  Future<SshCertificate?> _storedCertificate(SshTarget target, SshKeyMetadata key, Uint8List keyBlob) async {
+    Future<Null> skip(String reason, {SshCertificate? cert}) async {
+      _log.event('Certificate skipped', {'key': key.fingerprint, 'reason': reason});
+      await activity?.record(
+        ActivityCategory.authentication,
+        'certificate_skipped',
+        outcome: ActivityOutcome.info,
+        summary: 'Did not offer the certificate of "${key.label}" to ${target.label}: $reason',
+        connectionId: target.profileId,
+        target: _address(target),
+        details: {
+          'key': key.fingerprint,
+          'reason': reason,
+          if (cert != null) 'serial': cert.serial,
+          if (cert != null) 'ca': cert.caFingerprint,
+        },
+      );
+      return null;
+    }
+
+    String? text = key.certificate;
+    final path = key.certificatePath;
+    if (path != null && path.isNotEmpty) {
+      if (Validators.certificatePath(path, windows: PlatformInfo.isWindows) != null) {
+        return skip('its certificate path is not a local file');
+      }
+      try {
+        final file = File(path);
+        if (await file.length() > SshCertificate.maxBytes * 2) return await skip('its certificate file is too large');
+        text = await file.readAsString();
+      } on FileSystemException {
+        return await skip('its certificate file could not be read');
+      }
+    }
+    if (text == null || text.trim().isEmpty) return null;
+    final SshCertificate cert;
+    try {
+      cert = SshCertificate.parse(text);
+    } on FormatException {
+      return skip('its certificate could not be read');
+    }
+    if (base64.encode(cert.publicKeyBlob) != base64.encode(keyBlob)) {
+      return skip('the certificate is for another key', cert: cert);
+    }
+    final now = DateTime.now();
+    if (cert.isExpiredAt(now)) return skip('the certificate has expired', cert: cert);
+    if (cert.isNotYetValidAt(now)) return skip('the certificate is not valid yet', cert: cert);
+    return cert;
   }
 
   Future<List<SSHKeyPair>> _keyPairs(String keyId, SshInteraction ui) async {

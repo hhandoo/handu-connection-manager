@@ -116,7 +116,18 @@ void main() {
       expect(await tester.runAsync(env.proxies.getAll), hasLength(1));
       await tester.tap(find.byWidgetPredicate((w) => w is IconAction && w.tooltip == 'Delete Corp'));
       await settle(tester);
-      await tester.tap(inDialog(find.text('Delete')));
+      // Nothing is chosen yet, so the delete button does nothing.
+      await tester.tap(inDialog(find.text('Delete proxy')));
+      await settle(tester);
+      expect(await tester.runAsync(env.proxies.getAll), hasLength(1));
+      expect(find.byType(AppDialog), findsOneWidget);
+      // Going direct only when chosen explicitly.
+      await tester.tap(inDialog(find.byType(AppSelect<String>)));
+      await settle(tester);
+      await tester.tap(find.text('No proxy: connect directly').last);
+      await settle(tester);
+      expect(find.textContaining('revealing this computer'), findsOneWidget);
+      await tester.tap(inDialog(find.text('Delete proxy')));
       await settle(tester);
       expect(await tester.runAsync(env.proxies.getAll), isEmpty);
       expect((await tester.runAsync(() => env.connections.getById('c')))!.proxyId, isNull);
