@@ -171,6 +171,15 @@ void main() {
       expect(s.targets.single.status, MultiRunStatus.refused);
     });
 
+    test('a server shown as refused in the dialog stays out even if its policy is loosened', () async {
+      final off = server('a', policy: ExecutionPolicy.off);
+      final s = service([off], current: {'a': off.copyWith(executionPolicy: ExecutionPolicy.approval)});
+      expect(s.check().single.refused, isTrue);
+      await s.start(approved: true);
+      expect(stats.sent, isEmpty);
+      expect(s.targets.single.status, MultiRunStatus.refused);
+    });
+
     test('a server deleted meanwhile is refused', () async {
       final s = service([server('a')], current: {'a': null});
       await s.start(approved: true);

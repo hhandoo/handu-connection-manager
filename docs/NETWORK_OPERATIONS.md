@@ -45,7 +45,7 @@ compares this table with the code.
 
 | File | API | Calls | Started by | Reaches |
 | --- | --- | --- | --- | --- |
-| `lib/features/ssh/ssh_connector.dart` | `SSHSocket.connect` | 1 | Connecting to a server: terminal, SFTP, forwards, "Test connection" in the SSH and SFTP editors; the Server Monitor while it shows a server (see "Monitoring" below); restoring the workspace when the user enabled it | The host and port of the user's connection or jump host |
+| `lib/features/ssh/ssh_connector.dart` | `SSHSocket.connect` | 1 | Connecting to a server: terminal, SFTP, forwards, "Test connection" in the SSH and SFTP editors; the Server Monitor while it shows a server (see "Monitoring" below); a snippet run on several servers, to the servers the user picked, after they confirm it; restoring the workspace when the user enabled it | The host and port of the user's connection or jump host |
 | `lib/features/ssh/ssh_agent_client.dart` | `Socket.connect` | 1 | Authenticating with the SSH agent | The local agent socket (`SSH_AUTH_SOCK`); no network |
 | `lib/features/port_forwarding/forwarding_service.dart` | `ServerSocket.bind` | 2 | Starting a local or SOCKS forward, or checking that its port is free | Listens on the address and port of the user's rule (loopback by default) |
 | `lib/features/port_forwarding/forwarding_service.dart` | `Socket.connect` | 1 | A remote forward receiving a connection from the server | The target host and port of the user's rule |

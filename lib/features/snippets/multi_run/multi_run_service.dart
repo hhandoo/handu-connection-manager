@@ -170,15 +170,28 @@ class MultiRunService extends ChangeNotifier {
     }),
   );
 
+  /// Servers the dialog said would not run: they stay out of the run even
+  /// if their policy is loosened meanwhile.
+  final _refusedAtCheck = <String>{};
+
   /// The policy's decision for each server, for the confirmation dialog.
-  List<MultiRunCheck> check() => [
-    for (final t in targets)
-      MultiRunCheck(
-        t.profile,
-        t.command,
-        ExecutionGate.decide(policy: t.profile.executionPolicy, command: t.command, server: t.profile.name),
-      ),
-  ];
+  List<MultiRunCheck> check() {
+    final checks = [
+      for (final t in targets)
+        MultiRunCheck(
+          t.profile,
+          t.command,
+          ExecutionGate.decide(policy: t.profile.executionPolicy, command: t.command, server: t.profile.name),
+        ),
+    ];
+    _refusedAtCheck
+      ..clear()
+      ..addAll([
+        for (final c in checks)
+          if (c.refused) c.profile.id,
+      ]);
+    return checks;
+  }
 
   /// "6 succeeded, 1 failed, 1 refused".
   String get summary {
@@ -251,6 +264,20 @@ class MultiRunService extends ChangeNotifier {
 
   Future<void> _runOne(MultiRunTarget t, CancellationToken cancel, {required bool approved}) async {
     final started = _clock();
+    if (_refusedAtCheck.contains(t.profile.id)) {
+      t
+        ..status = MultiRunStatus.refused
+        ..message = switch (ExecutionGate.decide(
+          policy: t.profile.executionPolicy,
+          command: t.command,
+          server: t.profile.name,
+        )) {
+          ExecutionRefused(:final reason) => reason,
+          _ => 'Refused when the run was confirmed.',
+        };
+      await _finish(t, started);
+      return;
+    }
     // The second check, with the policy as saved now.
     final current = await loadProfile(t.profile.id);
     if (current == null) {

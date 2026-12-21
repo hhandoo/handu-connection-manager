@@ -11,6 +11,7 @@ import '../../../snippets/snippet_runner.dart' show withoutControlCharacters;
 import '../../terminal_session.dart';
 import '../command_history_repository.dart';
 import '../history_providers.dart';
+import 'history_indicator.dart' show toggleServerHistory;
 
 /// Searches the commands remembered on the session's server and puts the
 /// chosen one on the command line, without running it.
@@ -115,7 +116,7 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
       actions: [
         if (id != null)
           GhostButton(
-            onPressed: () => unawaited(setServerHistory(ref, id, on: state == HistoryState.off)),
+            onPressed: () => unawaited(toggleServerHistory(context, ref, id, widget.session.origin.label)),
             child: Text(state == HistoryState.off ? 'Remember commands on this server' : 'Stop remembering here'),
           ),
         if (_all.isNotEmpty) DestructiveButton(onPressed: _clear, child: const Text('Clear')),
