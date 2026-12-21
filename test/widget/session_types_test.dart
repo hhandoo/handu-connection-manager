@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -16,6 +18,7 @@ import 'package:handu_link/features/terminal/terminal_session.dart';
 import 'package:handu_link/features/terminal/ui/terminal_workspace.dart';
 import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:handu_link/shared/dialogs/app_dialogs.dart';
+import 'package:handu_link/shared/shell/app_shortcuts.dart';
 import 'package:handu_link/shared/widgets/responsive.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:xterm2/xterm.dart' show TerminalKey;
@@ -283,6 +286,42 @@ void main() {
     await settleAll(tester);
     expect(find.textContaining('Enter "telnet host [port]"'), findsOneWidget);
     expect(ws.state.tabs, hasLength(2));
+    await finish(tester, env);
+  });
+
+  testApp('the command palette lists Telnet and serial endpoints and opens them', (tester) async {
+    final env = await pumpApp(
+      tester,
+      overrides: overrides(),
+      before: (env) async {
+        final at = DateTime(2026);
+        await env.endpoints.upsert(
+          Endpoint(id: 't', name: 'Core switch', protocol: 'telnet', host: 'core.lan', createdAt: at, updatedAt: at),
+        );
+        await env.endpoints.upsert(
+          Endpoint(id: 'w', name: 'Grafana', protocol: 'https', host: 'grafana.lan', createdAt: at, updatedAt: at),
+        );
+      },
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(Overlay).first));
+    container.read(commandDispatcherProvider).run(AppCommand.commandPalette);
+    await settleAll(tester);
+    await tester.enterText(find.byType(TextField).last, 'core switch');
+    await settleAll(tester);
+    expect(find.textContaining('not encrypted'), findsOneWidget);
+    await tester.testTextInput.receiveAction(TextInputAction.done);
+    await settleAll(tester);
+    final s = container.read(workspaceProvider.notifier).focusedSession!;
+    expect((s.origin as EndpointOrigin).endpoint.id, 't');
+    expect(telnetBackends.where((b) => b.opened), hasLength(1));
+
+    container.read(commandDispatcherProvider).run(AppCommand.commandPalette);
+    await settleAll(tester);
+    await tester.enterText(find.byType(TextField).last, 'grafana');
+    await settleAll(tester);
+    expect(find.text('Grafana'), findsNothing, reason: 'web services do not open in a terminal');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await settleAll(tester);
     await finish(tester, env);
   });
 
