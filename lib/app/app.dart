@@ -11,6 +11,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../core/logging/app_logger.dart';
 import '../core/platform/platform_info.dart';
 import '../domain/entities/app_settings.dart';
+import '../features/launch/launch_links.dart';
 import '../features/settings/app_lock.dart';
 import '../core/platform/app_window.dart';
 import '../shared/shell/window_frame.dart';
@@ -147,7 +148,9 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
       // The library enlarges everything by a quarter on phones. Less is
       // enough here and leaves room for host names and the terminal.
       scaling: PlatformInfo.isAndroid ? const AdaptiveScaling(1.1) : AdaptiveScaling.desktop,
-      builder: (context, child) => WindowFrame(child: AppLockGate(child: child ?? const SizedBox.shrink())),
+      builder: (context, child) => WindowFrame(
+        child: AppLockGate(child: LaunchLinkListener(child: child ?? const SizedBox.shrink())),
+      ),
     );
   }
 }

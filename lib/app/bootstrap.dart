@@ -19,6 +19,7 @@ import '../data/repositories/drift_repositories.dart';
 import '../data/secure/secure_secret_store.dart';
 import '../domain/entities/app_settings.dart';
 import '../domain/interfaces/secret_store.dart';
+import '../features/launch/launch_links.dart';
 import '../features/ssh/ui/dialog_ssh_interaction.dart';
 import '../features/terminal/workspace_controller.dart';
 import 'app.dart';
@@ -34,8 +35,10 @@ final _log = Logger('bootstrap');
 /// and starts the widget tree with those instances injected.
 ///
 /// [dataDirectory] replaces the per-user data folder; the native integration
-/// test uses it to stay away from real data.
-Future<void> bootstrap({Directory? dataDirectory}) async {
+/// test uses it to stay away from real data. [arguments] are the program's
+/// command-line arguments; `--open` and `handulink://` among them open a
+/// saved connection after a confirmation (LaunchLinkListener).
+Future<void> bootstrap({Directory? dataDirectory, List<String> arguments = const []}) async {
   WidgetsFlutterBinding.ensureInitialized();
   AppLogging.init(level: kDebugMode ? Level.FINE : Level.INFO, echoToConsole: kDebugMode);
 
@@ -53,7 +56,7 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
   await Future.wait([_setupWindow(), Splash.prepare()]);
   final splash = Splash.show();
   try {
-    await _start(dataDirectory, splash);
+    await _start(dataDirectory, splash, arguments);
   } on Object catch (e, st) {
     // Never leave the user with a blank window.
     _log.failure('Startup failed', error: e, stackTrace: st);
@@ -65,7 +68,7 @@ Future<void> bootstrap({Directory? dataDirectory}) async {
   }
 }
 
-Future<void> _start(Directory? dataDirectory, Splash splash) async {
+Future<void> _start(Directory? dataDirectory, Splash splash, List<String> arguments) async {
   final dataDir = dataDirectory ?? await getApplicationSupportDirectory();
   if (dataDirectory == null && PlatformInfo.isWindows) {
     try {
@@ -114,6 +117,7 @@ Future<void> _start(Directory? dataDirectory, Splash splash) async {
         secretStoreStatusProvider.overrideWithValue(status),
         logFileProvider.overrideWithValue(logFile),
         initialSettingsProvider.overrideWithValue(settings),
+        launchArgumentsProvider.overrideWithValue(List.unmodifiable(arguments)),
         sshInteractionProvider.overrideWithValue(DialogSshInteraction(rootNavigatorKey)),
         startupInfoProvider.overrideWithValue(
           StartupInfo(

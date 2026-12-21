@@ -68,8 +68,9 @@ abstract final class CloudParsers {
   /// Who the tool is signed in as, from its JSON answer.
   static CloudAccount account(CloudProvider provider, String json) {
     final m = _map(_decode(json));
-    if (m == null)
+    if (m == null) {
       throw AppException(FailureKind.validation, 'The tool\'s answer about the account was not understood.');
+    }
     String? t(Object? v) => text(v, max: 256);
     final rows = <(String, String)>[
       ...switch (provider) {

@@ -6,6 +6,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -13,6 +14,8 @@ import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../protocols/ui/reachability_dialog.dart';
 import '../../terminal/workspace_controller.dart';
+import '../../launch/launch_links.dart';
+import '../../launch/launch_request.dart';
 import 'connection_editor.dart';
 
 Future<void> connectProfile(BuildContext context, WidgetRef ref, ConnectionProfile p) =>
@@ -103,6 +106,18 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
         Clipboard.setData(ClipboardData(text: 'ssh ${p.port == 22 ? '' : '-p ${p.port} '}${p.username}@${p.host}')),
     child: const Text('Copy ssh command'),
   ),
+  if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
+    MenuButton(
+      leading: const Icon(LucideIcons.squareTerminal, size: 14),
+      onPressed: (_) => _copy(context, launchCommandLine(p.id), 'Command line copied'),
+      child: const Text('Copy command line'),
+    ),
+  if (ref.read(settingsProvider).launchLinksUrls && (PlatformInfo.isLinux || PlatformInfo.isWindows))
+    MenuButton(
+      leading: const Icon(LucideIcons.link, size: 14),
+      onPressed: (_) => _copy(context, LaunchRequestParser.linkFor(LaunchKind.ssh, p.id), 'Launch link copied'),
+      child: const Text('Copy launch link'),
+    ),
   const MenuDivider(),
   MenuButton(
     leading: const Icon(LucideIcons.trash2, size: 14),
@@ -110,6 +125,11 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
     child: const Text('Delete'),
   ),
 ];
+
+Future<void> _copy(BuildContext context, String text, String done) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showSuccess(context, done);
+}
 
 /// Dense list row for a connection.
 class ConnectionRow extends ConsumerStatefulWidget {
