@@ -24,7 +24,9 @@ class RealSerialFileSystem implements SerialFileSystem {
   @override
   List<String> list(String dir) {
     try {
-      return Directory(dir).listSync(followLinks: false).map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
+      return Directory(dir)
+          .listSync(followLinks: false)
+          .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
           .toList();
     } on Object {
       return const [];

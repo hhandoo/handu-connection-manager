@@ -23,8 +23,11 @@ SerialDriver? platformSerialDriver() {
 
 /// Connects (or reuses) the saved SSH connection [profileId] for a Telnet
 /// line reached through it. Throws [AppException].
-typedef SshConnect =
-    Future<SshConnection> Function(String profileId, ConnectProgress? onProgress, ConnectCancellation? cancel);
+typedef SshConnect = Future<SshConnection> Function(
+  String profileId,
+  ConnectProgress? onProgress,
+  ConnectCancellation? cancel,
+);
 
 /// Looks up a saved SSH connection's name, for messages; null when it is
 /// gone.
@@ -85,12 +88,11 @@ class MissingSshTelnetRoute implements TelnetRoute {
   String? get notice => null;
 
   @override
-  Future<TelnetLink> open({ConnectProgress? onProgress, ConnectCancellation? cancel}) async =>
-      throw AppException(
-        FailureKind.notFound,
-        'The SSH connection this Telnet line goes through no longer exists.',
-        hint: 'Edit the endpoint to choose another SSH connection, or to connect directly.',
-      );
+  Future<TelnetLink> open({ConnectProgress? onProgress, ConnectCancellation? cancel}) async => throw AppException(
+    FailureKind.notFound,
+    'The SSH connection this Telnet line goes through no longer exists.',
+    hint: 'Edit the endpoint to choose another SSH connection, or to connect directly.',
+  );
 
   @override
   void abort() {}

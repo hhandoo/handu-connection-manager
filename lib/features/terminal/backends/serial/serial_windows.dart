@@ -61,7 +61,11 @@ class WindowsSerialDriver implements SerialDriver {
   Future<SerialLink> open(String name, SerialEndpointOptions options) async {
     final port = name.trim().toUpperCase().replaceFirst(r'\\.\', '');
     if (!isPortName(name)) {
-      throw AppException(FailureKind.validation, '"${name.trim()}" is not a COM port.', hint: 'Choose a port such as COM3.');
+      throw AppException(
+        FailureKind.validation,
+        '"${name.trim()}" is not a COM port.',
+        hint: 'Choose a port such as COM3.',
+      );
     }
     checkSerialOptions(options, windows: true);
     final opened = using(

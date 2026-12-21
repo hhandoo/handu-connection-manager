@@ -919,9 +919,11 @@ List<MenuItem> serialMenuItems(BuildContext context, TerminalSession s) {
   return [
     MenuButton(
       leading: const Icon(LucideIcons.zap, size: 14),
-      onPressed: (_) => unawaited(c.sendBreak().catchError((Object e) {
-        if (context.mounted) showError(context, e);
-      })),
+      onPressed: (_) => unawaited(
+        c.sendBreak().catchError((Object e) {
+          if (context.mounted) showError(context, e);
+        }),
+      ),
       child: const Text('Send break'),
     ),
     MenuButton(

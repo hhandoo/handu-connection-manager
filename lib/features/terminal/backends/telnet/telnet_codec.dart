@@ -243,13 +243,27 @@ class TelnetCodec {
   void _negotiation(int verb, int option) {
     switch (verb) {
       case TelnetCode.will:
-        _received(_stateOf(_remote, option), true, acceptedRemote.contains(option), TelnetCode.doo, TelnetCode.dont,
-            TelnetSide.remote, option);
+        _received(
+          _stateOf(_remote, option),
+          true,
+          acceptedRemote.contains(option),
+          TelnetCode.doo,
+          TelnetCode.dont,
+          TelnetSide.remote,
+          option,
+        );
       case TelnetCode.wont:
         _received(_stateOf(_remote, option), false, false, TelnetCode.doo, TelnetCode.dont, TelnetSide.remote, option);
       case TelnetCode.doo:
-        _received(_stateOf(_local, option), true, acceptedLocal.contains(option), TelnetCode.will, TelnetCode.wont,
-            TelnetSide.local, option);
+        _received(
+          _stateOf(_local, option),
+          true,
+          acceptedLocal.contains(option),
+          TelnetCode.will,
+          TelnetCode.wont,
+          TelnetSide.local,
+          option,
+        );
       case TelnetCode.dont:
         _received(_stateOf(_local, option), false, false, TelnetCode.will, TelnetCode.wont, TelnetSide.local, option);
     }

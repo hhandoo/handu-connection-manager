@@ -71,9 +71,14 @@ class TelnetBackend implements TerminalBackend {
     codec.setWindowSize(columns, rows);
     final notice = route.notice;
     if (notice != null) onNotice?.call(notice);
-    _bytes.stream.transform(_text.decoder()).listen(_output.add, onDone: () {
-      if (!_output.isClosed) unawaited(_output.close());
-    });
+    _bytes.stream
+        .transform(_text.decoder())
+        .listen(
+          _output.add,
+          onDone: () {
+            if (!_output.isClosed) unawaited(_output.close());
+          },
+        );
     _input = link.input.listen(
       (chunk) {
         final data = codec.receive(chunk);

@@ -15,6 +15,7 @@ import '../../protocols/protocol_providers.dart';
 import '../../protocols/ui/check_views.dart';
 import 'endpoint_actions.dart';
 import 'endpoint_editor.dart';
+import '../../terminal/workspace_controller.dart';
 
 /// Saved web services: check that they answer, and open them.
 class EndpointsPage extends ConsumerWidget {
@@ -24,7 +25,7 @@ class EndpointsPage extends ConsumerWidget {
   static const _parallelChecks = 4;
 
   Future<void> _checkAll(BuildContext context, WidgetRef ref, List<Endpoint> endpoints) async {
-    final queue = [...endpoints];
+    final queue = [...endpoints.where((e) => e.descriptor?.supports(ProtocolFeature.check) ?? false)];
     Future<void> worker() async {
       while (queue.isNotEmpty) {
         await checkEndpoint(ref, queue.removeAt(0));
@@ -48,17 +49,14 @@ class EndpointsPage extends ConsumerWidget {
         child: ErrorPanel(message: 'Could not read the endpoints.', hint: '$error'),
       ),
       _ when async.isLoading && endpoints.isEmpty => const SkeletonList(),
-      _ when endpoints.isEmpty => EmptyState(
+      _ when endpoints.isEmpty => const EmptyState(
         icon: LucideIcons.globe,
         title: 'No endpoints yet',
         message:
             'Add a web service, such as an admin page, a dashboard or a health URL, to check that it '
-            'answers and open it in your browser.',
-        action: PrimaryButton(
-          leading: const Icon(LucideIcons.plus, size: 14),
-          onPressed: () => showEndpointEditor(context, ref),
-          child: const Text('Add endpoint'),
-        ),
+            'answers and open it in your browser. Add a Telnet or serial connection to open an older '
+            'device in a terminal.',
+        action: const AddEndpointButton(),
       ),
       _ => ListView.separated(
         padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
@@ -79,24 +77,58 @@ class EndpointsPage extends ConsumerWidget {
       children: [
         PageHeader(
           title: 'Endpoints',
-          subtitle: 'Web services you check and open from here. Checked only when you ask.',
+          subtitle: 'Web services to check and open, and Telnet and serial lines to open in a terminal. Checked only when you ask.',
           actions: [
-            if (endpoints.length > 1)
+            if (endpoints.where((e) => e.descriptor?.supports(ProtocolFeature.check) ?? false).length > 1)
               OutlineButton(
                 leading: const Icon(LucideIcons.refreshCw, size: 14),
                 onPressed: anyRunning ? null : () => _checkAll(context, ref, endpoints),
                 child: const Text('Check all'),
               ),
-            if (endpoints.isNotEmpty)
-              PrimaryButton(
-                leading: const Icon(LucideIcons.plus, size: 14),
-                onPressed: () => showEndpointEditor(context, ref),
-                child: const Text('Add endpoint'),
-              ),
+            if (endpoints.isNotEmpty) const AddEndpointButton(),
           ],
         ),
         Expanded(child: body),
       ],
+    );
+  }
+}
+
+/// "Add endpoint", with a choice of a web service, a Telnet connection or
+/// a serial connection (where this device can open serial ports).
+class AddEndpointButton extends ConsumerWidget {
+  const AddEndpointButton({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final serial = ref.watch(serialDriverProvider) != null;
+    return PrimaryButton(
+      leading: const Icon(LucideIcons.plus, size: 14),
+      trailing: const Icon(LucideIcons.chevronDown, size: 14),
+      onPressed: () => showDropdown<void>(
+        context: context,
+        builder: (ctx) => DropdownMenu(
+          children: [
+            MenuButton(
+              leading: const Icon(LucideIcons.globe, size: 14),
+              onPressed: (_) => showEndpointEditor(context, ref),
+              child: const Text('Web service (HTTP, HTTPS)'),
+            ),
+            MenuButton(
+              leading: const Icon(LucideIcons.terminal, size: 14),
+              onPressed: (_) => showEndpointEditor(context, ref, protocol: ProtocolRegistry.telnet.id),
+              child: const Text('Telnet connection'),
+            ),
+            if (serial)
+              MenuButton(
+                leading: const Icon(LucideIcons.cable, size: 14),
+                onPressed: (_) => showEndpointEditor(context, ref, protocol: ProtocolRegistry.serial.id),
+                child: const Text('Serial connection'),
+              ),
+          ],
+        ),
+      ),
+      child: const Text('Add endpoint'),
     );
   }
 }
@@ -115,6 +147,9 @@ class _EndpointCard extends ConsumerWidget {
     final secure = e.descriptor?.encrypted ?? false;
     final certificate = result?.certificate;
     final refused = certificate != null && !certificate.trust.accepted;
+    final serial = e.protocol == ProtocolRegistry.serial.id;
+    final checkable = e.descriptor?.supports(ProtocolFeature.check) ?? false;
+    final blocked = terminalBlockedReason(ref, e);
 
     return ContextMenu(
       items: endpointMenu(context, ref, e),
@@ -126,7 +161,11 @@ class _EndpointCard extends ConsumerWidget {
             Row(
               children: [
                 Icon(
-                  secure ? LucideIcons.globeLock : LucideIcons.globe,
+                  switch (e.protocol) {
+                    'telnet' => LucideIcons.terminal,
+                    'serial' => LucideIcons.cable,
+                    _ => secure ? LucideIcons.globeLock : LucideIcons.globe,
+                  },
                   size: 18,
                   color: theme.colorScheme.mutedForeground,
                 ),
@@ -141,14 +180,18 @@ class _EndpointCard extends ConsumerWidget {
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Text(e.name, overflow: TextOverflow.ellipsis).small().semiBold(),
-                          if (!secure) const Pill(label: 'Not encrypted', color: StatusColors.warning),
+                          if (e.protocol != 'http' && e.protocol != 'https')
+                            Pill(label: e.descriptor?.label ?? e.protocol, color: StatusColors.info),
+                          if (!secure && !serial) const Pill(label: 'Not encrypted', color: StatusColors.warning),
+                          if (e.viaConnectionId != null || (e.protocol == 'telnet' && e.telnet.throughSsh))
+                            const Pill(label: 'Through SSH', color: StatusColors.info),
                           if (e.http.pinnedCertificate != null)
                             const Pill(label: 'Trusted certificate', color: StatusColors.info),
                         ],
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        e.uri.toString(),
+                        serial ? '${e.host}  ·  ${e.serial.summary}' : e.uri.toString(),
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
@@ -161,11 +204,18 @@ class _EndpointCard extends ConsumerWidget {
                     ],
                   ),
                 ),
-                IconAction(
-                  icon: LucideIcons.radar,
-                  tooltip: 'Check "${e.name}"',
-                  onPressed: running ? null : () => guarded(context, () => checkEndpoint(ref, e)),
-                ),
+                if (opensInTerminal(e))
+                  IconAction(
+                    icon: LucideIcons.squareTerminal,
+                    tooltip: blocked ?? 'Open "${e.name}" in a terminal',
+                    onPressed: blocked == null ? () => openEndpointInTerminal(context, ref, e) : null,
+                  ),
+                if (checkable)
+                  IconAction(
+                    icon: LucideIcons.radar,
+                    tooltip: 'Check "${e.name}"',
+                    onPressed: running ? null : () => guarded(context, () => checkEndpoint(ref, e)),
+                  ),
                 if (e.descriptor?.supports(ProtocolFeature.openExternally) ?? false)
                   IconAction(
                     icon: LucideIcons.externalLink,
@@ -175,21 +225,23 @@ class _EndpointCard extends ConsumerWidget {
                 MenuIconButton(items: () => endpointMenu(context, ref, e)),
               ],
             ),
-            const SizedBox(height: Space.sm),
-            Row(
-              children: [
-                Expanded(
-                  child: CheckSummaryLine(result: result, running: running),
-                ),
-                if (result != null && !running)
-                  GhostButton(
-                    size: ButtonSize.small,
-                    density: ButtonDensity.compact,
-                    onPressed: () => showEndpointCheck(context, e),
-                    child: const Text('Details'),
+            if (checkable) ...[
+              const SizedBox(height: Space.sm),
+              Row(
+                children: [
+                  Expanded(
+                    child: CheckSummaryLine(result: result, running: running),
                   ),
-              ],
-            ),
+                  if (result != null && !running)
+                    GhostButton(
+                      size: ButtonSize.small,
+                      density: ButtonDensity.compact,
+                      onPressed: () => showEndpointCheck(context, e),
+                      child: const Text('Details'),
+                    ),
+                ],
+              ),
+            ],
             if (refused && !running) ...[
               const SizedBox(height: Space.sm),
               NoticePanel(

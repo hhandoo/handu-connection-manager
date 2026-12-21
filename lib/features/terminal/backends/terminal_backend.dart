@@ -21,8 +21,7 @@ final class Exited extends SessionEnd {
 
   /// For the terminal and the status bar: "exited with code 0",
   /// "killed by signal KILL" or the [reason].
-  String get detail =>
-      reason ?? (signal != null ? 'killed by signal $signal' : 'exited with code ${code ?? 0}');
+  String get detail => reason ?? (signal != null ? 'killed by signal $signal' : 'exited with code ${code ?? 0}');
 }
 
 /// The line to the other end went away (network, server, cable). Worth

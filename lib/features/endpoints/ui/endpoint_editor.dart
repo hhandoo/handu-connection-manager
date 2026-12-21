@@ -9,10 +9,24 @@ import '../../../domain/protocols/protocol.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/common.dart';
 import '../../protocols/protocol_providers.dart';
+import 'serial_editor.dart';
+import 'telnet_editor.dart';
 
-/// Adds an endpoint, or edits [existing]. Returns the saved endpoint.
-Future<Endpoint?> showEndpointEditor(BuildContext context, WidgetRef ref, {Endpoint? existing}) =>
-    showAppDialog<Endpoint>(context, (_) => _EndpointEditor(existing: existing));
+/// Adds an endpoint of [protocol] (a web service when null), or edits
+/// [existing] in the editor of its own protocol: Telnet and serial
+/// endpoints never open the web service editor. Returns the saved
+/// endpoint.
+Future<Endpoint?> showEndpointEditor(BuildContext context, WidgetRef ref, {Endpoint? existing, String? protocol}) {
+  final kind = existing?.protocol ?? protocol;
+  if (kind == ProtocolRegistry.telnet.id) return showTelnetEditor(context, existing: existing);
+  if (kind == ProtocolRegistry.serial.id) return showSerialEditor(context, existing: existing);
+  if (existing != null && !existing.isHttp) {
+    // A protocol from a newer version: nothing here can edit it safely.
+    showInfo(context, 'This version cannot edit ${existing.descriptor?.label ?? existing.protocol} endpoints.');
+    return Future.value();
+  }
+  return showAppDialog<Endpoint>(context, (_) => _EndpointEditor(existing: existing));
+}
 
 class _EndpointEditor extends ConsumerStatefulWidget {
   const _EndpointEditor({this.existing});
