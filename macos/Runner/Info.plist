@@ -18,6 +18,8 @@
 	<string>public.app-category.developer-tools</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>handuLINK connects to the servers you choose, including ones on your local network.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>handuLINK can unlock its app lock with Touch ID after you have typed the app passphrase once.</string>
 	<key>CFBundleName</key>
 	<string>handuLINK</string>
 	<key>CFBundlePackageType</key>

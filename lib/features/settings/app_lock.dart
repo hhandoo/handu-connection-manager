@@ -20,7 +20,9 @@ import '../../core/platform/platform_info.dart';
 import '../../domain/interfaces/secret_store.dart';
 import '../../shared/dialogs/app_dialogs.dart';
 import '../../shared/shell/window_frame.dart';
+import '../credentials/credential_vault.dart';
 import '../terminal/workspace_controller.dart';
+import 'biometric_unlock.dart';
 
 final _log = Logger('app_lock');
 
@@ -57,8 +59,11 @@ class AppLockVault {
     return _verifier != null;
   }
 
+  /// Sets a new passphrase. The wrapped key of biometric unlock is deleted
+  /// first, as it belongs to the old one; when that fails nothing changes.
   Future<void> setPassphrase(String passphrase) async {
     if (passphrase.length < 6) throw AppException(FailureKind.validation, 'Use at least 6 characters.');
+    await _secrets.delete(CredentialVault.appLockBiometricRef);
     final salt = List<int>.generate(16, (_) => Random.secure().nextInt(256));
     final hash = await _hash(passphrase, salt);
     await _secrets.write(_key, jsonEncode({'v': 1, 'salt': base64.encode(salt), 'hash': base64.encode(hash)}));
@@ -66,7 +71,9 @@ class AppLockVault {
     _loaded = true;
   }
 
+  /// Removes the passphrase and the wrapped key of biometric unlock.
   Future<void> clear() async {
+    await _secrets.delete(CredentialVault.appLockBiometricRef);
     await _secrets.delete(_key);
     _verifier = null;
     _loaded = true;
@@ -84,6 +91,11 @@ class AppLockVault {
     }
     return diff == 0;
   }
+
+  /// A 32-byte key derived from [passphrase] and [salt] with the same
+  /// Argon2id settings as the verifier. Biometric unlock wraps its key
+  /// with it, under a salt of its own.
+  static Future<List<int>> deriveKey(String passphrase, List<int> salt) => _hash(passphrase, salt);
 
   static Future<List<int>> _hash(String passphrase, List<int> salt) => Isolate.run(() async {
     final key = await Argon2id(
@@ -137,6 +149,8 @@ class AppLockController extends Notifier<AppLockState> {
     // Locked at startup when the lock is enabled.
     final enabled = ref.read(settingsProvider).appLockEnabled;
     if (enabled) unawaited(_loadPassphrase());
+    // Lines the biometric setting up with its stored record.
+    ref.read(biometricUnlockProvider);
     return AppLockState(locked: enabled);
   }
 
@@ -170,8 +184,25 @@ class AppLockController extends Notifier<AppLockState> {
       return false;
     }
     final ok = await vault.verify(passphrase);
-    if (ok && locks == _locks) state = const AppLockState();
+    if (ok) {
+      // From now until the app quits, biometrics may open later locks.
+      unawaited(ref.read(biometricUnlockProvider.notifier).arm(passphrase));
+      if (locks == _locks) state = const AppLockState();
+    }
     return ok;
+  }
+
+  /// Opens the lock with a fingerprint, face or Windows Hello. Only after
+  /// the passphrase was typed once since the app started; a lock that comes
+  /// while the prompt is open keeps the app locked.
+  Future<BiometricOutcome> unlockWithBiometrics() async {
+    if (!state.locked || state.passphraseMissing) return BiometricOutcome.notReady;
+    final locks = _locks;
+    final outcome = await ref.read(biometricUnlockProvider.notifier).authenticate('Unlock ${AppIdentity.name}');
+    if (outcome == BiometricOutcome.success && locks == _locks && !state.passphraseMissing) {
+      state = const AppLockState();
+    }
+    return outcome;
   }
 
   /// Whether anything is open that only the passphrase may show again:
@@ -184,7 +215,7 @@ class AppLockController extends Notifier<AppLockState> {
   Future<void> turnOffWithoutPassphrase() async {
     if (!state.passphraseMissing) return;
     if (sessionsOpen) throw AppException(FailureKind.notAllowed, 'Sessions are open. Quit the app first.');
-    await ref.read(settingsProvider.notifier).update((s) => s.copyWith(appLockEnabled: false));
+    await ref.read(settingsProvider.notifier).update((s) => s.copyWith(appLockEnabled: false, appLockBiometric: false));
     try {
       await ref.read(appLockVaultProvider).clear();
     } on Object catch (e) {
@@ -303,11 +334,62 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
   /// Asking whether to turn the lock off (passphrase missing).
   bool _confirmOff = false;
 
+  /// The biometric prompt opens by itself once per lock screen, and only
+  /// while the app is in front (on desktops: the window has focus).
+  bool _autoPrompted = false;
+  late final AppLifecycleListener _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: _autoPrompt);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _autoPrompt());
+  }
+
   @override
   void dispose() {
+    _lifecycle.dispose();
+    // Unlocked another way, or the app is closing.
+    unawaited(ref.read(biometricUnlockProvider.notifier).cancelPrompt());
     _pass.clear();
     _pass.dispose();
     super.dispose();
+  }
+
+  bool get _biometricReady =>
+      ref.read(biometricUnlockProvider).armed &&
+      ref.read(settingsProvider).appLockBiometric &&
+      !ref.read(appLockProvider).passphraseMissing;
+
+  void _autoPrompt() {
+    if (!mounted || _autoPrompted || _busy || !_biometricReady) return;
+    if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+    _autoPrompted = true;
+    unawaited(_unlockWithBiometrics());
+  }
+
+  Future<void> _unlockWithBiometrics() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    String? error;
+    try {
+      error = outcomeText(
+        await ref.read(appLockProvider.notifier).unlockWithBiometrics(),
+        ref.read(biometricOsProvider),
+      );
+    } on Object catch (e) {
+      _log.warn('Biometric unlock failed', error: e);
+      error = outcomeText(BiometricOutcome.error, ref.read(biometricOsProvider));
+    }
+    if (mounted) {
+      setState(() {
+        _busy = false;
+        _error = error;
+      });
+    }
   }
 
   Future<void> _unlock() async {
@@ -362,26 +444,47 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
     }
   }
 
-  List<Widget> _passphraseForm() => [
-    const Text('Enter your app passphrase to continue.').small().muted(),
-    const SizedBox(height: Space.lg),
-    TextField(
-      controller: _pass,
-      autofocus: true,
-      obscureText: true,
-      autocorrect: false,
-      enableSuggestions: false,
-      enableIMEPersonalizedLearning: false,
-      enabled: !_busy,
-      placeholder: const Text('Passphrase'),
-      onSubmitted: (_) => _unlock(),
-    ),
-    const SizedBox(height: Space.md),
-    SizedBox(
-      width: double.infinity,
-      child: PrimaryButton(onPressed: _busy ? null : _unlock, child: Text(_busy ? 'Checking…' : 'Unlock')),
-    ),
-  ];
+  List<Widget> _passphraseForm() {
+    final biometricOn = ref.watch(settingsProvider.select((s) => s.appLockBiometric));
+    final armed = ref.watch(biometricUnlockProvider.select((s) => s.armed));
+    return [
+      const Text('Enter your app passphrase to continue.').small().muted(),
+      const SizedBox(height: Space.lg),
+      if (biometricOn && armed) ...[
+        SizedBox(
+          width: double.infinity,
+          child: OutlineButton(
+            onPressed: _busy ? null : _unlockWithBiometrics,
+            leading: const Icon(LucideIcons.fingerprint, size: 16),
+            child: Text('Unlock with ${biometricLabel(ref.read(biometricOsProvider))}'),
+          ),
+        ),
+        const SizedBox(height: Space.md),
+      ] else if (biometricOn) ...[
+        Text(
+          'Type the passphrase once after every start; then ${biometricLabel(ref.read(biometricOsProvider))} can unlock.',
+          textAlign: TextAlign.center,
+        ).xSmall().muted(),
+        const SizedBox(height: Space.md),
+      ],
+      TextField(
+        controller: _pass,
+        autofocus: true,
+        obscureText: true,
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        enabled: !_busy,
+        placeholder: const Text('Passphrase'),
+        onSubmitted: (_) => _unlock(),
+      ),
+      const SizedBox(height: Space.md),
+      SizedBox(
+        width: double.infinity,
+        child: PrimaryButton(onPressed: _busy ? null : _unlock, child: Text(_busy ? 'Checking…' : 'Unlock')),
+      ),
+    ];
+  }
 
   /// No passphrase can open the lock: quit, or turn the lock off when no
   /// sessions are open.

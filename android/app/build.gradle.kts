@@ -71,4 +71,7 @@ flutter {
 dependencies {
     // FileProvider, to hand a downloaded update to the system installer.
     implementation("androidx.core:core:1.13.1")
+    // AppCompat themes for FlutterFragmentActivity, which the fingerprint
+    // prompt (local_auth's BiometricPrompt) needs.
+    implementation("androidx.appcompat:appcompat:1.7.0")
 }

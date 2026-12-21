@@ -7,6 +7,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../shared/dialogs/app_dialogs.dart';
 import 'app_lock.dart';
+import 'biometric_unlock.dart';
 
 final _log = Logger('confirm_owner');
 
@@ -16,10 +17,9 @@ final _log = Logger('confirm_owner');
 typedef BiometricCheck = Future<bool> Function(String reason);
 
 /// The biometric check [confirmOwner] tries first, when biometric unlock is
-/// on. None in this build: the biometric unlock feature provides it, and
-/// decides itself whether it may be used yet (never before the passphrase
-/// was typed once since the app started).
-final biometricCheckProvider = Provider<BiometricCheck?>((ref) => null);
+/// on. It decides itself whether it may be used yet: never before the
+/// passphrase was typed once since the app started.
+final biometricCheckProvider = Provider<BiometricCheck?>(biometricOwnerCheck);
 
 /// Makes sure the person at the keyboard owns the app before something only
 /// the owner should do: show a saved password, export secrets, clear all
