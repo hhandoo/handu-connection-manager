@@ -120,7 +120,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final asyncConnections = ref.watch(connectionsProvider);
+    // As used: filters and details show what a group gives.
+    final asyncConnections = ref.watch(effectiveConnectionsProvider);
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final history = ref.watch(recentHistoryProvider).value ?? const <SessionHistoryEntry>[];
     final tree = GroupTree(groups);
@@ -749,7 +750,9 @@ class _ConnectionDetails extends ConsumerWidget {
     final p = profile;
     final keys = ref.watch(sshKeysProvider).value ?? const <SshKeyMetadata>[];
     final creds = ref.watch(credentialsProvider).value ?? const <CredentialMetadata>[];
-    final all = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
+    final all = ref.watch(effectiveConnectionsProvider).value ?? const <ConnectionProfile>[];
+    final proxies = ref.watch(networkProxiesProvider).value ?? const <NetworkProxy>[];
+    final proxy = proxies.where((x) => x.id == p.proxyId).firstOrNull;
     final forwards = (ref.watch(forwardRulesProvider).value ?? const <PortForwardRule>[])
         .where((f) => f.connectionId == p.id)
         .toList();
@@ -806,10 +809,7 @@ class _ConnectionDetails extends ConsumerWidget {
             const SizedBox(width: Space.sm),
             OutlineButton(onPressed: () => context.go('/sftp?profile=${p.id}'), child: const Text('Browse files')),
             const SizedBox(width: Space.xs),
-            OutlineButton(
-              onPressed: () => showConnectionEditor(context, ref, existing: p),
-              child: const Text('Edit'),
-            ),
+            OutlineButton(onPressed: () => editProfile(context, ref, p), child: const Text('Edit')),
           ],
         ),
         const SizedBox(height: Space.lg),
@@ -842,7 +842,18 @@ class _ConnectionDetails extends ConsumerWidget {
               if (p.proxyJump.isNotEmpty) kv('ProxyJump', p.proxyJump, mono: true),
               kv('Timeout', '${p.connectTimeoutSeconds} s'),
               kv('Keep-alive', p.keepAliveSeconds == 0 ? 'off' : '${p.keepAliveSeconds} s'),
+              if (p.proxyId != null) kv('Proxy', proxy == null ? 'missing — edit to choose one' : proxy.name),
               kv('App commands', p.executionPolicy.label),
+              if (p.agentForwarding != AgentForwarding.off) kv('Agent forwarding', p.agentForwarding.label),
+              if (p.envVars.isNotEmpty) kv('Variables', p.envVars.map((v) => v.name).join(', '), mono: true),
+              if (p.inheritedFields.isNotEmpty)
+                kv(
+                  'From its group',
+                  [
+                    for (final f in InheritableField.values)
+                      if (p.inheritedFields.contains(f)) f.label,
+                  ].join(', '),
+                ),
               if (p.startupCommand.isNotEmpty) kv('Startup', p.startupCommand, mono: true),
               if (p.tags.isNotEmpty) kv('Tags', p.tags.join(', ')),
               for (final e in p.metadata.entries) kv(e.key, e.value),

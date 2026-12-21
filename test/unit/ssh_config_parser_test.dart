@@ -269,5 +269,34 @@ void main() {
       final r = _parser().parseString(text);
       expect(r.hosts.expand((h) => h.warnings).where((w) => w.toLowerCase().contains('proxycommand')), isEmpty);
     });
+
+    test('forwarding, plain variables and a certificate file are written; secrets are not', () {
+      final p = profile('web').copyWith(
+        agentForwarding: AgentForwarding.ask,
+        keyId: () => 'k',
+        envVars: const [
+          ConnectionEnvVar(id: 'a', name: 'HANDU_ENV', value: 'two words'),
+          ConnectionEnvVar(id: 'b', name: 'API_TOKEN', value: 'never-written', secret: true),
+        ],
+      );
+      final key = SshKeyMetadata(
+        id: 'k',
+        label: 'deploy',
+        algorithm: 'ssh-ed25519',
+        publicKey: 'ssh-ed25519 AAAA',
+        fingerprint: 'SHA256:x',
+        encrypted: false,
+        privateKeyRef: 'key.k.private',
+        certificatePath: '/home/me/.ssh/id_ed25519-cert.pub',
+        createdAt: DateTime(2026),
+        updatedAt: DateTime(2026),
+      );
+      final text = SshConfigExporter.export([p], [key]);
+      expect(text, contains('ForwardAgent yes'));
+      expect(text, contains('SetEnv HANDU_ENV="two words"'));
+      expect(text, isNot(contains('API_TOKEN')));
+      expect(text, isNot(contains('never-written')));
+      expect(text, contains('CertificateFile /home/me/.ssh/id_ed25519-cert.pub'));
+    });
   });
 }

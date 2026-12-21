@@ -10,7 +10,7 @@ import 'server_monitor.dart';
 /// How monitors reach servers: over SSH. Tests put a fake in its place.
 final monitorSourceProvider = Provider<MonitorSource>(
   (ref) =>
-      SshMonitorSource(access: ref.watch(remoteAccessProvider), connections: ref.watch(connectionRepositoryProvider)),
+      SshMonitorSource(access: ref.watch(remoteAccessProvider), loadProfile: ref.watch(effectiveProfileLoaderProvider)),
 );
 
 /// Whether the app's window is hidden: minimised, behind another app on a
@@ -50,10 +50,11 @@ class MonitorController extends Notifier<MonitorState> {
   MonitorState build() {
     // Read, not watched: a change to any of these must not restart the
     // monitor (and with it the connection). The interval is followed below.
-    final connections = ref.read(connectionRepositoryProvider);
+    final load = ref.read(effectiveProfileLoaderProvider);
     final monitor = _monitor = ServerMonitor(
       connectionId: connectionId,
-      loadProfile: () => connections.getById(connectionId),
+      // As it is used: a policy the server takes from its group applies.
+      loadProfile: () => load(connectionId),
       source: ref.read(monitorSourceProvider),
       history: ref.read(metricRepositoryProvider),
       interval: Duration(seconds: ref.read(settingsProvider).monitorIntervalSeconds),

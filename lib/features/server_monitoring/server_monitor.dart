@@ -33,10 +33,12 @@ abstract interface class MonitorSource {
 /// Over SSH: a lease on the server's connection, shared with terminals and
 /// other pages, and the read-only probe scripts on it.
 class SshMonitorSource implements MonitorSource {
-  SshMonitorSource({required this.access, required this.connections});
+  SshMonitorSource({required this.access, required this.loadProfile});
 
   final RemoteAccess access;
-  final ConnectionRepository connections;
+
+  /// The server as it is used now, group settings applied; null once deleted.
+  final Future<ConnectionProfile?> Function(String id) loadProfile;
 
   @override
   Future<MonitorLink> open(ConnectionProfile profile) async {
@@ -44,8 +46,9 @@ class SshMonitorSource implements MonitorSource {
     final collector = ShellMetricsCollector(
       runner: lease.runner,
       server: profile.name,
-      // As saved at each poll. A server deleted meanwhile runs nothing.
-      policy: () async => (await connections.getById(profile.id))?.executionPolicy ?? ExecutionPolicy.off,
+      // As saved at each poll, with its group's policy when it takes that.
+      // A server deleted meanwhile runs nothing.
+      policy: () async => (await loadProfile(profile.id))?.executionPolicy ?? ExecutionPolicy.off,
     );
     return MonitorLink(collector, lease.release);
   }

@@ -15,6 +15,7 @@ import '../data/secure/secure_secret_store.dart';
 import '../domain/entities/entities.dart';
 import '../domain/interfaces/repositories.dart';
 import '../domain/interfaces/secret_store.dart';
+import '../domain/services/connection_settings_resolver.dart';
 import '../features/connections/ssh_config_importer.dart';
 import '../features/credentials/credential_vault.dart';
 import '../features/port_forwarding/forwarding_service.dart';
@@ -278,6 +279,57 @@ final targetResolverProvider = Provider<SshTargetResolver>(
     proxies: ref.watch(networkProxyRepositoryProvider),
   ),
 );
+
+/// Every saved connection as it is used: its group settings, and the app
+/// defaults, applied ([ConnectionSettingsResolver]). Read this, not
+/// [connectionsProvider], wherever a setting a group can give is shown or
+/// acted on. Loading until the connections, the groups and their settings
+/// have all loaded, so a stored value is never shown in place of the
+/// group's, even for a moment.
+final effectiveConnectionsProvider = Provider<AsyncValue<List<ConnectionProfile>>>((ref) {
+  final connections = ref.watch(connectionsProvider);
+  final groups = ref.watch(groupsProvider);
+  final defaults = ref.watch(groupSettingsProvider);
+  final settings = ref.watch(settingsProvider);
+  if (connections.hasError) return AsyncError(connections.error!, connections.stackTrace ?? StackTrace.current);
+  final list = connections.value;
+  if (list == null) return const AsyncLoading();
+  // Nothing inherits: nothing to wait for.
+  if (list.every((c) => c.inheritedFields.isEmpty)) return AsyncData(list);
+  if (groups.value == null || defaults.value == null) return const AsyncLoading();
+  return AsyncData(resolveConnections(list, groups: groups.value!, defaults: defaults.value!, settings: settings));
+});
+
+/// One connection as it is used, by id; null while loading or once deleted.
+final effectiveConnectionProvider = Provider.family<ConnectionProfile?, String>(
+  (ref, id) => ref.watch(effectiveConnectionsProvider).value?.where((c) => c.id == id).firstOrNull,
+);
+
+/// [list] with group settings applied; see [effectiveConnectionsProvider].
+List<ConnectionProfile> resolveConnections(
+  List<ConnectionProfile> list, {
+  required List<ConnectionGroup> groups,
+  required List<GroupDefaults> defaults,
+  required AppSettings settings,
+}) {
+  const resolver = ConnectionSettingsResolver();
+  final byId = {for (final g in groups) g.id: g};
+  final settingsById = {for (final d in defaults) d.groupId: d};
+  return [for (final c in list) resolver.resolve(c, groups: byId, defaults: settingsById, appDefaults: settings)];
+}
+
+/// Loads one connection as it is used now (group settings applied), or null
+/// when it is no longer saved. For code that acts at a moment of its own
+/// (each poll of a monitor, a command about to run) rather than on screen.
+final effectiveProfileLoaderProvider = Provider<Future<ConnectionProfile?> Function(String id)>((ref) {
+  final connections = ref.watch(connectionRepositoryProvider);
+  final resolver = ref.watch(targetResolverProvider);
+  return (id) async {
+    final stored = await connections.getById(id);
+    if (stored == null) return null;
+    return resolver.effectiveProfile(stored, ref.read(settingsProvider));
+  };
+});
 
 final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) {
   final queue = TransferQueue(
