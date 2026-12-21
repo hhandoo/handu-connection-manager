@@ -58,6 +58,8 @@ class FakeTelnetServer {
 
   void _accept(Socket client) {
     _clients.add(client);
+    // A client that goes away mid-write is no error of the server's.
+    client.done.ignore();
     client.add([
       Telnet.iac, Telnet.doo, Telnet.terminalType, //
       Telnet.iac, Telnet.doo, Telnet.naws,
@@ -89,7 +91,7 @@ class FakeTelnetServer {
 
   Future<void> close() async {
     await _server.close();
-    for (final c in _clients) {
+    for (final c in List.of(_clients)) {
       c.destroy();
     }
   }
