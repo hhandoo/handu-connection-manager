@@ -1034,16 +1034,14 @@ class _SecurityState extends ConsumerState<_Security> {
     if (outcome == null || !mounted) return;
     if (outcome == BiometricOutcome.success) {
       showSuccess(context, 'Biometric unlock is on.');
-    } else {
-      showError(
-        context,
-        AppException(
-          FailureKind.notAllowed,
-          outcomeText(outcome, ref.read(biometricOsProvider))?.replaceAll(' Use the passphrase.', '') ??
-              'Biometric unlock stays off.',
-        ),
-        title: 'Biometric unlock stays off',
-      );
+      return;
+    }
+    // Closing the prompt is the user's own answer; nothing to report.
+    final why = outcome == BiometricOutcome.failed
+        ? 'Not recognised.'
+        : outcomeText(outcome, ref.read(biometricOsProvider))?.replaceAll(' Use the passphrase.', '');
+    if (why != null) {
+      showError(context, AppException(FailureKind.notAllowed, why), title: 'Biometric unlock stays off');
     }
   }
 

@@ -129,6 +129,23 @@ void main() {
       expect(await secrets.read(ref), isNull);
     });
 
+    test('where enrolment changes can be told, it is not turned on without that check', () async {
+      auth.enrollment = null;
+      for (final os in [HostOs.android, HostOs.macos]) {
+        final r = await run(os: os);
+        await r.unlockWithPassphrase();
+        expect(await r.bio.enable(passphrase), BiometricOutcome.unavailable, reason: '$os');
+        expect(await secrets.read(ref), isNull);
+        expect(r.settings.appLockBiometric, isFalse);
+        r.dispose();
+      }
+      // Windows cannot tell, which its capability detail says.
+      final r = await run(os: HostOs.windows);
+      await r.unlockWithPassphrase();
+      expect(await r.bio.enable(passphrase), BiometricOutcome.success);
+      expect(await secrets.read(ref), isNotNull);
+    });
+
     test('never without an app lock passphrase', () async {
       await AppLockVault(secrets).clear();
       final r = await run();

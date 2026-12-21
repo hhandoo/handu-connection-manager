@@ -380,6 +380,9 @@ class BiometricUnlockController extends Notifier<BiometricUnlockState> {
     } on Object catch (e) {
       _log.warn('Could not read the biometric enrolment state', error: e);
     }
+    // Android and macOS can tell when a fingerprint or face is added; without
+    // that check it is not turned on there. Windows cannot tell at all.
+    if (enrollment == null && ref.read(biometricOsProvider) != HostOs.windows) return BiometricOutcome.unavailable;
     final raw = await BiometricKeyWrap.seal(passphrase: passphrase, enrollment: enrollment, deviceCredential: false);
     await ref.read(secretStoreProvider).write(CredentialVault.appLockBiometricRef, raw);
     _key = UnwrappedBiometricKey(raw: raw, enrollment: enrollment, deviceCredential: false);
@@ -491,7 +494,8 @@ class BiometricUnlockController extends Notifier<BiometricUnlockState> {
 
   /// Closes an open prompt (the app is locking again or quitting).
   Future<void> cancelPrompt() async {
-    if (_pending != null) await ref.read(biometricAuthenticatorProvider).cancel();
+    if (_pending == null || !ref.mounted) return;
+    await ref.read(biometricAuthenticatorProvider).cancel();
   }
 
   Future<void> _turnOff({String? notice}) async {

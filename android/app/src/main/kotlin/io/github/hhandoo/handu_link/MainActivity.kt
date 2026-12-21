@@ -17,6 +17,7 @@ import io.flutter.plugin.common.MethodChannel
 import java.io.File
 import java.security.KeyStore
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
@@ -81,9 +82,14 @@ class MainActivity : FlutterFragmentActivity() {
             "biometricCanary" -> {
                 // Making a Keystore key can take a moment; not on the UI thread.
                 val reset = call.argument<Boolean>("reset") == true
-                io.execute {
-                    val state = biometricCanary(reset)
-                    runOnUiThread { result.success(state) }
+                try {
+                    io.execute {
+                        val state = biometricCanary(reset)
+                        runOnUiThread { result.success(state) }
+                    }
+                } catch (e: RejectedExecutionException) {
+                    // The activity is closing.
+                    result.success(null)
                 }
             }
             else -> result.notImplemented()

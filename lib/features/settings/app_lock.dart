@@ -339,10 +339,19 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
   bool _autoPrompted = false;
   late final AppLifecycleListener _lifecycle;
 
+  /// Kept for [dispose], where ref may no longer be used.
+  late final BiometricUnlockController _biometric;
+
   @override
   void initState() {
     super.initState();
+    _biometric = ref.read(biometricUnlockProvider.notifier);
     _lifecycle = AppLifecycleListener(onResume: _autoPrompt);
+    // Arming finishes a moment after the passphrase opened the lock; a lock
+    // that came meanwhile prompts once it is ready.
+    ref.listenManual(biometricUnlockProvider.select((s) => s.armed), (_, armed) {
+      if (armed) _autoPrompt();
+    });
     WidgetsBinding.instance.addPostFrameCallback((_) => _autoPrompt());
   }
 
@@ -350,7 +359,7 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
   void dispose() {
     _lifecycle.dispose();
     // Unlocked another way, or the app is closing.
-    unawaited(ref.read(biometricUnlockProvider.notifier).cancelPrompt());
+    unawaited(_biometric.cancelPrompt());
     _pass.clear();
     _pass.dispose();
     super.dispose();
