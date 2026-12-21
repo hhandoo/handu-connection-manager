@@ -1,6 +1,8 @@
+import '../entities/app_settings.dart';
 import '../entities/connection_group.dart';
 import '../entities/connection_profile.dart';
 import '../entities/connection_settings.dart';
+import '../entities/execution_policy.dart';
 
 /// A connection with its group settings applied.
 class ResolvedConnection {
@@ -26,7 +28,12 @@ class ResolvedConnection {
 ///
 /// Rules:
 /// * An inherited field takes the value of the nearest group up the chain
-///   that sets it. If none does, the connection keeps its own stored value.
+///   that sets it. If none does, it takes the app default when [appDefaults]
+///   is given (the app always gives it), else the connection keeps its own
+///   stored value.
+/// * A reference a group set that was deleted since (its key, password,
+///   jump host or terminal profile) reads as "not set" at that group: it
+///   never falls through to a parent group's value.
 /// * The login (method with its password or key) and the jump (saved jump
 ///   host or ProxyJump text) are bundles: each comes whole from one place.
 ///   A group's jump that names the connection itself is dropped.
@@ -42,18 +49,22 @@ class ConnectionSettingsResolver {
     ConnectionProfile profile, {
     required Map<String, ConnectionGroup> groups,
     required Map<String, GroupDefaults> defaults,
-  }) => resolveDetailed(profile, groups: groups, defaults: defaults).profile;
+    AppSettings? appDefaults,
+  }) => resolveDetailed(profile, groups: groups, defaults: defaults, appDefaults: appDefaults).profile;
 
   /// [resolve], also saying which group each inherited variable came from.
   ResolvedConnection resolveDetailed(
     ConnectionProfile profile, {
     required Map<String, ConnectionGroup> groups,
     required Map<String, GroupDefaults> defaults,
+    AppSettings? appDefaults,
   }) {
     final fields = profile.inheritedFields;
-    if (fields.isEmpty || profile.groupId == null) return ResolvedConnection(profile);
-    final chain = [for (final id in ancestry(profile.groupId!, groups)) ?defaults[id]];
-    if (chain.isEmpty) return ResolvedConnection(profile);
+    if (fields.isEmpty) return ResolvedConnection(profile);
+    final chain = profile.groupId == null
+        ? const <GroupDefaults>[]
+        : [for (final id in ancestry(profile.groupId!, groups)) ?defaults[id]];
+    if (chain.isEmpty && appDefaults == null) return ResolvedConnection(profile);
 
     GroupDefaults? nearest(InheritableField f) => chain.where((d) => d.sets(f)).firstOrNull;
     var p = profile;
@@ -67,7 +78,10 @@ class ConnectionSettingsResolver {
         continue;
       }
       final d = nearest(field);
-      if (d == null) continue;
+      if (d == null) {
+        if (appDefaults != null) p = appDefault(p, field, appDefaults);
+        continue;
+      }
       p = switch (field) {
         InheritableField.username => p.copyWith(username: d.username),
         InheritableField.port => p.copyWith(port: d.port),
@@ -94,6 +108,25 @@ class ConnectionSettingsResolver {
     }
     return ResolvedConnection(p, envVarGroups: envGroups);
   }
+
+  /// [p] with [field] set to the app's default: what a new connection
+  /// would get when no group sets the field.
+  static ConnectionProfile appDefault(ConnectionProfile p, InheritableField field, AppSettings s) => switch (field) {
+    InheritableField.username => s.defaultUsername.trim().isEmpty ? p : p.copyWith(username: s.defaultUsername.trim()),
+    InheritableField.port => p.copyWith(port: s.defaultPort),
+    InheritableField.login => p.copyWith(authMethod: AuthMethod.password, credentialId: () => null, keyId: () => null),
+    InheritableField.jump => p.copyWith(jumpHostId: () => null, proxyJump: ''),
+    InheritableField.proxy => p.copyWith(proxyId: () => null),
+    InheritableField.connectTimeout => p.copyWith(connectTimeoutSeconds: s.connectTimeoutSeconds),
+    InheritableField.keepAlive => p.copyWith(keepAliveSeconds: s.keepAliveSeconds),
+    InheritableField.compression => p.copyWith(compression: s.compression),
+    InheritableField.terminalProfile => p.copyWith(terminalProfileId: () => null),
+    InheritableField.startupCommand => p.copyWith(startupCommand: ''),
+    InheritableField.envVars => p,
+    InheritableField.agentForwarding => p.copyWith(agentForwarding: AgentForwarding.off),
+    InheritableField.executionPolicy => p.copyWith(executionPolicy: ExecutionPolicy.standard),
+    InheritableField.environment => p.copyWith(environment: EnvironmentTag.none),
+  };
 
   /// [groupId] and its ancestors, nearest first. Stops at a missing parent
   /// or a loop, so a damaged tree cannot hang the caller.

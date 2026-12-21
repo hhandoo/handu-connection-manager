@@ -150,7 +150,7 @@ void main() {
     expect(comment, 'me@laptop');
     await f.key('plain_ed', type: 'ed25519');
     expect(
-      () => CredentialVault.securityKeyPublic('${File(f.path('plain_ed')).readAsStringSync()}'),
+      () => CredentialVault.securityKeyPublic(File(f.path('plain_ed')).readAsStringSync()),
       throwsA(isA<AppException>()),
     );
     expect(

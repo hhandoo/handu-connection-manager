@@ -1086,7 +1086,10 @@ class DriftGroupSettingsRepository implements GroupSettingsRepository {
     credentialId: Value(d.credentialId),
     keyId: Value(d.keyId),
     jumpHostId: Value(d.jumpHostId),
-    proxyJump: Value(d.proxyJump),
+    // With a saved jump host the text is stored empty, not null: if that
+    // host is deleted the group still sets "no jump host", and a parent
+    // group's jump host does not take its place.
+    proxyJump: Value(d.jumpHostId != null ? '' : d.proxyJump),
     proxyId: Value(d.proxyId),
     connectTimeoutSeconds: Value(d.connectTimeoutSeconds),
     keepAliveSeconds: Value(d.keepAliveSeconds),

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_link/domain/entities/app_settings.dart';
 import 'package:handu_link/domain/entities/connection_group.dart';
 import 'package:handu_link/domain/entities/connection_profile.dart';
 import 'package:handu_link/domain/entities/connection_settings.dart';
@@ -153,5 +154,69 @@ void main() {
     );
     final twice = resolver.resolve(once, groups: groups, defaults: defaults);
     expect(twice.toJson(), once.toJson());
+  });
+
+  group('with the app defaults', () {
+    const app = AppSettings(defaultUsername: 'app-user', defaultPort: 2022, connectTimeoutSeconds: 33);
+
+    test('an inherited field no group sets takes the app default, not the stored value', () {
+      final p = resolver.resolve(
+        profile(
+          inherits: {
+            InheritableField.startupCommand,
+            InheritableField.connectTimeout,
+            InheritableField.agentForwarding,
+            InheritableField.username,
+          },
+        ),
+        groups: groups,
+        defaults: {'web': const GroupDefaults(groupId: 'web')},
+        appDefaults: app,
+      );
+      expect(p.connectTimeoutSeconds, 33);
+      expect(p.username, 'app-user');
+      expect(p.agentForwarding, AgentForwarding.off);
+    });
+
+    test('a group value still wins over the app default', () {
+      final p = resolver.resolve(
+        profile(inherits: {InheritableField.username, InheritableField.port}),
+        groups: groups,
+        defaults: defaults,
+        appDefaults: app,
+      );
+      expect(p.username, 'eu-user');
+      expect(p.port, 22);
+    });
+
+    test('an ungrouped connection that inherits takes the app defaults', () {
+      final p = resolver.resolve(
+        profile(inherits: {InheritableField.port, InheritableField.login}, groupId: null),
+        groups: groups,
+        defaults: defaults,
+        appDefaults: app,
+      );
+      expect(p.port, 2022);
+      expect(p.authMethod, AuthMethod.password);
+      expect(p.credentialId, isNull);
+    });
+
+    test('a deleted key or jump host is "not set" at its group and never falls through', () {
+      final withDeleted = {
+        ...defaults,
+        // The key was deleted (set null); the method stays.
+        'web': const GroupDefaults(groupId: 'web', authMethod: AuthMethod.publicKey, jumpHostId: null, proxyJump: ''),
+      };
+      final p = resolver.resolve(
+        profile(inherits: {InheritableField.login, InheritableField.jump}),
+        groups: groups,
+        defaults: withDeleted,
+        appDefaults: app,
+      );
+      expect(p.authMethod, AuthMethod.publicKey);
+      expect(p.keyId, isNull, reason: "not root's key");
+      expect(p.jumpHostId, isNull, reason: "not eu's bastion");
+      expect(p.proxyJump, '');
+    });
   });
 }

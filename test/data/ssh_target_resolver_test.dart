@@ -201,6 +201,21 @@ void main() {
     expect(own.agentForwarding, AgentForwarding.off);
   });
 
+  test("a group's deleted jump host means no jump, not the parent group's", () async {
+    await env.connections.upsert(profile('bastion-root'));
+    await env.connections.upsert(profile('bastion-child'));
+    await env.groups.upsert(const ConnectionGroup(id: 'root', name: 'Root'));
+    await env.groups.upsert(const ConnectionGroup(id: 'child', name: 'Child', parentId: 'root'));
+    await env.groupSettings.save(const GroupDefaults(groupId: 'root', jumpHostId: 'bastion-root'));
+    await env.groupSettings.save(const GroupDefaults(groupId: 'child', jumpHostId: 'bastion-child'));
+    await env.connections.upsert(profile('web', groupId: 'child', inherits: {InheritableField.jump}));
+    expect((await resolve('web')).jumpChain.single.host, 'bastion-child.example.com');
+
+    await env.connections.delete('bastion-child');
+    expect((await env.groupSettings.get('child'))!.jumpHostId, isNull);
+    expect((await resolve('web')).jumpChain, isEmpty, reason: 'not through bastion-root');
+  });
+
   test('SFTP servers take their own proxy and agent key, and never forward', () async {
     await env.proxies.upsert(proxy('tor'));
     await env.connections.upsert(profile('bastion'));

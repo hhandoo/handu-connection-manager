@@ -222,9 +222,9 @@ class SshTargetResolver {
   /// The connection as it is used: its group settings applied. Loads the
   /// group tree; callers resolving many connections should load it once and
   /// use [ConnectionSettingsResolver] directly.
-  Future<ConnectionProfile> effectiveProfile(ConnectionProfile profile) async {
+  Future<ConnectionProfile> effectiveProfile(ConnectionProfile profile, AppSettings settings) async {
     final ctx = await _ResolveContext.load(_groups, _groupSettings, null);
-    return _settings.resolve(profile, groups: ctx.groups, defaults: ctx.defaults);
+    return _settings.resolve(profile, groups: ctx.groups, defaults: ctx.defaults, appDefaults: settings);
   }
 
   /// A saved SFTP server. Its jump host, if any, is an SSH connection whose
@@ -275,7 +275,12 @@ class SshTargetResolver {
     if (visiting.length > _maxHops) {
       throw AppException(FailureKind.validation, 'Too many jump hosts (maximum $_maxHops).');
     }
-    final resolved = _settings.resolveDetailed(stored, groups: ctx.groups, defaults: ctx.defaults);
+    final resolved = _settings.resolveDetailed(
+      stored,
+      groups: ctx.groups,
+      defaults: ctx.defaults,
+      appDefaults: settings,
+    );
     final profile = resolved.profile;
     final chain = <SshTarget>[];
     if (profile.jumpHostId != null) {
