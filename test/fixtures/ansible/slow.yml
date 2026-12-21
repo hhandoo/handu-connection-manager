@@ -1,0 +1,6 @@
+- name: slow
+  hosts: all
+  gather_facts: false
+  tasks:
+    - name: wait
+      ansible.builtin.command: sleep 60
