@@ -353,7 +353,18 @@ class TerminalSession extends ChangeNotifier {
     if (backend == null) return;
     capture.userInput(data);
     backend.write(data);
+    for (final listener in List.of(_inputListeners)) {
+      listener(data);
+    }
   }
+
+  final _inputListeners = <void Function(String data)>[];
+
+  /// Hears everything sent to the other end that the user typed, pasted or
+  /// inserted, after it is sent (autocomplete follows the typing with it).
+  void addInputListener(void Function(String data) listener) => _inputListeners.add(listener);
+
+  void removeInputListener(void Function(String data) listener) => _inputListeners.remove(listener);
 
   /// Sends text as if typed (used by snippets). Uses bracketed paste when
   /// the remote application enabled it, so editors do not auto-indent.
@@ -449,6 +460,7 @@ class TerminalSession extends ChangeNotifier {
     unawaited(close());
     _disposed = true;
     _resizeTimer?.cancel();
+    _inputListeners.clear();
     capture.dispose();
     controller.dispose();
     stickyCtrl.dispose();

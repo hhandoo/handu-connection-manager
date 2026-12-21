@@ -19,6 +19,11 @@ import '../../../shared/widgets/hold_size.dart';
 
 import 'package:url_launcher/url_launcher.dart';
 
+import '../autocomplete/completion_controller.dart';
+import '../autocomplete/completion_engine.dart';
+import '../autocomplete/completion_popup.dart';
+import '../history/history_providers.dart';
+import '../history/ui/history_search_dialog.dart';
 import '../terminal_clipboard.dart';
 import 'terminal_toolbar.dart';
 import '../terminal_session.dart';
@@ -308,6 +313,9 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
 
   TerminalSession get s => widget.session;
 
+  /// The session's suggestion list (autocomplete).
+  late final CompletionController _completion = completionControllerFor(context, s);
+
   @override
   void initState() {
     super.initState();
@@ -369,9 +377,22 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
 
   void _selectAll() => selectAllInTerminal(s);
 
-  /// Clipboard keys first, then the app's shortcuts, then the shell.
+  Future<void> _acceptCompletion([Completion? chosen]) async {
+    await acceptCompletion(context, _completion, chosen: chosen);
+    if (mounted) _focusNode.requestFocus();
+  }
+
+  /// The suggestion list first, then clipboard keys, then the app's
+  /// shortcuts, then the shell.
   KeyEventResult _onKey(KeyEvent event) {
     final settings = ref.read(settingsProvider);
+    final completion = handleCompletionKey(
+      _completion,
+      event,
+      mode: settings.autocompleteMode,
+      accept: _acceptCompletion,
+    );
+    if (completion != null) return completion;
     final action = TerminalClipboardKeys.match(
       event,
       hasSelection: s.controller.selection != null,
@@ -448,6 +469,19 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
           leading: const Icon(LucideIcons.terminal, size: 14),
           onPressed: (_) => _copyCommand(),
           child: const Text('Copy current command'),
+        ),
+      if (live && settings.autocompleteMode != AutocompleteMode.off)
+        MenuButton(
+          leading: const Icon(LucideIcons.sparkles, size: 14),
+          trailing: shortcut('Ctrl+Space'),
+          onPressed: (_) => unawaited(_completion.open()),
+          child: const Text('Suggest commands'),
+        ),
+      if (historyConnectionId(s) != null)
+        MenuButton(
+          leading: const Icon(LucideIcons.history, size: 14),
+          onPressed: (_) => unawaited(showHistorySearch(context, ref, s)),
+          child: const Text('Command history…'),
         ),
       MenuButton(
         leading: const Icon(LucideIcons.textSelect, size: 14),
@@ -561,6 +595,10 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
         ColoredBox(color: spec.theme.background, child: view),
         if (_bellFlash) IgnorePointer(child: ColoredBox(color: spec.theme.foreground.withValues(alpha: 0.08))),
         ListenableBuilder(listenable: s, builder: (context, _) => _overlay(context)),
+        if (!Layout.isTouch(context))
+          Positioned.fill(
+            child: CompletionPopup(controller: _completion, viewKey: _viewKey, onAccept: _acceptCompletion),
+          ),
       ],
     );
 

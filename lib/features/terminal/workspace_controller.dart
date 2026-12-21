@@ -17,6 +17,7 @@ import '../ssh/ssh_interaction.dart';
 import '../ssh/ssh_target.dart';
 import 'backends/ssh_shell_backend.dart';
 import 'backends/terminal_backend.dart';
+import 'history/history_providers.dart';
 import 'session_origin.dart';
 import 'terminal_session.dart';
 import 'workspace_model.dart';
@@ -98,6 +99,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       // Read at each request, so turning the setting off applies at once.
       programsCanSetClipboard: () => ref.read(settingsProvider).programsCanSetClipboard,
     );
+    attachCommandHistory(ref, s);
     _sessions[s.id] = s;
     return s;
   }
