@@ -1050,6 +1050,20 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                       style: TextStyle(fontSize: 12.5, color: widget.active ? cs.foreground : cs.mutedForeground),
                     ),
                   ),
+                  if (session.origin.securityWarning != null) ...[
+                    const SizedBox(width: Space.xs),
+                    Tooltip(
+                      tooltip: (_) => TooltipContainer(child: Text(session.origin.securityWarning!)),
+                      child: Semantics(
+                        label: session.origin.securityWarning,
+                        child: Icon(
+                          LucideIcons.lockOpen,
+                          size: 11,
+                          color: StatusColors.text(StatusColors.warning, theme.brightness),
+                        ),
+                      ),
+                    ),
+                  ],
                   if (paneCount > 1) ...[const SizedBox(width: Space.xs), Text('×$paneCount').xSmall().muted()],
                 ],
               );
@@ -1239,7 +1253,27 @@ class StatusBar extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      for (final part in session.origin.statusParts) seg(Text(part, style: style())),
+                      for (final part in session.origin.statusParts)
+                        if (part == session.origin.securityWarning)
+                          seg(
+                            Semantics(
+                              label: 'Warning: $part',
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LucideIcons.lockOpen,
+                                    size: 12,
+                                    color: StatusColors.text(StatusColors.warning, theme.brightness),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(part, style: style(StatusColors.text(StatusColors.warning, theme.brightness))),
+                                ],
+                              ),
+                            ),
+                          )
+                        else
+                          seg(Text(part, style: style())),
                       if (conn != null)
                         StreamBuilder<Duration?>(
                           stream: conn.latencyChanges,

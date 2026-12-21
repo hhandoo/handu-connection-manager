@@ -22,6 +22,17 @@ import 'terminal_workspace.dart';
 class TerminalToolbar extends ConsumerWidget {
   const TerminalToolbar({super.key});
 
+  /// Runs a serial line action on [s], showing what went wrong, then
+  /// redraws so a toggle shows the line's new state.
+  static Future<void> _guard(BuildContext context, TerminalSession s, Future<void> Function() action) async {
+    try {
+      await action();
+    } on Object catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+    s.refresh();
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     ref.watch(workspaceProvider);
@@ -44,6 +55,7 @@ class TerminalToolbar extends ConsumerWidget {
     String tip(String label, String keys) => keys.isEmpty ? label : '$label ($keys)';
     final live = s.status == TerminalStatus.connected;
     final hasSelection = s.controller.selection != null;
+    final serial = s.serialControls;
 
     Widget action(IconData icon, String tooltip, VoidCallback? onPressed) =>
         IconAction(icon: icon, tooltip: tooltip, size: 14, onPressed: onPressed);
@@ -105,14 +117,31 @@ class TerminalToolbar extends ConsumerWidget {
           action(LucideIcons.eraser, tip('Clear', keymap.labelFor(AppCommand.clearTerminal)), s.clear),
           action(LucideIcons.arrowDownToLine, 'Scroll to bottom', () => scrollTerminalToBottom(s)),
           divider(),
+          if (serial != null) ...[
+            action(LucideIcons.zap, 'Send break', () => unawaited(_guard(context, s, serial.sendBreak))),
+            _LineToggle(
+              label: 'DTR',
+              on: serial.dtr,
+              onPressed: () => unawaited(_guard(context, s, () async => serial.setDtr(!serial.dtr))),
+            ),
+            _LineToggle(
+              label: 'RTS',
+              on: serial.rts,
+              tooltip: serial.rtsControllable ? null : 'RTS follows hardware flow control on this line',
+              onPressed: serial.rtsControllable
+                  ? () => unawaited(_guard(context, s, () async => serial.setRts(!serial.rts)))
+                  : null,
+            ),
+            divider(),
+          ],
           action(
             LucideIcons.plus,
-            tip('New tab on this connection', keymap.labelFor(AppCommand.duplicateTab)),
+            s.splitBlockedReason ?? tip('New tab on this connection', keymap.labelFor(AppCommand.duplicateTab)),
             s.canSplit ? () => dispatcher.run(AppCommand.duplicateTab) : null,
           ),
           action(
             LucideIcons.refreshCw,
-            tip('Reconnect', keymap.labelFor(AppCommand.reconnect)),
+            tip(s.awaitingConnect ? 'Connect' : 'Reconnect', keymap.labelFor(AppCommand.reconnect)),
             s.status == TerminalStatus.connecting ? null : () => unawaited(s.reconnect()),
           ),
           action(
@@ -129,6 +158,42 @@ class TerminalToolbar extends ConsumerWidget {
             ),
           action(LucideIcons.settings2, 'Terminal settings', () => context.go('/settings?section=terminal')),
         ],
+      ),
+    );
+  }
+}
+
+/// A DTR or RTS button that shows whether the line is raised.
+class _LineToggle extends StatelessWidget {
+  const _LineToggle({required this.label, required this.on, this.tooltip, this.onPressed});
+  final String label;
+  final bool on;
+  final String? tooltip;
+  final VoidCallback? onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final tip = tooltip ?? '${on ? 'Lower' : 'Raise'} $label';
+    return Semantics(
+      button: true,
+      toggled: on,
+      label: '$label ${on ? 'raised' : 'lowered'}',
+      child: Tooltip(
+        tooltip: (_) => TooltipContainer(child: Text(tip)),
+        child: GhostButton(
+          size: ButtonSize.small,
+          density: ButtonDensity.compact,
+          onPressed: onPressed,
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: on ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
+            ),
+          ),
+        ),
       ),
     );
   }
