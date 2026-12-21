@@ -2,14 +2,17 @@
 <resources>
     <!-- Android 12 and later show their own splash: the logo on the app's
          dark background, then Flutter's first frame, the same logo in the same
-         place (lib/app/splash.dart). -->
-    <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+         place (lib/app/splash.dart). AppCompat parents for the fingerprint
+         prompt, as in values/styles.xml. -->
+    <style name="LaunchTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:windowNoTitle">true</item>
         <item name="android:windowSplashScreenBackground">@color/app_background</item>
         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_icon</item>
     </style>
     <!-- Behind the Flutter UI while it runs, for example during rotation. -->
-    <style name="NormalTheme" parent="@android:style/Theme.Black.NoTitleBar">
+    <style name="NormalTheme" parent="Theme.AppCompat.NoActionBar">
         <item name="android:windowBackground">@color/app_background</item>
+        <item name="android:windowNoTitle">true</item>
     </style>
 </resources>

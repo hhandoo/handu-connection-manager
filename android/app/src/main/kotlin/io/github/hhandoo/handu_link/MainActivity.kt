@@ -5,25 +5,42 @@ import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
-import io.flutter.embedding.android.FlutterActivity
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyPermanentlyInvalidatedException
+import android.security.keystore.KeyProperties
+import androidx.activity.result.ActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import io.flutter.embedding.android.FlutterFragmentActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.security.KeyStore
 import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
 
 /**
  * Hosts the Flutter UI and the few Android calls no plugin covers:
- * the background-session service, "save to phone" and going to the home
- * screen without closing the app.
+ * the background-session service, "save to phone", going to the home
+ * screen without closing the app and noticing changed fingerprints or faces.
+ *
+ * A FlutterFragmentActivity, because the fingerprint prompt (local_auth's
+ * BiometricPrompt) needs a FragmentActivity with an AppCompat theme.
  */
-class MainActivity : FlutterActivity() {
+class MainActivity : FlutterFragmentActivity() {
     private var channel: MethodChannel? = null
     private var pendingSave: PendingSave? = null
     private var sessionsText = ""
     private val io = Executors.newSingleThreadExecutor()
 
     private class PendingSave(val source: File, val result: MethodChannel.Result)
+
+    // Registered while the activity is created, as result contracts require.
+    private val saveLauncher =
+        registerForActivityResult(ActivityResultContracts.StartActivityForResult(), ::onSaveResult)
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -62,6 +79,19 @@ class MainActivity : FlutterActivity() {
             "moveToBackground" -> result.success(moveTaskToBack(true))
             "saveToPhone" -> saveToPhone(File(call.argument<String>("path")!!), result)
             "installApk" -> installApk(File(call.argument<String>("path")!!), result)
+            "biometricCanary" -> {
+                // Making a Keystore key can take a moment; not on the UI thread.
+                val reset = call.argument<Boolean>("reset") == true
+                try {
+                    io.execute {
+                        val state = biometricCanary(reset)
+                        runOnUiThread { result.success(state) }
+                    }
+                } catch (e: RejectedExecutionException) {
+                    // The activity is closing.
+                    result.success(null)
+                }
+            }
             else -> result.notImplemented()
         }
     }
@@ -117,20 +147,16 @@ class MainActivity : FlutterActivity() {
             .putExtra(Intent.EXTRA_TITLE, source.name)
         pendingSave = PendingSave(source, result)
         try {
-            startActivityForResult(intent, REQUEST_SAVE)
+            saveLauncher.launch(intent)
         } catch (e: ActivityNotFoundException) {
             pendingSave = null
             result.error("no_picker", "This phone has no file picker.", null)
         }
     }
 
-    @Deprecated("FlutterActivity is not a ComponentActivity, so result contracts are not available")
-    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
-        if (requestCode != REQUEST_SAVE) {
-            @Suppress("DEPRECATION")
-            super.onActivityResult(requestCode, resultCode, data)
-            return
-        }
+    private fun onSaveResult(activityResult: ActivityResult) {
+        val resultCode = activityResult.resultCode
+        val data = activityResult.data
         val save = pendingSave ?: return
         pendingSave = null
         val target = data?.data
@@ -153,10 +179,48 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    /**
+     * Tells whether the fingerprints or faces enrolled on the phone changed.
+     * A Keystore key that Android deletes when one is added (or the screen
+     * lock is removed) is the canary: "valid" while it is intact,
+     * "invalidated" once it is not, "missing" when there is none, and null
+     * when it cannot be made (no fingerprint or face enrolled). [reset]
+     * makes a new one, when biometric unlock is turned on. The key encrypts
+     * nothing and never leaves the Keystore.
+     */
+    private fun biometricCanary(reset: Boolean): String? {
+        return try {
+            val store = KeyStore.getInstance(KEYSTORE).apply { load(null) }
+            if (reset) {
+                if (store.containsAlias(CANARY)) store.deleteEntry(CANARY)
+                val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, KEYSTORE)
+                generator.init(
+                    KeyGenParameterSpec.Builder(CANARY, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+                        .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+                        .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+                        .setUserAuthenticationRequired(true)
+                        .setInvalidatedByBiometricEnrollment(true)
+                        .build()
+                )
+                generator.generateKey()
+            }
+            val key = store.getKey(CANARY, null) as? SecretKey ?: return "missing"
+            // Needs no fingerprint: a key that needs one for every use only
+            // asks at doFinal. Throws once Android has invalidated the key.
+            Cipher.getInstance("AES/GCM/NoPadding").init(Cipher.ENCRYPT_MODE, key)
+            "valid"
+        } catch (e: KeyPermanentlyInvalidatedException) {
+            "invalidated"
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private companion object {
+        const val KEYSTORE = "AndroidKeyStore"
+        const val CANARY = "handu_link.biometric_canary"
         const val CHANNEL = "handu_link/android"
         const val ASKED_NOTIFICATIONS = "asked_notifications"
         const val REQUEST_NOTIFICATIONS = 4101
-        const val REQUEST_SAVE = 4102
     }
 }
