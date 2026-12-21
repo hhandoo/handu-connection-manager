@@ -72,6 +72,9 @@ class CertFixtures {
     return out.split(RegExp(r'\s+'))[1];
   }
 
+  /// Writes [text] to `<name>` in the fixture directory.
+  Future<void> writeFile(String name, String text) => File(path(name)).writeAsString(text);
+
   Future<void> dispose() => dir.delete(recursive: true);
 
   static Future<String> _run(String exe, List<String> args) async {

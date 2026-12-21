@@ -7,6 +7,8 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/platform/platform_info.dart';
+import '../../core/security/validators.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
@@ -335,6 +337,11 @@ class CredentialVault {
     final path = certificatePath?.trim();
     SshCertificate? cert;
     if (text != null && text.isNotEmpty) cert = checkCertificate(key, text);
+    if (path != null && path.isNotEmpty) {
+      if (Validators.certificatePath(path, windows: PlatformInfo.isWindows) case final problem?) {
+        throw AppException(FailureKind.validation, problem);
+      }
+    }
     final updated = key.copyWith(
       certificate: () => text == null || text.isEmpty ? null : text,
       certificatePath: () => path == null || path.isEmpty ? null : path,
