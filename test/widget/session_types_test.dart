@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 import 'dart:typed_data';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
@@ -209,7 +210,8 @@ void main() {
     await tester.tap(find.text('Serial connection'));
     await settle(tester);
     expect(inDialog(find.text('Add serial connection')), findsOneWidget);
-    expect(inDialog(find.textContaining('"dialout" group')), findsOneWidget);
+    // The permission hint is for Linux only; the editor asks the real system.
+    expect(inDialog(find.textContaining('"dialout" group')), Platform.isLinux ? findsOneWidget : findsNothing);
     await tester.tap(inDialog(find.text('Choose a port (1 found)')));
     await settle(tester);
     await tester.tap(find.textContaining('FTDI FT232R').last);

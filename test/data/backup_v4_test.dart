@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io' show Platform;
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/domain/entities/entities.dart';
@@ -63,7 +64,7 @@ void main() {
     final generated = await SshKeyCodec.generate(KeyAlgorithmChoice.ed25519, comment: 'me');
     final key = await e.vault.importKey(label: 'laptop', privatePem: generated.privatePem);
     await e.keys.upsert(
-      key.copyWith(certificate: () => 'ssh-ed25519-cert-v01@openssh.com AAAA me', certificatePath: () => '/c.pub'),
+      key.copyWith(certificate: () => 'ssh-ed25519-cert-v01@openssh.com AAAA me', certificatePath: () => _certPath),
     );
     await e.proxies.upsert(
       NetworkProxy(
@@ -180,7 +181,7 @@ void main() {
     final f = (await other.sftpProfiles.getById('s'))!;
     expect((f.proxyId, f.agentKeyFingerprint), ('px', 'SHA256:agent'));
     final key = (await other.keys.getAll()).single;
-    expect((key.certificate, key.certificatePath), (null, '/c.pub'), reason: 'the saved line is not a certificate');
+    expect((key.certificate, key.certificatePath), (null, _certPath), reason: 'the saved line is not a certificate');
     expect(s.warnings, contains(contains('its certificate is not a user certificate for this key')));
 
     // Back onto the computer it came from, replacing: forwarding stays on.
@@ -627,3 +628,6 @@ void main() {
     expect((await env.endpoints.getById('s'))!.serial.summary, '115200 8N1');
   });
 }
+
+/// A full path on the system the test runs on (import keeps only those).
+final String _certPath = Platform.isWindows ? r'C:\keys\c.pub' : '/c.pub';

@@ -112,7 +112,8 @@ void main() {
         throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.validation)),
       );
       await expectLater(
-        runner.run('/no/such/program', []),
+        // A full path on this system that names nothing.
+        runner.run(Platform.isWindows ? r'C:\no\such\program.exe' : '/no/such/program', []),
         throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.notFound)),
       );
     });

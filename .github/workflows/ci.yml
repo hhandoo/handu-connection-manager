@@ -301,6 +301,10 @@ jobs:
             !~/.gradle/caches/modules-2/gc.properties
           key: gradle-${{ env.FLUTTER_VERSION }}-${{ hashFiles('android/**/*.gradle.kts', 'android/gradle.properties', 'android/gradle/wrapper/gradle-wrapper.properties', 'pubspec.lock') }}
           restore-keys: gradle-
+      # Maven Central from Google's mirror of it: a rate limit (HTTP 429) on
+      # repo.maven.apache.org failed the 0.4.0 build for eight minutes.
+      - name: Use the Maven Central mirror
+        run: install -D -m 644 tool/gradle/maven-central-mirror.gradle ~/.gradle/init.d/maven-central-mirror.gradle
       # Only releases get the real key. Other builds use a debug key, so they
       # can be installed for testing but cannot replace a released app.
       - name: Set up the release key

@@ -226,6 +226,9 @@ Future<TestEnv> pumpApp(
         startupInfoProvider.overrideWithValue(const StartupInfo(databasePath: '/tmp/x.sqlite', version: '1.0.0')),
         // Tests never reach GitHub.
         releaseSourceProvider.overrideWithValue(releases),
+        // Nor the machine's ssh-agent: a CI runner may have one (the Windows
+        // OpenSSH pipe), and a request to it outlives the test.
+        agentKeysProvider.overrideWith((ref) async => const []),
         ...overrides,
       ],
       child: HanduLinkApp(initialLocation: location),
