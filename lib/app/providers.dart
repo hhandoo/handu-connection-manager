@@ -16,6 +16,7 @@ import '../domain/entities/entities.dart';
 import '../domain/interfaces/repositories.dart';
 import '../domain/interfaces/secret_store.dart';
 import '../domain/services/connection_settings_resolver.dart';
+import '../features/connections/group_service.dart';
 import '../features/connections/ssh_config_importer.dart';
 import '../features/credentials/credential_vault.dart';
 import '../features/port_forwarding/forwarding_service.dart';
@@ -318,6 +319,16 @@ final effectiveConnectionsProvider = Provider<AsyncValue<List<ConnectionProfile>
   if (groups.value == null || defaults.value == null) return const AsyncLoading();
   return AsyncData(resolveConnections(list, groups: groups.value!, defaults: defaults.value!, settings: settings));
 });
+
+final groupServiceProvider = Provider<GroupService>(
+  (ref) => GroupService(
+    groups: ref.watch(groupRepositoryProvider),
+    settings: ref.watch(groupSettingsRepositoryProvider),
+    connections: ref.watch(connectionRepositoryProvider),
+    vault: ref.watch(credentialVaultProvider),
+    activity: ref.watch(activityRecorderProvider),
+  ),
+);
 
 /// One connection as it is used, by id; null while loading or once deleted.
 final effectiveConnectionProvider = Provider.family<ConnectionProfile?, String>(

@@ -47,9 +47,13 @@ class InheritableRow<T> extends StatelessWidget {
     this.trailing,
     this.inheritance,
     this.onInheritChanged,
+    this.inheritLabel = 'Use group\'s value',
   });
 
   final String label;
+
+  /// The button that goes back to the inherited value.
+  final String inheritLabel;
 
   /// The connection's own value editor.
   final Widget child;
@@ -69,7 +73,7 @@ class InheritableRow<T> extends StatelessWidget {
         : GhostButton(
             size: ButtonSize.small,
             onPressed: () => onInheritChanged!(!from.inherited),
-            child: Text(from.inherited ? 'Override' : 'Use group\'s value'),
+            child: Text(from.inherited ? 'Override' : inheritLabel),
           );
     if (!from.inherited) {
       return LabeledField(

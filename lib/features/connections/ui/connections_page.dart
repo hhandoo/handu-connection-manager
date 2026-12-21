@@ -18,6 +18,7 @@ import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
 import 'connection_actions.dart';
 import 'connection_editor.dart';
+import 'group_editor.dart';
 import 'import_dialogs.dart';
 
 enum ConnectionFilter { all, favorites, recent, groups }
@@ -643,6 +644,11 @@ class _GroupRow extends ConsumerWidget {
           child: const Text('Rename'),
         ),
         MenuButton(
+          leading: const Icon(LucideIcons.folderCog, size: 14),
+          onPressed: (_) => showGroupEditor(context, group),
+          child: const Text('Group settings…'),
+        ),
+        MenuButton(
           leading: const Icon(LucideIcons.folderInput, size: 14),
           subMenu: [
             MenuButton(
@@ -662,15 +668,14 @@ class _GroupRow extends ConsumerWidget {
         MenuButton(
           leading: const Icon(LucideIcons.trash2, size: 14),
           onPressed: (_) async {
-            final ok = await confirmDialog(
-              context,
-              title: 'Delete group "${group.name}"?',
-              message: 'Subgroups and connections move up to the parent group. No connection is deleted.',
-              confirmLabel: 'Delete group',
-              destructive: true,
-            );
-            if (ok && context.mounted) {
-              await guarded(context, () => ref.read(credentialVaultProvider).deleteGroup(group.id));
+            final keep = await showDeleteGroupDialog(context, group);
+            if (keep != null && context.mounted) {
+              await guarded(
+                context,
+                () => ref
+                    .read(groupServiceProvider)
+                    .deleteGroup(group.id, keepValues: keep, app: ref.read(settingsProvider)),
+              );
             }
           },
           child: const Text('Delete group'),
