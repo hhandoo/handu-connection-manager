@@ -8,6 +8,8 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
+import '../../features/endpoints/ui/endpoint_actions.dart'
+    show openEndpointInTerminal, opensInTerminal, terminalBlockedReason;
 import '../../features/settings/ui/settings_page.dart' show SettingsSection;
 import '../../features/snippets/snippet_runner.dart';
 import '../../features/terminal/workspace_controller.dart';
@@ -66,6 +68,9 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
   // showing them has been opened (a phone started on Settings).
   final connections = await connectionRepository.getAll();
   final snippets = await snippetRepository.getAll();
+  final lines = (await ref.read(endpointRepositoryProvider).getAll())
+      .where((e) => opensInTerminal(e) && terminalBlockedReason(ref, e) == null)
+      .toList();
   if (!context.mounted) return;
 
   final entries = <PaletteEntry>[
@@ -79,6 +84,17 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         category: 'Connect',
         keywords: '${c.tags.join(' ')} ${c.host} ssh connect',
         run: () => guarded(context, () => ws.openProfile(c)),
+      ),
+    for (final e in lines)
+      PaletteEntry(
+        title: e.name,
+        subtitle: e.protocol == 'serial'
+            ? '${e.host} · ${e.serial.summary}'
+            : '${e.descriptor?.label ?? e.protocol} · ${e.host}:${e.effectivePort} · not encrypted',
+        icon: e.protocol == 'serial' ? LucideIcons.cable : LucideIcons.terminal,
+        category: 'Connect',
+        keywords: '${e.tags.join(' ')} ${e.host} ${e.protocol} connect',
+        run: () => openEndpointInTerminal(context, ref, e),
       ),
     for (final c in AppCommand.values.where((c) => c != AppCommand.commandPalette))
       PaletteEntry(

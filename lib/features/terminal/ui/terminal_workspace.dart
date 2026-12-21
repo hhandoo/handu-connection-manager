@@ -491,10 +491,11 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
           child: const Text('Split down'),
         ),
       ],
+      ...serialMenuItems(context, s),
       MenuButton(
         leading: const Icon(LucideIcons.refreshCw, size: 14),
         onPressed: (_) => s.reconnect(),
-        child: const Text('Reconnect'),
+        child: Text(s.awaitingConnect ? 'Connect' : 'Reconnect'),
       ),
       if (live)
         MenuButton(
@@ -643,7 +644,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
               ),
               IconAction(
                 icon: LucideIcons.columns2,
-                tooltip: 'Split right',
+                tooltip: s.splitBlockedReason ?? 'Split right',
                 size: 12,
                 onPressed: s.canSplit
                     ? () {
@@ -654,7 +655,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
               ),
               IconAction(
                 icon: LucideIcons.rows2,
-                tooltip: 'Split down',
+                tooltip: s.splitBlockedReason ?? 'Split down',
                 size: 12,
                 onPressed: s.canSplit
                     ? () {
@@ -711,6 +712,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(switch (s.status) {
+                    _ when s.awaitingConnect => 'Not connected',
                     TerminalStatus.connecting => 'Connecting to ${s.origin.address}…',
                     TerminalStatus.exited => 'Session ended',
                     TerminalStatus.disconnected => 'Connection lost',
@@ -727,7 +729,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 size: ButtonSize.small,
                 leading: const Icon(LucideIcons.refreshCw, size: 13),
                 onPressed: () => s.reconnect(),
-                child: const Text('Reconnect'),
+                child: Text(s.awaitingConnect ? 'Connect' : 'Reconnect'),
               ),
               const SizedBox(width: Space.xs),
               GhostButton(size: ButtonSize.small, onPressed: () => ws.closeSession(s.id), child: const Text('Close')),
@@ -949,4 +951,43 @@ class SettingsChangedHint extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// Send break, DTR and RTS for a serial port that is open; nothing for
+/// other sessions.
+List<MenuItem> serialMenuItems(BuildContext context, TerminalSession s) {
+  final c = s.serialControls;
+  if (c == null) return const [];
+  void run(void Function() action) {
+    try {
+      action();
+    } on Object catch (e) {
+      showError(context, e);
+    }
+    s.refresh();
+  }
+
+  return [
+    MenuButton(
+      leading: const Icon(LucideIcons.zap, size: 14),
+      onPressed: (_) => unawaited(
+        c.sendBreak().catchError((Object e) {
+          if (context.mounted) showError(context, e);
+        }),
+      ),
+      child: const Text('Send break'),
+    ),
+    MenuButton(
+      leading: Icon(c.dtr ? LucideIcons.squareCheck : LucideIcons.square, size: 14),
+      onPressed: (_) => run(() => c.setDtr(!c.dtr)),
+      child: Text(c.dtr ? 'Lower DTR' : 'Raise DTR'),
+    ),
+    MenuButton(
+      leading: Icon(c.rts ? LucideIcons.squareCheck : LucideIcons.square, size: 14),
+      enabled: c.rtsControllable,
+      onPressed: (_) => run(() => c.setRts(!c.rts)),
+      child: Text(c.rts ? 'Lower RTS' : 'Raise RTS'),
+    ),
+    const MenuDivider(),
+  ];
 }

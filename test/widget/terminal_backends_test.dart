@@ -13,6 +13,7 @@ import 'package:handu_link/features/terminal/terminal_session.dart';
 import 'package:handu_link/features/terminal/ui/terminal_workspace.dart';
 import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:handu_link/features/terminal/workspace_model.dart';
+import 'package:shadcn_flutter/shadcn_flutter.dart' show PrimaryButton;
 import 'package:xterm2/xterm.dart' show TerminalKey;
 
 import '../support/app_harness.dart';
@@ -216,8 +217,20 @@ void main() {
     await settleAll(tester);
     expect(ws.state.tabs, hasLength(2));
     expect(ws.state.tabs.first.root, isA<PaneSplit>());
-    expect(opened().length - before, 3, reason: 'Telnet panes never share a line');
-    expect(ws.sessions.every((s) => s.status == TerminalStatus.connected), isTrue);
+    expect(opened().length - before, 2, reason: 'Telnet panes never share a line; the serial pane waits');
+    final serial = ws.sessions.singleWhere((s) => (s.origin as EndpointOrigin).isSerial);
+    expect(serial.awaitingConnect, isTrue);
+    expect(serial.status, TerminalStatus.exited);
+    expect(serial.terminal.buffer.getText(), contains('Not connected. Press Connect'));
+    expect(ws.sessions.where((s) => s != serial).every((s) => s.status == TerminalStatus.connected), isTrue);
+    ws.activateIndex(1);
+    await settleAll(tester);
+    expect(find.text('Not connected'), findsWidgets);
+    await tester.tap(find.widgetWithText(PrimaryButton, 'Connect'));
+    await settleAll(tester);
+    expect(serial.status, TerminalStatus.connected);
+    expect(serial.awaitingConnect, isFalse);
+    expect(opened().length - before, 3);
 
     ws.closeAll();
     await settleAll(tester);

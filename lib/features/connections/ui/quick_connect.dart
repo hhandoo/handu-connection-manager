@@ -10,6 +10,9 @@ import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
+import '../../../core/security/validators.dart';
+import '../../../domain/protocols/protocol.dart';
+import '../../protocols/protocol_providers.dart';
 import '../../terminal/workspace_controller.dart';
 
 /// Parses "user@host:port" (IPv6 as "[::1]:22").
@@ -39,6 +42,52 @@ import '../../terminal/workspace_controller.dart';
   if (s.isEmpty || s.contains(' ')) return null;
   if (port != null && (port < 1 || port > 65535)) return null;
   return (user: user, host: s, port: port);
+}
+
+/// A Telnet line or serial port typed in Quick connect: `telnet host
+/// [port]`, `telnet host:port`, `telnet://host:port`, `serial COM3 [baud]`.
+typedef QuickEndpoint = ({String protocol, String host, int? port, int? baudRate});
+
+/// Parses a Telnet or serial address typed in Quick connect; null when
+/// [input] is neither (an SSH address), or is not valid.
+QuickEndpoint? parseQuickEndpoint(String input) {
+  final s = input.trim();
+  final lower = s.toLowerCase();
+  if (lower.startsWith('telnet://')) {
+    final uri = Uri.tryParse(s);
+    if (uri == null || uri.host.isEmpty || uri.userInfo.isNotEmpty) return null;
+    return (protocol: 'telnet', host: uri.host, port: uri.hasPort ? uri.port : null, baudRate: null);
+  }
+  final parts = s.split(RegExp(r'\s+'));
+  if (parts.length < 2 || parts.length > 3) return null;
+  switch (parts.first.toLowerCase()) {
+    case 'telnet':
+      if (parts[1].contains('@')) return null;
+      int? port;
+      var host = parts[1];
+      if (parts.length == 3) {
+        port = int.tryParse(parts[2]);
+        if (port == null) return null;
+      } else {
+        final a = parseAddress(host);
+        if (a == null) return null;
+        host = a.host;
+        port = a.port;
+      }
+      if (port != null && (port < 1 || port > 65535)) return null;
+      if (Validators.host(host) != null) return null;
+      return (protocol: 'telnet', host: host, port: port, baudRate: null);
+    case 'serial':
+      int? baud;
+      if (parts.length == 3) {
+        baud = int.tryParse(parts[2]);
+        if (baud == null || baud < SerialEndpointOptions.minBaudRate || baud > SerialEndpointOptions.maxBaudRate) {
+          return null;
+        }
+      }
+      return (protocol: 'serial', host: parts[1], port: null, baudRate: baud);
+  }
+  return null;
 }
 
 Future<void> showQuickConnectDialog(BuildContext context, WidgetRef ref) =>
@@ -82,8 +131,58 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
     super.dispose();
   }
 
+  /// Opens a Telnet line or serial port typed as `telnet host [port]` or
+  /// `serial PORT [baud]`; saved as an endpoint when asked.
+  Future<void> _connectEndpoint(QuickEndpoint q) async {
+    final serial = q.protocol == ProtocolRegistry.serial.id;
+    final driver = ref.read(serialDriverProvider);
+    if (serial && driver == null) return setState(() => _error = 'Serial ports cannot be opened on this device.');
+    if (serial && !driver!.isPortName(q.host)) {
+      return setState(
+        () => _error = PlatformInfo.isWindows ? 'Enter a COM port, such as COM3.' : 'Enter a port under /dev.',
+      );
+    }
+    setState(() {
+      _error = null;
+      _busy = true;
+    });
+    try {
+      final now = DateTime.now();
+      final name = _name.text.trim().isEmpty ? q.host : _name.text.trim();
+      var endpoint = Endpoint(
+        id: const Uuid().v4(),
+        name: name,
+        protocol: q.protocol,
+        host: q.host,
+        port: q.port == ProtocolRegistry.telnet.defaultPort ? null : q.port,
+        options: serial
+            ? SerialEndpointOptions(baudRate: q.baudRate ?? 9600).toJson()
+            : const TelnetEndpointOptions().toJson(),
+        createdAt: now,
+        updatedAt: now,
+      );
+      final service = ref.read(endpointServiceProvider);
+      if (_save) endpoint = await service.save(endpoint);
+      ref.read(workspaceProvider.notifier).openEndpoint(endpoint);
+      if (_save) await service.openedTerminal(endpoint);
+      _address.clear();
+      _name.clear();
+      widget.onConnected?.call();
+    } on Object catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _connect() async {
     final settings = ref.read(settingsProvider);
+    final endpoint = parseQuickEndpoint(_address.text);
+    if (endpoint != null) return _connectEndpoint(endpoint);
+    final lower = _address.text.trim().toLowerCase();
+    if (lower.startsWith('telnet ') || lower.startsWith('telnet://') || lower.startsWith('serial ')) {
+      return setState(() => _error = 'Enter "telnet host [port]" or "serial PORT [baud rate]".');
+    }
     final parsed = parseAddress(_address.text);
     if (parsed == null) return setState(() => _error = 'Enter user@host or host[:port].');
     final user =
@@ -218,7 +317,8 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
         if (!widget.compact) ...[
           const SizedBox(height: Space.md),
           const Text(
-            'Passwords are asked for when connecting. Unknown host keys are always shown for verification first.',
+            'Passwords are asked for when connecting. Unknown host keys are always shown for verification first. '
+            'Also "telnet host [port]" (not encrypted) and "serial PORT [baud rate]".',
           ).xSmall().muted(),
         ],
       ],

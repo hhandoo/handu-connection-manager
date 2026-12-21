@@ -13,6 +13,7 @@ import '../ssh/ssh_connection.dart';
 import '../ssh/ssh_connector.dart';
 import '../ssh/ssh_interaction.dart';
 import '../ssh/ssh_target.dart';
+import 'backends/serial/serial_port.dart';
 import 'backends/ssh_shell_backend.dart';
 import 'backends/terminal_backend.dart';
 import 'history/command_capture.dart';
@@ -194,10 +195,50 @@ class TerminalSession extends ChangeNotifier {
   /// Whether a split pane or a second tab can open next to this session.
   bool get canSplit => origin.splitStrategy != SplitStrategy.none;
 
+  /// Why [canSplit] is false, for the disabled buttons.
+  String? get splitBlockedReason =>
+      canSplit ? null : 'A serial port takes one session at a time, so this pane cannot be split or duplicated.';
+
+  /// DTR, RTS and break of a serial port while it is open; null otherwise.
+  SerialControls? get serialControls => switch (_backend) {
+    final SerialControls c when status == TerminalStatus.connected => c,
+    _ => null,
+  };
+
+  /// Redraws what shows this session, after a change it does not hear of
+  /// itself (a serial control line set from the toolbar).
+  void refresh() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// True for a restored pane that waits for the user to press Connect.
+  bool awaitingConnect = false;
+
+  /// Shows the pane without connecting: the user presses Connect.
+  void waitForConnect() {
+    if (_disposed) return;
+    awaitingConnect = true;
+    _writeSecurityNote();
+    terminal.write('\x1b[2m${_stamp()} Not connected. Press Connect to open ${origin.address}.\x1b[0m\r\n');
+    _setStatus(TerminalStatus.exited, 'Not connected');
+  }
+
+  bool _securityNoteShown = false;
+
+  /// The unencrypted warning, once, as the first line of the terminal.
+  void _writeSecurityNote() {
+    final note = origin.securityNote;
+    if (note == null || _securityNoteShown) return;
+    _securityNoteShown = true;
+    terminal.write('\x1b[33m⚠ $note\x1b[0m\r\n');
+  }
+
   /// Connects (or reuses [reuse], for an SSH session) and opens the shell.
   Future<void> start({SshConnection? reuse}) async {
     if (_disposed) return;
     _cancelReconnect();
+    awaitingConnect = false;
+    _writeSecurityNote();
     _setStatus(TerminalStatus.connecting, 'Connecting to ${origin.address}…');
     terminal.write('\x1b[2m${_stamp()} Connecting to ${origin.address}…\x1b[0m\r\n');
     error = null;

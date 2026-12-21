@@ -34,6 +34,19 @@ sealed class SessionOrigin {
   /// Whether typed text travels encrypted. The UI warns when it does not.
   bool get encrypted;
 
+  /// A short warning for the tab and the status bar ("Not encrypted"), or
+  /// null when there is nothing to warn about. A serial cable on this
+  /// computer is not a network, so it gets none.
+  String? get securityWarning => null;
+
+  /// The warning written as the terminal's first line, or null.
+  String? get securityNote => null;
+
+  /// Whether a pane restored from the saved layout waits for the user to
+  /// press Connect rather than connecting by itself. A serial port may now
+  /// be another device, or in use.
+  bool get connectsOnRestore => true;
+
   /// The terminal profile (font, colours, scrollback) to use; null for the
   /// default.
   String? get terminalProfileId => null;
@@ -90,6 +103,9 @@ final class EndpointOrigin extends SessionOrigin {
 
   bool get isSerial => endpoint.protocol == ProtocolRegistry.serial.id;
 
+  /// Whether a Telnet line goes through a saved SSH connection.
+  bool get throughSsh => !isSerial && (endpoint.viaConnectionId != null || endpoint.telnet.throughSsh);
+
   @override
   String get label => endpoint.name;
   @override
@@ -102,6 +118,21 @@ final class EndpointOrigin extends SessionOrigin {
   SplitStrategy get splitStrategy => isSerial ? SplitStrategy.none : SplitStrategy.newSession;
   @override
   bool get encrypted => false;
+  @override
+  String? get securityWarning => isSerial ? null : 'Not encrypted';
+  @override
+  String? get securityNote {
+    if (isSerial) return null;
+    if (throughSsh) {
+      return 'Telnet is not encrypted. This line goes through an SSH connection, so only the hop from that '
+          'server to the device can be read by others.';
+    }
+    return 'Telnet is not encrypted: anyone on the network path can read everything typed here, passwords '
+        'included.';
+  }
+
+  @override
+  bool get connectsOnRestore => !isSerial;
   @override
   String get logHost => endpoint.host;
   @override

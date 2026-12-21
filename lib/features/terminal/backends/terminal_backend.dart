@@ -10,14 +10,18 @@ sealed class SessionEnd {
 
 /// The remote program ended by itself: it exited with [code], or was killed
 /// by [signal] (a signal name such as `KILL`, without the `SIG`).
+///
+/// A line with no program behind it (Telnet, serial) ends with a [reason]
+/// instead, such as "closed by the other end".
 final class Exited extends SessionEnd {
-  const Exited({this.code, this.signal});
+  const Exited({this.code, this.signal, this.reason});
   final int? code;
   final String? signal;
+  final String? reason;
 
-  /// For the terminal and the status bar: "exited with code 0" or
-  /// "killed by signal KILL".
-  String get detail => signal != null ? 'killed by signal $signal' : 'exited with code ${code ?? 0}';
+  /// For the terminal and the status bar: "exited with code 0",
+  /// "killed by signal KILL" or the [reason].
+  String get detail => reason ?? (signal != null ? 'killed by signal $signal' : 'exited with code ${code ?? 0}');
 }
 
 /// The line to the other end went away (network, server, cable). Worth

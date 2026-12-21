@@ -9,12 +9,15 @@ import 'package:uuid/uuid.dart';
 import '../../app/providers.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/platform/capabilities.dart';
 import '../../domain/entities/connection_profile.dart';
 import '../../domain/entities/endpoint.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../ssh/ssh_connection.dart';
 import '../ssh/ssh_interaction.dart';
 import '../ssh/ssh_target.dart';
+import 'backends/endpoint_backends.dart';
+import 'backends/serial/serial_port.dart';
 import 'backends/ssh_shell_backend.dart';
 import 'backends/terminal_backend.dart';
 import 'session_origin.dart';
@@ -34,12 +37,36 @@ final sshInteractionProvider = Provider<SshInteraction>((ref) => throw Unimpleme
 /// connection attempt.
 typedef EndpointBackendFactory = TerminalBackend? Function(Endpoint endpoint);
 
-/// How Telnet and serial terminals connect. None can yet: the Telnet and
-/// serial backends replace this.
-final endpointBackendsProvider = Provider<EndpointBackendFactory>(
-  (ref) =>
-      (_) => null,
-);
+/// The serial driver of this computer, or null where serial ports are not
+/// supported (the capability registry says where).
+final serialDriverProvider = Provider<SerialDriver?>((ref) {
+  final level = ref.watch(capabilityRegistryProvider).status(Capability.serialPorts).level;
+  return level == SupportLevel.available || level == SupportLevel.limited ? platformSerialDriver() : null;
+});
+
+/// How Telnet and serial terminals connect: a Telnet line directly or
+/// through a saved SSH connection, a serial port through [serialDriverProvider].
+final endpointBackendsProvider = Provider<EndpointBackendFactory>((ref) {
+  final backends = EndpointBackends(
+    serial: ref.watch(serialDriverProvider),
+    sshName: (id) => ref.read(connectionsProvider).value?.where((c) => c.id == id).firstOrNull?.name,
+    sshConnect: (id, onProgress, cancel) async {
+      final profile = await ref.read(connectionRepositoryProvider).getById(id);
+      if (profile == null) {
+        throw AppException(
+          FailureKind.notFound,
+          'The SSH connection this Telnet line goes through no longer exists.',
+          hint: 'Edit the endpoint to choose another SSH connection.',
+        );
+      }
+      final target = await ref.read(targetResolverProvider).resolve(profile, ref.read(settingsProvider));
+      return ref
+          .read(connectionManagerProvider)
+          .connect(target, ref.read(sshInteractionProvider), cancellation: cancel, onProgress: onProgress);
+    },
+  );
+  return backends.call;
+});
 
 /// Owns terminal sessions and the tab/split layout.
 ///
@@ -345,6 +372,11 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // one at a time.
     final byProfile = <String, List<TerminalSession>>{};
     for (final s in toStart) {
+      // A serial port waits for the user: the device on it may have changed.
+      if (!s.origin.connectsOnRestore) {
+        s.waitForConnect();
+        continue;
+      }
       // Only SSH shells share a connection; other sessions start alone.
       final key = s.origin.splitStrategy == SplitStrategy.shareConnection ? 'ssh:${s.origin.savedId}' : s.id;
       (byProfile[key] ??= []).add(s);
