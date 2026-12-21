@@ -319,7 +319,7 @@ void main() {
 
     test('arguments are data, never run', () async {
       final marker = p.join(dir.path, 'pwned');
-      for (final evil in [r'$(touch ' + marker + ')', '`touch $marker`', '; touch $marker', '\$IFS']) {
+      for (final evil in ['\$(touch $marker)', '`touch $marker`', '; touch $marker', '\$IFS']) {
         await ask([evil, keyType, keyB64]);
         await ask(['[10.0.0.1]:2222', evil, keyB64]);
         await ask(['[10.0.0.1]:2222', keyType, evil]);
