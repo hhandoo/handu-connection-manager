@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:handu_link/core/errors/app_exception.dart';
 import 'package:handu_link/core/utilities/cancellation.dart';
-import 'package:handu_link/domain/entities/activity_event.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/activity/activity_recorder.dart';
 import 'package:handu_link/features/remote/command_runner.dart';
@@ -102,8 +101,10 @@ void main() {
     );
   }
 
-  Future<List<ActivityEvent>> events() =>
-      env.activity.watch(const ActivityFilter()).first.then((l) => l.where((e) => e.action == 'snippet.multiRun').toList());
+  Future<List<ActivityEvent>> events() => env.activity
+      .watch(const ActivityFilter())
+      .first
+      .then((l) => l.where((e) => e.action == 'snippet.multiRun').toList());
 
   setUp(() {
     env = TestEnv();
@@ -181,12 +182,15 @@ void main() {
   group('running', () {
     test('at most four at a time, and every link is released', () async {
       final gates = <Completer<void>>[];
-      final s = service([for (var i = 0; i < 10; i++) server('$i')], answer: (label, c, _) async {
-        final g = Completer<void>();
-        gates.add(g);
-        await g.future;
-        return _result(c, 0);
-      });
+      final s = service(
+        [for (var i = 0; i < 10; i++) server('$i')],
+        answer: (label, c, _) async {
+          final g = Completer<void>();
+          gates.add(g);
+          await g.future;
+          return _result(c, 0);
+        },
+      );
       final done = s.start(approved: true);
       await pumpEventQueue();
       expect(stats.running, 4);
@@ -238,10 +242,13 @@ void main() {
     });
 
     test('Stop all stops the running and skips the waiting', () async {
-      final s = service([for (var i = 0; i < 6; i++) server('$i')], answer: (_, c, cancel) async {
-        await cancel!.whenCancelled;
-        throw AppException(FailureKind.cancelled, 'Cancelled.');
-      });
+      final s = service(
+        [for (var i = 0; i < 6; i++) server('$i')],
+        answer: (_, c, cancel) async {
+          await cancel!.whenCancelled;
+          throw AppException(FailureKind.cancelled, 'Cancelled.');
+        },
+      );
       final done = s.start(approved: true);
       await pumpEventQueue();
       s.stopAll();
@@ -253,10 +260,10 @@ void main() {
 
     test('Re-run failed runs only those', () async {
       var fail = true;
-      final s = service(
-        [server('a'), server('b')],
-        answer: (label, c, _) async => label == 'srv b' && fail ? _result(c, 1) : _result(c, 0),
-      );
+      final s = service([
+        server('a'),
+        server('b'),
+      ], answer: (label, c, _) async => label == 'srv b' && fail ? _result(c, 1) : _result(c, 0));
       await s.start(approved: true);
       fail = false;
       stats.sent.clear();

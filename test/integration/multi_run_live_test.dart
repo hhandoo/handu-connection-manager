@@ -2,7 +2,6 @@
 library;
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_link/domain/entities/activity_event.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/remote/remote_access.dart';
 import 'package:handu_link/features/snippets/multi_run/multi_run_service.dart';
