@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io' show Platform;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -177,10 +178,12 @@ void main() {
       final container = ProviderScope.containerOf(rootNavigatorKey.currentContext!);
       expect(container.read(settingsProvider).toolPaths, isEmpty);
       expect(find.textContaining('Enter the full path'), findsWidgets);
-      await tester.enterText(az, '/no/such/dir/az');
+      // A full path on the system the test runs on, naming nothing.
+      final missing = Platform.isWindows ? r'C:\no\such\dir\az.cmd' : '/no/such/dir/az';
+      await tester.enterText(az, missing);
       await tester.testTextInput.receiveAction(TextInputAction.done);
       await settle(tester);
-      expect(container.read(settingsProvider).toolPaths, {'az': '/no/such/dir/az'});
+      expect(container.read(settingsProvider).toolPaths, {'az': missing});
       expect(find.textContaining('does not exist'), findsOneWidget);
       await tester.enterText(az, '');
       await tester.testTextInput.receiveAction(TextInputAction.done);

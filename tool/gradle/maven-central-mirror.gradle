@@ -1,0 +1,20 @@
+// Used by the Android build in .github/workflows (ci.yml and build-check.yml),
+// installed as a Gradle init script. It changes where artifacts are
+// downloaded from, not which artifacts or versions. The mirror is Google's
+// official copy of Maven Central.
+// Fetch Maven Central from Google's mirror of it, so a rate limit on
+// repo.maven.apache.org (HTTP 429 on shared CI runners) does not fail the build.
+def mirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def swap = { RepositoryHandler repos ->
+  repos.withType(MavenArtifactRepository).configureEach { repo ->
+    if (repo.url.toString().startsWith('https://repo.maven.apache.org/maven2')) repo.url = mirror
+  }
+}
+settingsEvaluated { settings ->
+  swap(settings.pluginManagement.repositories)
+  swap(settings.dependencyResolutionManagement.repositories)
+}
+allprojects { project ->
+  swap(project.buildscript.repositories)
+  swap(project.repositories)
+}

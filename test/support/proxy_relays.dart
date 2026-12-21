@@ -172,7 +172,7 @@ class TestSocks5Proxy extends _Relay {
     final method = needLogin ? 2 : 0;
     if (!methods.contains(method)) {
       client.add([5, 0xff]);
-      return client.destroy();
+      return _hangUp(client);
     }
     client.add([5, method]);
     String? user;
@@ -183,7 +183,7 @@ class TestSocks5Proxy extends _Relay {
       final pass = utf8.decode(await reader.read(passLen));
       final ok = name == username && pass == password;
       client.add([1, ok ? 0 : 1]);
-      if (!ok) return client.destroy();
+      if (!ok) return _hangUp(client);
       user = name;
     }
     final head = await reader.read(4);
@@ -269,5 +269,16 @@ class TestHttpConnectProxy extends _Relay {
     }
     client.write('HTTP/1.1 200 Connection established\r\n\r\n');
     _pipe(client, reader, upstream);
+  }
+}
+
+/// Sends what was written, then closes. `destroy()` drops unsent bytes, and
+/// on Windows the client may then see only part of the last reply.
+Future<void> _hangUp(Socket client) async {
+  try {
+    await client.flush();
+    await client.close();
+  } on Object {
+    client.destroy();
   }
 }

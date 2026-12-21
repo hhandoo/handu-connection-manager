@@ -4,12 +4,14 @@ import 'package:go_router/go_router.dart';
 import 'package:handu_link/app/app.dart';
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/router.dart';
+import 'package:handu_link/core/platform/capabilities.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/launch/launch_links.dart';
 import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
+import '../support/fake_terminal.dart';
 import '../support/fonts.dart';
 import '../support/test_env.dart';
 
@@ -28,7 +30,11 @@ void main() {
       pumpApp(
         tester,
         settings: settings,
-        overrides: [launchArgumentsProvider.overrideWithValue(args)],
+        overrides: [
+          launchArgumentsProvider.overrideWithValue(args),
+          // The tab opens against a fake: no test reaches a real address.
+          sshConnectorProvider.overrideWithValue(FakeConnector()),
+        ],
         before: (env) async {
           await env.connections.upsert(
             ConnectionProfile(
@@ -210,7 +216,12 @@ void main() {
   });
 
   testApp('Settings → Integrations has the launch link switches', (tester) async {
-    final env = await pumpApp(tester, location: '/settings?section=integrations');
+    // handulink:// links work on Linux and Windows only; ask as Linux on any host.
+    final env = await pumpApp(
+      tester,
+      location: '/settings?section=integrations',
+      overrides: [capabilityRegistryProvider.overrideWithValue(CapabilityRegistry(os: HostOs.linux))],
+    );
     expect(find.text('Launch links'), findsOneWidget);
     expect(find.text('Command line'), findsOneWidget);
     expect(find.text('handulink:// links'), findsOneWidget);
