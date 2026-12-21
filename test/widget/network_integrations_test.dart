@@ -6,7 +6,9 @@ import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/router.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/connections/ui/connection_editor.dart';
+import 'package:handu_link/features/credentials/credential_vault.dart';
 import 'package:handu_link/features/settings/app_lock.dart';
+import 'package:handu_link/features/settings/biometric_unlock.dart';
 import 'package:handu_link/features/settings/confirm_owner.dart';
 import 'package:handu_link/shared/dialogs/app_dialogs.dart';
 import 'package:handu_link/shared/widgets/app_select.dart';
@@ -256,7 +258,14 @@ void main() {
       final env = await pumpApp(
         tester,
         settings: const AppSettings(appLockEnabled: true, appLockBiometric: true),
-        before: (env) => AppLockVault(env.secrets).setPassphrase(passphrase),
+        // The setting counts only with its wrapped key in the credential store.
+        before: (env) async {
+          await AppLockVault(env.secrets).setPassphrase(passphrase);
+          await env.secrets.write(
+            CredentialVault.appLockBiometricRef,
+            await BiometricKeyWrap.seal(passphrase: passphrase, enrollment: null, deviceCredential: false),
+          );
+        },
         overrides: [
           biometricCheckProvider.overrideWithValue((reason) async {
             reasons.add(reason);
