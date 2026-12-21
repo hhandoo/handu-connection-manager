@@ -25,6 +25,9 @@ class _Newer implements ReleaseSource {
   int fetched = 0;
 
   @override
+  Future<List<ReleaseInfo>> recent({int count = 10}) async => const [];
+
+  @override
   Future<ReleaseInfo?> latest() async {
     checks++;
     return ReleaseInfo.fromJson({

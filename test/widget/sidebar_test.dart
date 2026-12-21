@@ -128,7 +128,7 @@ void main() {
       size: const Size(400, 820),
       settings: const AppSettings(collapsedNavSections: {'tools'}),
     );
-    await tester.tap(find.text('More'));
+    await tester.tap(find.descendant(of: find.byType(PhoneTopBar), matching: find.byIcon(LucideIcons.menu)));
     await settle(tester);
     expect(inSidebar(find.text('Snippets')), findsNothing);
     await tester.tap(inSidebar(find.text('TOOLS')));

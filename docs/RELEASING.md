@@ -100,7 +100,19 @@ an open-source project:
 - **macOS**: an Apple Developer Program membership (paid) for Developer ID
   signing and notarization.
 
-Until one of these is configured, do not describe the installers as signed.
+- **Android**: the APK is already signed with the project's own release key,
+  which is what Android needs to install it and to accept updates. Google Play
+  Protect still warns about apps it has not seen, from developers it has not
+  verified. What ends that, all owner decisions:
+  - publish on Google Play (one-time developer fee), or
+  - register the developer and the package name
+    `io.github.hhandoo.handu_connection_manager` with its signing-key
+    fingerprint in the Android Developer Console (developer verification), and
+  - in the meantime, ask Google to review the APK through Play Protect's
+    appeal form for app developers.
+
+Until one of these is configured, do not describe the installers as signed by
+a trusted certificate, and do not promise an install without warnings.
 Signing also needs the release workflow to call the signer before the files
 are checksummed.
 

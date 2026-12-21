@@ -51,6 +51,9 @@ class _Source implements ReleaseSource {
   final limits = <int>[];
 
   @override
+  Future<List<ReleaseInfo>> recent({int count = 10}) async => const [];
+
+  @override
   Future<ReleaseInfo?> latest() async {
     checks++;
     return release;

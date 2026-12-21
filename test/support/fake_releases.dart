@@ -7,6 +7,8 @@ import 'package:handu_link/features/updates/update_service.dart';
 class NoReleases implements ReleaseSource {
   const NoReleases();
   @override
+  Future<List<ReleaseInfo>> recent({int count = 10}) async => const [];
+  @override
   Future<ReleaseInfo?> latest() async => null;
   @override
   Future<void> download(Uri url, File file, {required int limit, void Function(int received)? onProgress}) =>

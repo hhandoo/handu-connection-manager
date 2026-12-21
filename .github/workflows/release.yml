@@ -118,10 +118,22 @@ jobs:
           # Versions such as 1.0.0-beta.1 are marked as pre-releases.
           flags=()
           case "$TAG" in *-*) flags+=(--prerelease) ;; esac
+          # What changed, from this version's section of CHANGELOG.md, comes
+          # first; the app shows it in About.
+          notes="$RUNNER_TEMP/notes.md"
+          version="${TAG#v}"
+          changes=$(awk -v h="## $version" '$0 == h {on=1; next} on && /^## / {exit} on' CHANGELOG.md)
+          if [ -n "${changes//[[:space:]]/}" ]; then
+            printf "## What's new\n%s\n\n" "$changes" > "$notes"
+          else
+            echo "::warning::CHANGELOG.md has no section for $version"
+            : > "$notes"
+          fi
+          cat .github/release-notes.md >> "$notes"
           # This also creates the tag, on the commit built.
           gh release create "$TAG" dist/* --target "$GITHUB_SHA" \
-            --title "handuLINK ${TAG#v}" \
-            --notes-file .github/release-notes.md --generate-notes "${flags[@]}"
+            --title "handuLINK $version" \
+            --notes-file "$notes" --generate-notes "${flags[@]}"
 
   # Signed build provenance for each published file, recorded in GitHub's
   # attestations and the public Sigstore log. Check a download with

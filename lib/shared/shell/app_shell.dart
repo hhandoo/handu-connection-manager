@@ -271,17 +271,16 @@ class _AppShellState extends ConsumerState<AppShell> {
       children: [
         Column(
           children: [
-            PhoneTopBar(showTabs: _onTerminal && hasTabs, onNavigate: _go),
+            PhoneTopBar(
+              showTabs: _onTerminal && hasTabs,
+              onNavigate: _go,
+              onMenu: () => setState(() => _menuOpen = !_menuOpen),
+            ),
             const UpdateBanner(),
             Expanded(child: content),
             if (_onTerminal && hasTabs) const TerminalKeyBar(),
             // The keyboard needs the room more than the navigation does.
-            if (MediaQuery.viewInsetsOf(context).bottom == 0)
-              PhoneNavBar(
-                location: widget.location,
-                onNavigate: _go,
-                onMenu: () => setState(() => _menuOpen = !_menuOpen),
-              ),
+            if (MediaQuery.viewInsetsOf(context).bottom == 0) PhoneNavBar(location: widget.location, onNavigate: _go),
           ],
         ),
         if (_menuOpen) ...[
@@ -289,13 +288,51 @@ class _AppShellState extends ConsumerState<AppShell> {
             onTap: () => setState(() => _menuOpen = false),
             child: ColoredBox(color: Colors.black.withValues(alpha: 0.5)),
           ),
+          // A drawer that slides in from the left, under the hamburger.
           Align(
-            alignment: Alignment.centerRight,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(left: BorderSide(color: theme.colorScheme.border)),
+            alignment: Alignment.centerLeft,
+            child: TweenAnimationBuilder<double>(
+              tween: Tween(begin: -1, end: 0),
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              builder: (context, t, child) => FractionalTranslation(translation: Offset(t, 0), child: child),
+              child: GestureDetector(
+                // Swiping the drawer back to the left closes it.
+                onHorizontalDragEnd: (d) {
+                  if ((d.primaryVelocity ?? 0) < -200) setState(() => _menuOpen = false);
+                },
+                child: Container(
+                  width: Chrome.sidebarWidth,
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.card,
+                    border: Border(right: BorderSide(color: theme.colorScheme.border)),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // The app's name at the head of the drawer, where the
+                      // bar it covers showed it.
+                      Container(
+                        height: 48,
+                        padding: const EdgeInsets.symmetric(horizontal: Space.md),
+                        decoration: BoxDecoration(
+                          border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
+                        ),
+                        child: const Row(
+                          children: [
+                            _AppMark(),
+                            SizedBox(width: Space.sm),
+                            Expanded(child: AppTitle()),
+                          ],
+                        ),
+                      ),
+                      Expanded(
+                        child: Sidebar(location: widget.location, collapsed: false, onNavigate: _go),
+                      ),
+                    ],
+                  ),
+                ),
               ),
-              child: Sidebar(location: widget.location, collapsed: false, onNavigate: _go),
             ),
           ),
         ],
@@ -332,11 +369,15 @@ class _BelowSystemBars extends StatelessWidget {
 
 // ------------------------------------------------------------------ phone
 
-/// App name or terminal tabs, with search and quick connect.
+/// The menu button, then the app name or terminal tabs, with search and
+/// quick connect.
 class PhoneTopBar extends ConsumerWidget {
-  const PhoneTopBar({super.key, required this.showTabs, required this.onNavigate});
+  const PhoneTopBar({super.key, required this.showTabs, required this.onNavigate, required this.onMenu});
   final bool showTabs;
   final ValueChanged<String> onNavigate;
+
+  /// Opens or shuts the menu drawer.
+  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -347,17 +388,18 @@ class PhoneTopBar extends ConsumerWidget {
         MenuButton(leading: Icon(icon, size: 16), onPressed: (_) => dispatcher.run(c), child: Text(label));
     return Container(
       height: 48,
-      padding: const EdgeInsets.only(left: Space.sm, right: Space.xs),
+      padding: const EdgeInsets.only(left: Space.xs, right: Space.xs),
       decoration: BoxDecoration(
         color: theme.colorScheme.card,
         border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
       ),
       child: Row(
         children: [
+          IconAction(icon: LucideIcons.menu, tooltip: 'Menu', onPressed: onMenu),
           if (showTabs)
             Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path)))
           else ...[
-            const SizedBox(width: Space.sm),
+            const SizedBox(width: Space.xs),
             const _AppMark(),
             const SizedBox(width: Space.sm),
             const Expanded(child: AppTitle()),
@@ -403,12 +445,11 @@ class PhoneTopBar extends ConsumerWidget {
   }
 }
 
-/// The destinations used most; the menu holds all of them.
+/// The destinations used most; the menu drawer holds all of them.
 class PhoneNavBar extends ConsumerWidget {
-  const PhoneNavBar({super.key, required this.location, required this.onNavigate, required this.onMenu});
+  const PhoneNavBar({super.key, required this.location, required this.onNavigate});
   final String location;
   final ValueChanged<String> onNavigate;
-  final VoidCallback onMenu;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -482,17 +523,6 @@ class PhoneNavBar extends ConsumerWidget {
           destination(AppDestination.connections, 'Connections'),
           destination(AppDestination.terminal, 'Terminals', badge: tabs),
           destination(AppDestination.sftp, 'Files', badge: transfers),
-          item(
-            'More',
-            LucideIcons.menu,
-            selected: !const [
-              AppDestination.dashboard,
-              AppDestination.connections,
-              AppDestination.terminal,
-              AppDestination.sftp,
-            ].contains(current),
-            onTap: onMenu,
-          ),
         ],
       ),
     );

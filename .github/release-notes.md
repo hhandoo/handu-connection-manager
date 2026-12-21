@@ -17,9 +17,9 @@ Already installed? From 0.3.2 on, the app offers new versions on its own (Settin
 
 Your system warns you the first time, because the app does not come from a store:
 
-- **Windows:** click **More info**, then **Run anyway**.
+- **Windows:** click **More info**, then **Run anyway**. With Smart App Control on, Windows blocks unsigned apps outright ([details](https://github.com/hhandoo/handu-link/blob/main/docs/INSTALL.md#windows)).
 - **macOS:** open the app once, then go to **System Settings → Privacy & Security** and click **Open Anyway**.
-- **Android:** open the downloaded file and allow your browser to install apps when asked.
+- **Android:** open the downloaded file and allow your browser to install apps when asked. If Google Play Protect warns that the app is unknown or unsafe, tap **More details → Install anyway** ([details](https://github.com/hhandoo/handu-link/blob/main/docs/INSTALL.md#android)).
 
 `SHA256SUMS` lists a checksum for every file.
 

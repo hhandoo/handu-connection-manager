@@ -128,6 +128,12 @@ Agent** service and add your keys with `ssh-add`.
 
 ## Android
 
+**Play Protect says the app is unsafe or harmful**
+Play Protect warns about apps it doesn't know that come from outside the Play
+Store. Check the APK against `SHA256SUMS`, then tap **More details → Install
+anyway**. See [Installing](INSTALL.md#android) for what to do when that button
+is missing.
+
 **Sessions disconnect when the screen is off**
 Allow the app's notification, and in Android's battery settings set the app to
 **Unrestricted**. Some phone makers stop background apps aggressively; the app

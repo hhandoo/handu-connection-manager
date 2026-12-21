@@ -1354,12 +1354,30 @@ class _About extends ConsumerWidget {
       children: [
         Padding(
           padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          child: Row(
             children: [
-              const Text(AppIdentity.name).large().semiBold(),
-              Text('Version ${info.version} (${info.buildNumber})').small().muted(),
-              const Text('Licensed under the ${AppIdentity.licenseName}').small().muted(),
+              Image.asset(
+                'assets/branding/logo.png',
+                width: 72,
+                height: 72,
+                filterQuality: FilterQuality.medium,
+                semanticLabel: '${AppIdentity.name} logo',
+              ),
+              const SizedBox(width: Space.lg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(AppIdentity.name).large().semiBold(),
+                    Text(
+                      info.buildNumber.isEmpty
+                          ? 'Version ${info.version}'
+                          : 'Version ${info.version} (${info.buildNumber})',
+                    ).small().muted(),
+                    const Text('Licensed under the ${AppIdentity.licenseName}').small().muted(),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -1378,6 +1396,8 @@ class _About extends ConsumerWidget {
           ),
         ),
         const UpdateSection(),
+        const SizedBox(height: Space.md),
+        const ReleaseNotesSection(),
         const SizedBox(height: Space.md),
         const SectionCard(
           title: 'Project',
@@ -1398,7 +1418,7 @@ class _About extends ConsumerWidget {
             children: [
               const Text(
                 'An offline-first SSH client. No account, no cloud sync and no telemetry. '
-                'Connections, groups and settings live in a local SQLite database; secrets live in the operating system credential store.\n\n'
+                'Connections, groups and settings live in a local SQLite database; passwords and keys are kept encrypted by the operating system.\n\n'
                 'Built with Flutter, shadcn_flutter, dartssh2 and xterm.',
               ),
               const SizedBox(height: Space.md),

@@ -105,6 +105,25 @@ Then run `handu_link` from the extracted folder.
 The first time the app installs an update, Android asks you to allow it to
 install apps too: that permission is only used for the app's own updates.
 
+**Google Play Protect.** Play Protect checks every app installed from outside
+the Play Store. An app it has not seen before, from a developer Google has
+not verified, can get a warning such as "Unsafe app blocked" or "This app may
+be harmful", even though nothing in it is harmful. handuLINK is not on the Play
+Store yet, so this can happen. To install it anyway:
+
+1. Check the file first: its SHA-256 must match the line for it in the
+   release's `SHA256SUMS` (see [Checking a download](#checking-a-download)).
+2. On the warning, tap **More details**, then **Install anyway**.
+3. If there is no such button, open the **Play Store → your profile picture →
+   Play Protect → ⚙ Settings**, turn off **Scan apps with Play Protect** for
+   the install, and turn it back on right after.
+
+Every release of the app is signed with the same key, so Android refuses an
+APK that someone else built and signed as an update. Ending these warnings for
+good means Google itself has to recognise the app: through the Play Store, or
+by registering the developer and the app with Android's developer verification.
+That is planned; see [docs/RELEASING.md](RELEASING.md#code-signing).
+
 To keep sessions alive while the screen is off, allow notifications when
 asked; the app shows one while connections are open.
 

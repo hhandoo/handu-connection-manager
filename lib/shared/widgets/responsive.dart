@@ -3,6 +3,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/platform/platform_info.dart';
 import '../layout.dart';
+import 'common.dart';
 
 /// Form fields side by side on a desktop, below each other on a phone.
 class FieldRow extends StatelessWidget {
@@ -39,19 +40,56 @@ class ActionRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (Layout.isPhone(context)) {
+      // Spacers are for the desktop row; a phone lays the buttons out itself.
+      final buttons = actions.where((a) => a is! SizedBox && a is! Gap).toList();
+      if (buttons.length <= 1 || buttons.every((b) => b is IconAction)) {
+        // Icons are small enough to stay beside the title.
+        return Row(
+          children: [
+            Expanded(child: child),
+            ...buttons,
+          ],
+        );
+      }
+      if (buttons.any((b) => b is IconAction)) {
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            child,
+            const SizedBox(height: Space.sm),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.xs,
+              runSpacing: Space.xs,
+              children: buttons,
+            ),
+          ],
+        );
+      }
+      // Two equal buttons a row, the last (the main one) full width when
+      // the count is odd: aligned edges, nothing left hanging at one side.
+      Widget cell(Widget b) => SizedBox(width: double.infinity, child: b);
+      final rows = <Widget>[if (buttons.length.isOdd) cell(buttons.removeLast())];
+      for (var i = 0; i < buttons.length; i += 2) {
+        rows.add(
+          Row(
+            children: [
+              Expanded(child: cell(buttons[i])),
+              const SizedBox(width: Space.sm),
+              Expanded(child: cell(buttons[i + 1])),
+            ],
+          ),
+        );
+      }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
           child,
-          const SizedBox(height: Space.sm),
-          Wrap(
-            alignment: WrapAlignment.end,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: Space.xs,
-            runSpacing: Space.xs,
-            children: actions,
-          ),
+          const SizedBox(height: Space.md),
+          for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SizedBox(height: Space.sm), rows[i]],
         ],
       );
     }

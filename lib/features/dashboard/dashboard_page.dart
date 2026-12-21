@@ -49,8 +49,8 @@ class DashboardPage extends ConsumerWidget {
         .length;
 
     final phone = Layout.isPhone(context);
-    // Two tiles per row on a phone.
-    final tileWidth = phone ? (MediaQuery.sizeOf(context).width - Space.lg * 2 - Space.md) / 2 - 0.5 : 168.0;
+    // On a phone the grid gives each tile its width.
+    final tileWidth = phone ? double.infinity : 168.0;
 
     final recentSftp = sftpServers.where((s) => s.lastConnectedAt != null || s.favorite).toList()
       ..sort((a, b) {
@@ -78,14 +78,16 @@ class DashboardPage extends ConsumerWidget {
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.download, size: 14),
               onPressed: () => showSshConfigImport(context, ref),
-              child: Text(PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config'),
+              child: Text(
+                phone ? 'Import config' : (PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config'),
+              ),
             ),
             const SizedBox(width: Space.sm),
             OutlineButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.hardDrive, size: 14),
               onPressed: () => showSftpEditor(context, ref),
-              child: const Text('New SFTP connection'),
+              child: Text(phone ? 'New SFTP' : 'New SFTP connection'),
             ),
             const SizedBox(width: Space.sm),
             PrimaryButton(
@@ -98,10 +100,9 @@ class DashboardPage extends ConsumerWidget {
           child: const Text('Overview').large().semiBold(),
         ),
         const SizedBox(height: Space.lg),
-        Wrap(
-          spacing: Space.md,
-          runSpacing: Space.md,
-          children: [
+        _TileGrid(
+          phone: phone,
+          tiles: [
             StatTile(
               width: tileWidth,
               icon: LucideIcons.server,
@@ -539,6 +540,36 @@ class _ActionCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Figures in a wrapping row on a desktop; on a phone two a row, each pair
+/// the same height so the grid lines up.
+class _TileGrid extends StatelessWidget {
+  const _TileGrid({required this.phone, required this.tiles});
+  final bool phone;
+  final List<Widget> tiles;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!phone) return Wrap(spacing: Space.md, runSpacing: Space.md, children: tiles);
+    return Column(
+      children: [
+        for (var i = 0; i < tiles.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: Space.md),
+          IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: tiles[i]),
+                const SizedBox(width: Space.md),
+                Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox()),
+              ],
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
