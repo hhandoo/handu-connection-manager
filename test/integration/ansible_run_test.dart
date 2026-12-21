@@ -5,7 +5,6 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:handu_link/core/platform/capabilities.dart';
 import 'package:handu_link/core/platform/external_tool.dart';
 import 'package:handu_link/core/platform/local_process.dart';
 import 'package:handu_link/core/utilities/cancellation.dart';
