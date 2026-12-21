@@ -24,6 +24,7 @@ import '../features/ssh/connection_manager.dart';
 import '../features/ssh/host_key_verifier.dart';
 import '../features/ssh/ssh_connection.dart';
 import '../features/ssh/ssh_connector.dart';
+import '../features/ssh/proxy_connector.dart';
 import '../features/ssh/ssh_target.dart';
 
 /// Composition root. Infrastructure providers are overridden in
@@ -238,6 +239,9 @@ final hostKeyVerifierProvider = Provider<HostKeyVerifier>(
   ),
 );
 
+/// Opens SSH and SFTP routes through a saved SOCKS5 or HTTP CONNECT proxy.
+final proxyConnectorProvider = Provider<ProxyConnector>((ref) => SocketProxyConnector());
+
 final sshConnectorProvider = Provider<SshConnector>(
   (ref) => SshConnector(
     vault: ref.watch(credentialVaultProvider),
@@ -245,6 +249,7 @@ final sshConnectorProvider = Provider<SshConnector>(
     history: ref.watch(historyRepositoryProvider),
     keys: ref.watch(sshKeyRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
+    proxyConnector: ref.watch(proxyConnectorProvider),
   ),
 );
 
