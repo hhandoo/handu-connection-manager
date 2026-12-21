@@ -160,6 +160,9 @@ void main() {
       final started = Stopwatch()..start();
       final (result, _) = await run(
         'slow.yml',
+        // Check mode skips command tasks (ansible-core 2.17 and others), so
+        // the sleep would never start.
+        checkMode: false,
         cancel: cancel,
         seen: (line) {
           if (line.startsWith('TASK [wait]')) Timer(const Duration(seconds: 2), cancel.cancel);

@@ -115,3 +115,13 @@ class FakeCli {
 
   Future<void> dispose() => dir.delete(recursive: true);
 }
+
+/// A `fileExists` for an `ExternalToolLocator` in tests: the cloud CLIs and
+/// Ansible are found only in [fakeDir], never a real copy the machine has
+/// (CI runners come with aws, az and ansible installed). Other programs,
+/// such as ssh, are found as usual.
+bool fakeOnly(String fakeDir, String path) {
+  const faked = {'aws', 'az', 'doctl', 'ansible-playbook', 'ansible'};
+  if (!File(path).existsSync()) return false;
+  return p.isWithin(fakeDir, path) || !faked.contains(p.basename(path));
+}

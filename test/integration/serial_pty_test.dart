@@ -153,6 +153,19 @@ void main() {
     }
   });
 
+  test('the port is exclusive while open and released on close', () async {
+    final link = await driver.open(pty.devicePath, const SerialEndpointOptions(baudRate: 9600));
+    final before = _exclusive(pty.devicePath);
+    await link.close();
+    final after = _exclusive(pty.devicePath);
+    // Without root a second open of an exclusive port is refused, which is
+    // what the driver wants while it holds the port.
+    if (before != null) expect(before, isTrue);
+    // After close a normal user must be able to open it again: a pty's tty
+    // outlives the descriptor, so the flag must be cleared, not left set.
+    expect(after, isFalse);
+  });
+
   test('wrong names, missing ports and settings the system lacks are refused', () async {
     await expectLater(
       driver.open('/etc/passwd', const SerialEndpointOptions()),
@@ -207,5 +220,29 @@ int? _ospeed(String path) {
   } finally {
     calloc.free(name);
     calloc.free(t);
+  }
+}
+
+/// Whether [path] is in exclusive mode (Linux TIOCGEXCL), or null when it
+/// cannot be opened to ask (exclusive, and the test is not root).
+bool? _exclusive(String path) {
+  final libc = DynamicLibrary.process();
+  final open = libc.lookupFunction<_OpenC, _OpenD>('open');
+  final ioctl = libc.lookupFunction<_IoctlC, _IoctlD>('ioctl');
+  final close = libc.lookupFunction<_CloseC, _CloseD>('close');
+  final name = path.toNativeUtf8();
+  final value = calloc<Uint8>(4);
+  try {
+    final fd = open(name, 0x2 | 0x100 | 0x800);
+    if (fd < 0) return null;
+    try {
+      if (ioctl(fd, 0x80045440, value) != 0) return null;
+      return ByteData.sublistView(value.asTypedList(4)).getInt32(0, Endian.host) != 0;
+    } finally {
+      close(fd);
+    }
+  } finally {
+    calloc.free(name);
+    calloc.free(value);
   }
 }

@@ -47,8 +47,17 @@ void main() {
   List<Override> tools() {
     final env = {'PATH': '${cli.dir.path}:/usr/bin:/bin', 'HOME': work.path};
     return [
-      externalToolLocatorProvider.overrideWithValue(ExternalToolLocator(os: HostOs.linux, environment: env)),
-      capabilityRegistryProvider.overrideWithValue(CapabilityRegistry(os: HostOs.linux, environment: env)),
+      externalToolLocatorProvider.overrideWithValue(
+        ExternalToolLocator(
+          os: HostOs.linux,
+          environment: env,
+          // Only the fake tools: a CI runner may have the real ones installed.
+          fileExists: (path) => fakeOnly(cli.dir.path, path),
+        ),
+      ),
+      capabilityRegistryProvider.overrideWithValue(
+        CapabilityRegistry(os: HostOs.linux, environment: env, fileExists: (path) => fakeOnly(cli.dir.path, path)),
+      ),
     ];
   }
 
