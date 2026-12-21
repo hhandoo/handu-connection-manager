@@ -24,6 +24,7 @@ import '../features/sftp/transfer_queue.dart';
 import '../features/ssh/connection_manager.dart';
 import '../features/ssh/host_key_verifier.dart';
 import '../features/ssh/ssh_connection.dart';
+import '../features/ssh/ssh_agent_client.dart';
 import '../features/ssh/ssh_connector.dart';
 import '../features/ssh/proxy_connector.dart';
 import '../features/ssh/ssh_target.dart';
@@ -243,6 +244,23 @@ final hostKeyVerifierProvider = Provider<HostKeyVerifier>(
 /// Opens SSH and SFTP routes through a saved SOCKS5 or HTTP CONNECT proxy.
 final proxyConnectorProvider = Provider<ProxyConnector>((ref) => SocketProxyConnector());
 
+/// This computer's SSH agent (SSH_AUTH_SOCK, or the OpenSSH pipe on
+/// Windows). Tests put a fake in its place.
+final sshAgentClientProvider = Provider<SshAgentClient>((ref) => SshAgentClient());
+
+/// The keys the agent holds now, for choosing one to pin; empty without an
+/// agent or when it cannot be reached. Read again each time it is watched
+/// anew (the agent's keys change outside the app).
+final agentKeysProvider = FutureProvider.autoDispose<List<SshAgentKey>>((ref) async {
+  final agent = ref.watch(sshAgentClientProvider);
+  if (!agent.isConfigured) return const [];
+  try {
+    return await agent.keys().timeout(const Duration(seconds: 5));
+  } on Object {
+    return const [];
+  }
+});
+
 final sshConnectorProvider = Provider<SshConnector>(
   (ref) => SshConnector(
     vault: ref.watch(credentialVaultProvider),
@@ -250,6 +268,7 @@ final sshConnectorProvider = Provider<SshConnector>(
     history: ref.watch(historyRepositoryProvider),
     keys: ref.watch(sshKeyRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
+    agent: ref.watch(sshAgentClientProvider),
     proxyConnector: ref.watch(proxyConnectorProvider),
   ),
 );

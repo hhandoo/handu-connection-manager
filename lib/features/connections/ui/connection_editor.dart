@@ -13,9 +13,12 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
+import '../../credentials/credential_vault.dart';
 import '../../credentials/ui/key_dialogs.dart';
 import '../../ssh/ssh_target.dart';
 import '../../ssh/ui/connection_test.dart';
+import 'env_vars_editor.dart';
+import 'group_values.dart';
 import 'profile_fields.dart';
 
 /// Create or edit a connection. Returns the saved profile.
@@ -77,6 +80,11 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   late ExecutionPolicy _policy = _base?.executionPolicy ?? ExecutionPolicy.standard;
   late bool _favorite = _base?.favorite ?? false;
   late bool _compression = _base?.compression ?? ref.read(settingsProvider).compression;
+  late AgentForwarding _forwarding = _base?.agentForwarding ?? AgentForwarding.off;
+  late String? _agentKey = _base?.agentKeyFingerprint;
+  late final Set<InheritableField> _inherits = {...?_base?.inheritedFields};
+  late final _envVars = EnvVarsController(_carriedEnvVars());
+  List<String> _envProblems = const [];
   bool _savePassword = true;
   bool _saving = false;
   final _errors = <String, String>{};
@@ -105,6 +113,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     }
     _password.clear();
     _password.dispose();
+    _envVars.dispose();
     super.dispose();
   }
 
@@ -120,12 +129,16 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     }
     final port = int.tryParse(_port.text.trim());
     if (port == null || port < 1 || port > 65535) _errors['port'] = 'Port must be 1–65535.';
-    if (_user.text.trim().isEmpty) _errors['user'] = 'Username is required.';
+    if (_user.text.trim().isEmpty && !_inherits.contains(InheritableField.username)) {
+      _errors['user'] = 'Username is required.';
+    }
     final timeout = int.tryParse(_timeout.text.trim());
     if (timeout == null || timeout < 1 || timeout > 300) _errors['timeout'] = '1–300 seconds.';
     final ka = int.tryParse(_keepAlive.text.trim());
     if (ka == null || ka < 0 || ka > 3600) _errors['keepAlive'] = '0–3600 seconds (0 disables).';
-    if (_auth == AuthMethod.publicKey && _keyId == null) _errors['key'] = 'Select or import a private key.';
+    if (_auth == AuthMethod.publicKey && _keyId == null && !_inherits.contains(InheritableField.login)) {
+      _errors['key'] = 'Select or import a private key.';
+    }
     if (_proxyJump.text.trim().isNotEmpty && _jumpHostId != null) {
       _errors['jump'] = 'Use either a saved jump host or a ProxyJump string, not both.';
     }
@@ -145,6 +158,8 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         break;
       }
     }
+    _envProblems = _envVars.validate();
+    if (_envProblems.isNotEmpty) _errors['env'] = _envProblems.first;
     setState(() {});
     return _errors.isEmpty;
   }
@@ -182,19 +197,73 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       proxyJump: _proxyJump.text.trim(),
       groupId: _groupId,
       proxyId: _proxyId,
-      agentKeyFingerprint: _base?.agentKeyFingerprint,
-      inheritedFields: _base?.inheritedFields ?? const {},
+      agentKeyFingerprint: _agentKey,
+      inheritedFields: _inherits,
       createdAt: now,
       updatedAt: now,
     );
     return ref.read(targetResolverProvider).resolve(draft, ref.read(settingsProvider));
   }
 
+  /// The group (or app) value of [field] when the connection takes it,
+  /// else [own].
+  T _effective<T>(InheritableField field, T own, T Function(GroupDefaults d) groupValue, T appValue) {
+    if (!_inherits.contains(field)) return own;
+    final from = _groupFor(field);
+    return from == null ? appValue : groupValue(from.defaults);
+  }
+
+  ({ConnectionGroup group, GroupDefaults defaults})? _groupFor(InheritableField field) => groupSetting(
+    field,
+    _groupId,
+    groups: ref.read(groupsProvider).value ?? const [],
+    defaults: ref.read(groupSettingsProvider).value ?? const [],
+  );
+
+  /// Agent forwarding on a Production server lets anyone with root there use
+  /// the user's keys: turning it on asks first.
+  Future<bool> _confirmForwarding() async {
+    final env = _effective(InheritableField.environment, _env, (d) => d.environment!, EnvironmentTag.none);
+    final forwarding = _effective(
+      InheritableField.agentForwarding,
+      _forwarding,
+      (d) => d.agentForwarding!,
+      AgentForwarding.off,
+    );
+    if (env != EnvironmentTag.production || forwarding == AgentForwarding.off) return true;
+    final before = widget.existing;
+    if (before != null &&
+        before.environment == EnvironmentTag.production &&
+        !forwarding.allowsMoreThan(before.agentForwarding) &&
+        !before.inheritedFields.contains(InheritableField.agentForwarding)) {
+      return true;
+    }
+    return confirmDialog(
+      context,
+      title: 'Forward your SSH agent to a Production server?',
+      message:
+          'While connected, anyone with root on this server can use the keys in your agent to log in to other '
+          'servers as you. ${forwarding == AgentForwarding.ask ? 'You will be asked before each key is used.' : 'They will not be asked about.'}',
+      confirmLabel: 'Forward the agent',
+      destructive: true,
+    );
+  }
+
   Future<void> _save() async {
     if (_saving || !_validate()) return;
+    if (!await _confirmForwarding() || !mounted) return;
     setState(() => _saving = true);
     try {
       final now = DateTime.now();
+      final id = widget.existing?.id ?? const Uuid().v4();
+      // Secret values go to the credential store under this connection's id;
+      // the database gets the variables with those values empty.
+      final entered = _envVars.value;
+      final envVars = SecretScope.isUsableId(id)
+          ? await ref
+                .read(credentialVaultProvider)
+                .saveEnvVars(SecretScope.connection(id), entered, previous: widget.existing?.envVars ?? const [])
+          : [for (final v in entered.where((v) => !v.secret)) v];
       final name = _name.text.trim().isEmpty ? _host.text.trim() : _name.text.trim();
       var credentialId = _auth == AuthMethod.password || _auth == AuthMethod.keyboardInteractive ? _credentialId : null;
       if (_auth == AuthMethod.password && _password.text.isNotEmpty && _savePassword) {
@@ -216,7 +285,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             line.substring(0, line.indexOf('=')).trim(): line.substring(line.indexOf('=') + 1).trim(),
       }..removeWhere((k, _) => k.isEmpty);
       final profile = ConnectionProfile(
-        id: widget.existing?.id ?? const Uuid().v4(),
+        id: id,
         name: name,
         host: _host.text.trim(),
         port: int.parse(_port.text.trim()),
@@ -243,12 +312,11 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         updatedAt: now,
         lastConnectedAt: widget.existing?.lastConnectedAt,
         connectCount: widget.existing?.connectCount ?? 0,
-        // Settings this form does not show yet are kept as they were.
-        agentForwarding: _base?.agentForwarding ?? AgentForwarding.off,
+        agentForwarding: _forwarding,
         proxyId: _proxyId,
-        envVars: _carriedEnvVars(),
-        agentKeyFingerprint: _base?.agentKeyFingerprint,
-        inheritedFields: _base?.inheritedFields ?? const {},
+        envVars: envVars,
+        agentKeyFingerprint: _auth == AuthMethod.agent || _inherits.contains(InheritableField.login) ? _agentKey : null,
+        inheritedFields: {..._inherits},
       );
       if (_jumpHostId != null) {
         // Refuse cycles (A jumps via B which jumps via A).
@@ -274,6 +342,11 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             summary: '${widget.existing == null ? 'Added' : 'Changed'} the connection "${profile.name}"',
             connectionId: profile.id,
             target: profile.displayAddress,
+            // Names only: values may be secrets.
+            details: {
+              if (profile.agentForwarding != AgentForwarding.off) 'agentForwarding': profile.agentForwarding.name,
+              if (profile.envVars.isNotEmpty) 'variables': profile.envVars.map((v) => v.name).join(','),
+            },
           );
       if (mounted) Navigator.of(context).pop(profile);
     } on Object catch (e) {
@@ -307,8 +380,71 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     autofocus: autofocus,
   );
 
+  /// A bare text input, for rows whose label an [InheritableRow] draws.
+  Widget _input(
+    TextEditingController c, {
+    String? errorKey,
+    bool number = false,
+    bool mono = false,
+    String? placeholder,
+  }) => TextField(
+    controller: c,
+    autocorrect: false,
+    enableSuggestions: false,
+    keyboardType: number ? TextInputType.number : null,
+    placeholder: placeholder == null ? null : Text(placeholder),
+    style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+    border: _errors[errorKey] != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
+  );
+
+  /// A row a group can set: the group's (or the app's) value while the
+  /// connection takes it, else [child] with "Use group's value".
+  Widget _inheritable(InheritableField field, String label, Widget child, {String? help, Widget? trailing}) {
+    final from = _groupFor(field);
+    final inherited = _inherits.contains(field);
+    final Inheritance<Object?>? inheritance;
+    if (from != null) {
+      inheritance = Inheritance(
+        groupName: GroupTree(ref.watch(groupsProvider).value ?? const []).path(from.group.id),
+        value: null,
+        valueLabel: groupValueLabel(field, from.defaults, _lookups()),
+        inherited: inherited,
+      );
+    } else if (inherited) {
+      inheritance = Inheritance(
+        groupName: 'the app settings',
+        value: null,
+        valueLabel: appDefaultLabel(field, ref.watch(settingsProvider)),
+        inherited: true,
+      );
+    } else {
+      inheritance = null;
+    }
+    return InheritableRow<Object?>(
+      key: ValueKey('inheritable-${field.name}'),
+      label: label,
+      help: help,
+      trailing: trailing,
+      inheritance: inheritance,
+      onInheritChanged: (v) => setState(() => v ? _inherits.add(field) : _inherits.remove(field)),
+      child: child,
+    );
+  }
+
+  GroupValueLookups _lookups() => GroupValueLookups(
+    keys: ref.watch(sshKeysProvider).value ?? const [],
+    credentials: ref.watch(credentialsProvider).value ?? const [],
+    connections: ref.watch(connectionsProvider).value ?? const [],
+    proxies: ref.watch(networkProxiesProvider).value ?? const [],
+    terminalProfiles: ref.watch(terminalProfilesProvider).value ?? const [],
+  );
+
   @override
   Widget build(BuildContext context) {
+    // Group values follow the group chosen in the form.
+    ref
+      ..watch(groupSettingsProvider)
+      ..watch(groupsProvider);
     return AppDialog(
       title: widget.existing == null ? 'New SSH connection' : 'Edit SSH connection',
       subtitle: widget.existing?.displayAddress,
@@ -364,9 +500,25 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (!phone) ...[Expanded(flex: 5, child: host), const SizedBox(width: Space.md)],
-          SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port', number: true)),
+          SizedBox(
+            width: _groupFor(InheritableField.port) != null || _inherits.contains(InheritableField.port) ? 200 : 90,
+            child: _inheritable(
+              InheritableField.port,
+              'Port',
+              _input(_port, errorKey: 'port', number: true),
+              help: _errors['port'],
+            ),
+          ),
           const SizedBox(width: Space.md),
-          Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user')),
+          Expanded(
+            flex: 3,
+            child: _inheritable(
+              InheritableField.username,
+              'Username',
+              _input(_user, errorKey: 'user'),
+              help: _errors['user'],
+            ),
+          ),
         ],
       ),
       FieldRow(
@@ -386,9 +538,10 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       FieldRow(
         children: [
           _field('Tags', _tags, placeholder: 'web, eu-west, docker', help: 'Comma separated'),
-          LabeledField(
-            label: 'Environment',
-            child: AppSelect<EnvironmentTag>(
+          _inheritable(
+            InheritableField.environment,
+            'Environment',
+            AppSelect<EnvironmentTag>(
               value: _env,
               options: EnvironmentTag.values,
               label: (e) => e == EnvironmentTag.none ? 'Not set' : e.label,
@@ -403,8 +556,52 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     ];
   }
 
-  /// How the connection proves who it is.
+  /// How the connection proves who it is: one bundle a group can give.
   List<Widget> _login(BuildContext context) {
+    final inherited = _inherits.contains(InheritableField.login);
+    final effectiveMethod = _effective(InheritableField.login, _auth, (d) => d.authMethod!, AuthMethod.password);
+    return [
+      _inheritable(
+        InheritableField.login,
+        'Login',
+        Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: _ownLogin(context)),
+        help: inherited ? null : 'The method, with its password or key.',
+      ),
+      if (effectiveMethod == AuthMethod.agent) _agentKeyPicker(),
+    ];
+  }
+
+  /// Which agent key to offer: any, or only one (its certificates too).
+  Widget _agentKeyPicker() {
+    final agentKeys = ref.watch(agentKeysProvider).value ?? const [];
+    final saved = ref.watch(sshKeysProvider).value ?? const <SshKeyMetadata>[];
+    final labels = <String, String>{
+      for (final k in saved)
+        k.fingerprint: '${k.label}${k.source == SshKeySource.securityKey ? ' (security key)' : ''}',
+      for (final k in agentKeys)
+        if (!k.isCertificate) k.fingerprint: k.comment.isEmpty ? k.fingerprint : k.comment,
+    };
+    final options = <String?>[null, ...labels.keys, if (_agentKey != null && !labels.containsKey(_agentKey)) _agentKey];
+    return LabeledField(
+      label: 'Agent key',
+      help:
+          'Offer only this key (and its certificates) from the agent, so the server sees no other key. '
+          'A security key asks for a touch when it is used.',
+      child: AppSelect<String?>(
+        value: _agentKey,
+        options: options,
+        label: (fp) {
+          if (fp == null) return 'Any key in the agent';
+          final name = labels[fp];
+          return name == null ? '$fp (not in the agent now)' : '$name · $fp';
+        },
+        onChanged: (v) => setState(() => _agentKey = v),
+      ),
+    );
+  }
+
+  /// The connection's own login fields.
+  List<Widget> _ownLogin(BuildContext context) {
     final creds = ref.watch(credentialsProvider).value ?? const [];
     final keys = ref.watch(sshKeysProvider).value ?? const [];
     return [
@@ -484,7 +681,9 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             placeholder: 'Select a key',
             label: (id) {
               final k = keys.firstWhere((k) => k.id == id);
-              return '${k.label} · ${k.algorithm}${k.encrypted ? ' · encrypted' : ''}';
+              return '${k.label} · ${k.algorithm}${k.encrypted ? ' · encrypted' : ''}'
+                  '${k.source == SshKeySource.securityKey ? ' · security key, through the agent' : ''}'
+                  '${k.hasCertificate ? ' · with certificate' : ''}';
             },
             onChanged: (v) => setState(() => _keyId = v),
           ),
@@ -506,26 +705,30 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         .where((p) => p.id != widget.existing?.id)
         .toList();
     final proxies = ref.watch(networkProxiesProvider).value ?? const <NetworkProxy>[];
-    return [
-      FieldRow(
-        children: [
-          LabeledField(
-            label: 'Jump host (saved)',
-            help: _errors['jump'],
-            child: AppSelect<String?>(
-              value: _jumpHostId,
-              options: [null, ...profiles.map((p) => p.id)],
-              label: (id) => id == null ? 'None' : (profiles.where((p) => p.id == id).firstOrNull?.name ?? 'Missing'),
-              onChanged: (v) => setState(() => _jumpHostId = v),
-            ),
+    final jumpRow = FieldRow(
+      children: [
+        LabeledField(
+          label: 'Jump host (saved)',
+          help: _errors['jump'],
+          child: AppSelect<String?>(
+            value: _jumpHostId,
+            options: [null, ...profiles.map((p) => p.id)],
+            label: (id) => id == null ? 'None' : (profiles.where((p) => p.id == id).firstOrNull?.name ?? 'Missing'),
+            onChanged: (v) => setState(() => _jumpHostId = v),
           ),
-          _field('or ProxyJump', _proxyJump, placeholder: 'user@bastion:22,other', mono: true),
-        ],
-      ),
-      LabeledField(
-        label: 'Proxy',
+        ),
+        _field('or ProxyJump', _proxyJump, placeholder: 'user@bastion:22,other', mono: true),
+      ],
+    );
+    return [
+      _groupFor(InheritableField.jump) == null && !_inherits.contains(InheritableField.jump)
+          ? jumpRow
+          : _inheritable(InheritableField.jump, 'Jump', jumpRow),
+      _inheritable(
+        InheritableField.proxy,
+        'Proxy',
         help: 'Reaches the server, or its first jump host, through a saved proxy. Add proxies in Settings → Network.',
-        child: AppSelect<String?>(
+        AppSelect<String?>(
           value: _proxyId,
           options: [
             null,
@@ -543,8 +746,18 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       ),
       FieldRow(
         children: [
-          _field('Connect timeout (s)', _timeout, errorKey: 'timeout', number: true),
-          _field('Keep-alive interval (s)', _keepAlive, errorKey: 'keepAlive', number: true, help: '0 disables'),
+          _inheritable(
+            InheritableField.connectTimeout,
+            'Connect timeout (s)',
+            _input(_timeout, errorKey: 'timeout', number: true),
+            help: _errors['timeout'],
+          ),
+          _inheritable(
+            InheritableField.keepAlive,
+            'Keep-alive interval (s)',
+            _input(_keepAlive, errorKey: 'keepAlive', number: true),
+            help: _errors['keepAlive'] ?? '0 disables',
+          ),
         ],
       ),
     ];
@@ -553,10 +766,12 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   /// What happens once connected.
   List<Widget> _session(BuildContext context) {
     final termProfiles = ref.watch(terminalProfilesProvider).value ?? const [];
+    final destructive = Theme.of(context).colorScheme.destructive;
     return [
-      LabeledField(
-        label: 'Terminal profile',
-        child: AppSelect<String?>(
+      _inheritable(
+        InheritableField.terminalProfile,
+        'Terminal profile',
+        AppSelect<String?>(
           value: _terminalProfileId,
           options: [null, ...termProfiles.map((t) => t.id)],
           label: (id) =>
@@ -564,17 +779,57 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
           onChanged: (v) => setState(() => _terminalProfileId = v),
         ),
       ),
-      _field(
+      _inheritable(
+        InheritableField.startupCommand,
         'Startup command',
-        _startup,
-        mono: true,
-        placeholder: 'e.g. tmux new -A -s main',
+        _input(_startup, mono: true, placeholder: 'e.g. tmux new -A -s main'),
         help: 'Sent to the shell after it opens.',
       ),
-      ProfileCheckbox(
-        label: 'Request compression',
-        value: _compression,
-        onChanged: (v) => setState(() => _compression = v),
+      _inheritable(
+        InheritableField.envVars,
+        'Environment variables',
+        help: _inherits.contains(InheritableField.envVars)
+            ? 'The group\'s variables are sent too; a variable of this connection with the same name wins.'
+            : null,
+        EnvVarsEditor(controller: _envVars, problems: _envProblems),
+      ),
+      // Inherited variables merge with the connection's own: those stay editable.
+      if (_inherits.contains(InheritableField.envVars))
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.md),
+          child: EnvVarsEditor(controller: _envVars, problems: _envProblems),
+        ),
+      _inheritable(
+        InheritableField.agentForwarding,
+        'Agent forwarding',
+        AppSelect<AgentForwarding>(
+          value: _forwarding,
+          options: PlatformInfo.hasSshAgent || _forwarding != AgentForwarding.off
+              ? AgentForwarding.values
+              : const [AgentForwarding.off],
+          label: (f) => f.label,
+          onChanged: (v) => setState(() => _forwarding = v ?? AgentForwarding.off),
+        ),
+      ),
+      if (_effective(InheritableField.agentForwarding, _forwarding, (d) => d.agentForwarding!, AgentForwarding.off) !=
+          AgentForwarding.off)
+        Padding(
+          padding: const EdgeInsets.only(bottom: Space.md),
+          child: Text(
+            'While connected, anyone with root on this server can use the keys in your agent to log in elsewhere '
+            'as you. The server can list and use keys, never add or remove them. Each use is recorded in Activity. '
+            'Turn it on only for servers you trust.',
+            style: TextStyle(color: destructive),
+          ).xSmall(),
+        ),
+      _inheritable(
+        InheritableField.compression,
+        'Compression',
+        ProfileCheckbox(
+          label: 'Request compression',
+          value: _compression,
+          onChanged: (v) => setState(() => _compression = v),
+        ),
       ),
       const SizedBox(height: 2),
       const Text(
@@ -585,9 +840,10 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
 
   /// What the app may do on the server by itself.
   List<Widget> _safety(BuildContext context) => [
-    LabeledField(
-      label: 'Commands run without a terminal',
-      child: AppSelect<ExecutionPolicy>(
+    _inheritable(
+      InheritableField.executionPolicy,
+      'Commands run without a terminal',
+      AppSelect<ExecutionPolicy>(
         value: _policy,
         options: ExecutionPolicy.values,
         label: (p) => p.label,
@@ -596,7 +852,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     ),
     const SizedBox(height: 2),
     Text(
-      '${_policy.description} It applies to every command the app runs for you without a terminal, '
+      '${_effective(InheritableField.executionPolicy, _policy, (d) => d.executionPolicy!, ExecutionPolicy.standard).description} It applies to every command the app runs for you without a terminal, '
       'such as server monitoring. What you type in a terminal is not affected.',
     ).xSmall().muted(),
   ];
