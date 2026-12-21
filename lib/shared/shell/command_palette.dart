@@ -8,6 +8,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
+import '../../features/ansible/ansible_providers.dart';
 import '../../features/settings/ui/settings_page.dart' show SettingsSection;
 import '../../features/snippets/snippet_runner.dart';
 import '../../features/terminal/workspace_controller.dart';
@@ -89,7 +90,8 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         run: () => dispatcher.run(c),
       ),
     for (final d in AppDestination.values)
-      PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
+      if (d != AppDestination.ansible || ref.read(ansibleAvailableProvider))
+        PaletteEntry(title: 'Go to ${d.label}', icon: d.icon, category: 'Navigate', run: () => router.go(d.path)),
     // Every settings section, one keystroke away without a pointer.
     for (final s in SettingsSection.values)
       PaletteEntry(
