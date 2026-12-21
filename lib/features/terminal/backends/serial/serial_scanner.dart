@@ -29,7 +29,7 @@ class RealSerialFileSystem implements SerialFileSystem {
           .map((e) => e.uri.pathSegments.where((s) => s.isNotEmpty).last)
           .toList();
     } on Object {
-      return const [];
+      return <String>[];
     }
   }
 
@@ -67,14 +67,14 @@ List<SerialPortInfo> scanLinuxSerialPorts(SerialFileSystem fs) {
   final ports = <SerialPortInfo>[];
   final seen = <String>{};
   const byId = '/dev/serial/by-id';
-  for (final name in fs.list(byId)..sort()) {
+  for (final name in List.of(fs.list(byId))..sort()) {
     final path = '$byId/$name';
     final device = fs.resolveLink(path);
     if (device == null || !seen.add(device)) continue;
     ports.add(SerialPortInfo(path: path, device: device, description: _byIdDescription(name)));
   }
   const sysTty = '/sys/class/tty';
-  final names = fs.list(sysTty)..sort(_naturalOrder);
+  final names = List.of(fs.list(sysTty))..sort(_naturalOrder);
   for (final name in names) {
     final device = '/dev/$name';
     if (seen.contains(device) || !fs.exists('$sysTty/$name/device')) continue;

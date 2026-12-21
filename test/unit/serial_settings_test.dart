@@ -30,6 +30,7 @@ class _FakeFs implements SerialFileSystem {
 }
 
 class _FakeLink implements SerialLink {
+  // ignore: close_sinks
   final input0 = StreamController<Uint8List>();
   final written = <int>[];
   final calls = <String>[];
@@ -85,6 +86,14 @@ void main() {
       expect(w.cflag & f.crtscts, 0);
       expect(w.cflag & (f.cread | f.clocal), f.cread | f.clocal);
       expect(w.cflag & 0x100F, f.bother, reason: 'the speed is in c_ispeed/c_ospeed');
+      expect(w.cflag & 0x100F0000, 0, reason: 'the input speed follows the output speed');
+      final std = termiosFor(linuxRaw, const SerialEndpointOptions(baudRate: 115200), PosixFlavor.linux);
+      expect(std.cflag & 0x100F, 0x1002, reason: 'B115200, so older termios readers see the rate');
+      expect(
+        termiosFor(linuxRaw, const SerialEndpointOptions(), PosixFlavor.linux).cflag & 0x100F,
+        0xd,
+        reason: 'B9600',
+      );
       expect(w.lflag & (f.icanon | f.echo | f.isig | f.iexten), 0);
       expect(w.iflag & (f.icrnl | f.ixon | f.ixoff), 0);
       expect(w.oflag & f.opost, 0);

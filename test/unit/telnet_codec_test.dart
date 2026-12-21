@@ -14,7 +14,6 @@ const se = TelnetCode.se;
 void main() {
   late List<List<int>> sent;
   late TelnetCodec codec;
-  List<int> all() => [for (final s in sent) ...s];
 
   setUp(() {
     sent = [];

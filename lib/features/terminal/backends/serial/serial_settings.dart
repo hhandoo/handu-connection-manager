@@ -225,6 +225,43 @@ const macosStandardBaudRates = {
   230400,
 };
 
+/// Linux's `Bxxx` codes for the standard rates (asm-generic/termbits.h).
+/// A standard rate is set with its code, so programs that read the line
+/// with the older termios calls see it; any other rate uses BOTHER with
+/// the number in c_ispeed/c_ospeed.
+const linuxBaudCodes = {
+  50: 0x1,
+  75: 0x2,
+  110: 0x3,
+  134: 0x4,
+  150: 0x5,
+  200: 0x6,
+  300: 0x7,
+  600: 0x8,
+  1200: 0x9,
+  1800: 0xa,
+  2400: 0xb,
+  4800: 0xc,
+  9600: 0xd,
+  19200: 0xe,
+  38400: 0xf,
+  57600: 0x1001,
+  115200: 0x1002,
+  230400: 0x1003,
+  460800: 0x1004,
+  500000: 0x1005,
+  576000: 0x1006,
+  921600: 0x1007,
+  1000000: 0x1008,
+  1152000: 0x1009,
+  1500000: 0x100a,
+  2000000: 0x100b,
+  2500000: 0x100c,
+  3000000: 0x100d,
+  3500000: 0x100e,
+  4000000: 0x100f,
+};
+
 /// Checks [options] before a port is opened. Throws a validation
 /// [AppException] for a line this system cannot set up.
 void checkSerialOptions(SerialEndpointOptions options, {required bool windows, PosixFlavor? flavor}) {
@@ -259,8 +296,9 @@ void checkSerialOptions(SerialEndpointOptions options, {required bool windows, P
 /// The termios flag words for [options], made from [current]: a raw line
 /// (no echo, no line editing, no character translation, no signals), the
 /// receiver on and modem control lines ignored, with the data bits,
-/// parity, stop bits and flow control asked for. On Linux the baud rate
-/// goes in c_ispeed/c_ospeed with BOTHER.
+/// parity, stop bits and flow control asked for. On Linux the baud rate is
+/// its `Bxxx` code, or BOTHER for other rates; c_ispeed/c_ospeed are set by
+/// the caller.
 TermiosWords termiosFor(TermiosWords current, SerialEndpointOptions options, PosixFlavor flavor) {
   final f = TermiosFlags.of(flavor);
   var iflag = current.iflag;
@@ -285,7 +323,10 @@ TermiosWords termiosFor(TermiosWords current, SerialEndpointOptions options, Pos
   oflag &= ~f.opost;
   lflag &= ~(f.echo | f.echoe | f.echok | f.echonl | f.icanon | f.isig | f.iexten);
   cflag &= ~(f.csize | f.parenb | f.parodd | f.cstopb | f.crtscts | f.cmspar | f.cbaud);
-  cflag |= f.cread | f.clocal | f.bother;
+  cflag |= f.cread | f.clocal;
+  // Linux: the rate's code, or BOTHER for a rate that has none. The input
+  // speed bits (CIBAUD) stay 0: the same as the output speed.
+  if (flavor == PosixFlavor.linux) cflag |= linuxBaudCodes[options.baudRate] ?? f.bother;
 
   cflag |= switch (options.dataBits) {
     5 => f.cs5,
