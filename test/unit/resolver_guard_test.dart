@@ -13,6 +13,9 @@ void main() {
     // Edits and stores the connection's own values.
     'lib/features/connections/ui/connection_editor.dart',
     'lib/features/connections/ui/group_editor.dart',
+    // Read group settings (not a connection's) to show or compare them.
+    'lib/features/connections/ui/group_values.dart',
+    'lib/features/connections/group_service.dart',
     // Reads ssh_config entries, not saved profiles.
     'lib/features/connections/ssh_config_importer.dart',
     'lib/features/connections/ui/import_dialogs.dart',
