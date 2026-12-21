@@ -41,7 +41,7 @@ class Endpoint {
   final String username;
   final String? credentialId;
 
-  /// An SSH connection to reach the endpoint through. Not used yet.
+  /// An SSH connection to reach a Telnet endpoint through.
   final String? viaConnectionId;
   final String? groupId;
   final List<String> tags;
@@ -198,6 +198,7 @@ class TelnetEndpointOptions {
     this.encoding = 'utf-8',
     this.enterKey = EnterKey.crlf,
     this.localEcho = LocalEcho.auto,
+    this.throughSsh = false,
   });
 
   /// The character sets a Telnet session can use.
@@ -207,13 +208,25 @@ class TelnetEndpointOptions {
   final EnterKey enterKey;
   final LocalEcho localEcho;
 
+  /// Whether the user chose to reach the device through an SSH connection
+  /// ([Endpoint.viaConnectionId]). Kept apart from that id so that, when
+  /// the SSH connection is deleted and the id cleared, the line is refused
+  /// rather than opened directly from this computer.
+  final bool throughSsh;
+
   static TelnetEndpointOptions fromJson(Map<String, Object?> j) => TelnetEndpointOptions(
     encoding: encodings.contains(j['encoding']) ? j['encoding']! as String : 'utf-8',
     enterKey: _option(EnterKey.values, j['enterKey'], EnterKey.crlf),
     localEcho: _option(LocalEcho.values, j['localEcho'], LocalEcho.auto),
+    throughSsh: j['throughSsh'] == true,
   );
 
-  Map<String, Object?> toJson() => {'encoding': encoding, 'enterKey': enterKey.name, 'localEcho': localEcho.name};
+  Map<String, Object?> toJson() => {
+    'encoding': encoding,
+    'enterKey': enterKey.name,
+    'localEcho': localEcho.name,
+    if (throughSsh) 'throughSsh': true,
+  };
 }
 
 enum SerialParity { none, odd, even, mark, space }

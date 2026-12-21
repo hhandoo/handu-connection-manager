@@ -52,6 +52,10 @@ dependencies:
   desktop_drop: ^0.8.1
   pointycastle: ^4.0.0
   url_launcher: ^6.3.3
+  # Serial ports: termios through libc on Linux and macOS.
+  ffi: ^2.1.0
+  # Serial ports on Windows: CreateFile, DCB, overlapped I/O, the registry.
+  win32: ^6.3.0
 
 dev_dependencies:
   flutter_test:
