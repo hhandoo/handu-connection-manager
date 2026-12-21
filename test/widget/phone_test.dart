@@ -296,6 +296,7 @@ void main() {
       ('/snippets', 'New snippet'),
       ('/settings?section=terminal', 'New profile'),
       ('/settings?section=data', 'Export…'),
+      ('/settings?section=network', 'Add proxy'),
     ]) {
       rootNavigatorKey.currentContext!.go(path);
       await settle(tester);

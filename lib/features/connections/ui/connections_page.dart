@@ -668,7 +668,9 @@ class _GroupRow extends ConsumerWidget {
               confirmLabel: 'Delete group',
               destructive: true,
             );
-            if (ok && context.mounted) await guarded(context, () => repo.delete(group.id));
+            if (ok && context.mounted) {
+              await guarded(context, () => ref.read(credentialVaultProvider).deleteGroup(group.id));
+            }
           },
           child: const Text('Delete group'),
         ),

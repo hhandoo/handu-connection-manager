@@ -1,0 +1,9 @@
+{
+  "environmentName": "AzureCloud",
+  "id": "00000000-0000-4000-8000-000000000001",
+  "isDefault": true,
+  "name": "Example subscription",
+  "state": "Enabled",
+  "tenantId": "00000000-0000-4000-8000-000000000002",
+  "user": {"name": "user@example.com", "type": "user"}
+}

@@ -7,6 +7,7 @@ import '../../../app/providers.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/protocols/check_result.dart';
+import '../../../domain/protocols/protocol.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../protocols/protocol_providers.dart';
 import '../../protocols/ui/check_views.dart';
@@ -70,6 +71,9 @@ Future<void> forgetCertificate(BuildContext context, WidgetRef ref, Endpoint end
 /// Opens the endpoint in the system browser.
 Future<void> openEndpoint(BuildContext context, WidgetRef ref, Endpoint endpoint) async {
   await guarded(context, () async {
+    if (!(endpoint.descriptor?.supports(ProtocolFeature.openExternally) ?? false)) {
+      throw AppException(FailureKind.unsupported, '${endpoint.name} cannot be opened in the browser.');
+    }
     final opened = await launchUrl(endpoint.uri, mode: LaunchMode.externalApplication);
     if (!opened) throw AppException(FailureKind.unsupported, 'No application on this device opens ${endpoint.uri}.');
     await ref.read(endpointServiceProvider).markOpened(endpoint);

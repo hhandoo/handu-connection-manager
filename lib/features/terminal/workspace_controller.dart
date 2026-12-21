@@ -8,9 +8,16 @@ import 'package:uuid/uuid.dart';
 
 import '../../app/providers.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/errors/app_exception.dart';
 import '../../domain/entities/connection_profile.dart';
+import '../../domain/entities/endpoint.dart';
+import '../../domain/interfaces/repositories.dart';
+import '../ssh/ssh_connection.dart';
 import '../ssh/ssh_interaction.dart';
 import '../ssh/ssh_target.dart';
+import 'backends/ssh_shell_backend.dart';
+import 'backends/terminal_backend.dart';
+import 'session_origin.dart';
 import 'terminal_session.dart';
 import 'workspace_model.dart';
 
@@ -21,6 +28,18 @@ const _uuid = Uuid();
 /// The UI's [SshInteraction] (dialogs). Overridden in the app; tests can
 /// supply scripted implementations.
 final sshInteractionProvider = Provider<SshInteraction>((ref) => throw UnimplementedError('provided by the app shell'));
+
+/// Makes the backend of a terminal on a Telnet or serial endpoint, or
+/// returns null when this build cannot open [endpoint]. Called once per
+/// connection attempt.
+typedef EndpointBackendFactory = TerminalBackend? Function(Endpoint endpoint);
+
+/// How Telnet and serial terminals connect. None can yet: the Telnet and
+/// serial backends replace this.
+final endpointBackendsProvider = Provider<EndpointBackendFactory>(
+  (ref) =>
+      (_) => null,
+);
 
 /// Owns terminal sessions and the tab/split layout.
 ///
@@ -52,13 +71,28 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   Iterable<TerminalSession> get sessions => _sessions.values;
 
   TerminalSession _createSession(SshTarget target) {
+    final manager = ref.read(connectionManagerProvider);
+    final interaction = ref.read(sshInteractionProvider);
+    return _newSession(
+      SshOrigin(target),
+      (reuse) => SshShellBackend(target: target, manager: manager, interaction: interaction, reuse: reuse),
+    );
+  }
+
+  /// A session for [endpoint], or null when this build cannot open it.
+  TerminalSession? _createEndpointSession(Endpoint endpoint) {
+    final backends = ref.read(endpointBackendsProvider);
+    if (backends(endpoint) == null) return null;
+    return _newSession(EndpointOrigin(endpoint), (_) => backends(endpoint)!);
+  }
+
+  TerminalSession _newSession(SessionOrigin origin, TerminalBackendFactory newBackend) {
     final settings = ref.read(settingsProvider);
-    final profile = ref.read(terminalProfileForProvider(target.terminalProfileId));
-    final s = TerminalSession(
+    final profile = ref.read(terminalProfileForProvider(origin.terminalProfileId));
+    final s = TerminalSession.withBackend(
       id: _uuid.v4(),
-      target: target,
-      manager: ref.read(connectionManagerProvider),
-      interaction: ref.read(sshInteractionProvider),
+      origin: origin,
+      newBackend: newBackend,
       scrollback: profile.scrollback,
       autoReconnectAttempts: settings.autoReconnect ? settings.autoReconnectAttempts : 0,
       // Read at each request, so turning the setting off applies at once.
@@ -78,35 +112,48 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   /// Opens a target (saved or quick-connect) in a new tab.
-  TerminalSession openTarget(SshTarget target) {
-    final s = _createSession(target);
-    final tab = WorkspaceTab(
-      id: _uuid.v4(),
-      root: PaneLeaf(_uuid.v4(), s.id, profileId: target.profileId),
-      focusedSessionId: s.id,
-    );
+  TerminalSession openTarget(SshTarget target) => _openInNewTab(_createSession(target));
+
+  /// Opens a Telnet or serial endpoint in a new tab. Throws
+  /// [FailureKind.unsupported] when this build cannot open it.
+  TerminalSession openEndpoint(Endpoint endpoint) {
+    final s = _createEndpointSession(endpoint);
+    if (s == null) {
+      throw AppException(FailureKind.unsupported, 'This build cannot open ${endpoint.uri.scheme} sessions.');
+    }
+    return _openInNewTab(s);
+  }
+
+  TerminalSession _openInNewTab(TerminalSession s, {SshConnection? reuse}) {
+    final tab = WorkspaceTab(id: _uuid.v4(), root: s.origin.leaf(_uuid.v4(), s.id), focusedSessionId: s.id);
     state = state.copyWith(tabs: [...state.tabs, tab], activeTabId: () => tab.id);
-    unawaited(s.start());
+    unawaited(s.start(reuse: reuse));
     _schedulePersist();
     return s;
   }
 
+  /// A new session to the same place as [current], or null when that place
+  /// takes one session at a time (a serial port).
+  TerminalSession? _sibling(TerminalSession current) =>
+      current.canSplit ? _newSession(current.origin, current.newBackend) : null;
+
+  /// The connection a sibling of [current] may share: an SSH shell's, when
+  /// it is still connected, so there is no second login.
+  static SshConnection? _shareable(TerminalSession current) =>
+      current.origin.splitStrategy == SplitStrategy.shareConnection ? current.connection : null;
+
   /// Splits the focused pane, opening a second shell on the same SSH
-  /// connection (no new authentication) when it is still connected.
+  /// connection (no new authentication) when it is still connected. Does
+  /// nothing for a serial port.
   void splitFocused(SplitAxis axis) {
     final tab = state.activeTab;
     final current = focusedSession;
     if (tab == null || current == null) return;
-    final s = _createSession(current.target);
-    final root = PaneTree.split(
-      tab.root,
-      current.id,
-      PaneLeaf(_uuid.v4(), s.id, profileId: current.target.profileId),
-      axis,
-      _uuid.v4(),
-    );
+    final s = _sibling(current);
+    if (s == null) return;
+    final root = PaneTree.split(tab.root, current.id, s.origin.leaf(_uuid.v4(), s.id), axis, _uuid.v4());
     _replaceTab(tab.copyWith(root: root, focusedSessionId: s.id));
-    unawaited(s.start(reuse: current.connection));
+    unawaited(s.start(reuse: _shareable(current)));
     _schedulePersist();
   }
 
@@ -114,15 +161,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   void duplicateFocused() {
     final current = focusedSession;
     if (current == null) return;
-    final s = _createSession(current.target);
-    final tab = WorkspaceTab(
-      id: _uuid.v4(),
-      root: PaneLeaf(_uuid.v4(), s.id, profileId: current.target.profileId),
-      focusedSessionId: s.id,
-    );
-    state = state.copyWith(tabs: [...state.tabs, tab], activeTabId: () => tab.id);
-    unawaited(s.start(reuse: current.connection));
-    _schedulePersist();
+    final s = _sibling(current);
+    if (s != null) _openInNewTab(s, reuse: _shareable(current));
   }
 
   void closeSession(String sessionId) {
@@ -256,7 +296,8 @@ class WorkspaceController extends Notifier<WorkspaceState> {
   }
 
   /// Recreates the saved layout, reconnecting each pane that refers to a
-  /// saved connection profile. Panes without a profile are dropped.
+  /// saved connection profile or endpoint. Panes without one, or whose
+  /// endpoint this build cannot open, are dropped.
   Future<int> restore() async {
     final raw = await ref.read(settingsRepositoryProvider).read(_layoutKey);
     if (raw == null) return 0;
@@ -267,6 +308,7 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       return 0;
     }
     final repo = ref.read(connectionRepositoryProvider);
+    final endpoints = ref.read(endpointRepositoryProvider);
     final tabs = <WorkspaceTab>[];
     final toStart = <TerminalSession>[];
     for (final t in (json['tabs'] as List<Object?>? ?? const [])) {
@@ -274,14 +316,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       var root = PaneNode.fromJson(t['root']);
       if (root == null) continue;
       for (final leaf in PaneTree.leaves(root)) {
-        final profile = leaf.profileId == null ? null : await repo.getById(leaf.profileId!);
-        if (profile == null) {
+        final s = switch (leaf.kind) {
+          PaneKind.ssh => await _restoreSsh(repo, leaf.profileId),
+          PaneKind.endpoint => await _restoreEndpoint(endpoints, leaf.endpointId),
+        };
+        if (s == null) {
           root = root == null ? null : PaneTree.remove(root, leaf.sessionId);
           continue;
         }
-        final s = _createSession(await targetFor(profile));
         toStart.add(s);
-        root = _replaceLeaf(root!, leaf.sessionId, PaneLeaf(_uuid.v4(), s.id, profileId: profile.id));
+        root = _replaceLeaf(root!, leaf.sessionId, s.origin.leaf(_uuid.v4(), s.id));
       }
       if (root == null) continue;
       tabs.add(
@@ -301,7 +345,9 @@ class WorkspaceController extends Notifier<WorkspaceState> {
     // one at a time.
     final byProfile = <String, List<TerminalSession>>{};
     for (final s in toStart) {
-      (byProfile[s.target.profileId!] ??= []).add(s);
+      // Only SSH shells share a connection; other sessions start alone.
+      final key = s.origin.splitStrategy == SplitStrategy.shareConnection ? 'ssh:${s.origin.savedId}' : s.id;
+      (byProfile[key] ??= []).add(s);
     }
     await Future.wait(
       byProfile.values.map((sessions) async {
@@ -313,6 +359,16 @@ class WorkspaceController extends Notifier<WorkspaceState> {
       }),
     );
     return toStart.length;
+  }
+
+  Future<TerminalSession?> _restoreSsh(ConnectionRepository repo, String? profileId) async {
+    final profile = profileId == null ? null : await repo.getById(profileId);
+    return profile == null ? null : _createSession(await targetFor(profile));
+  }
+
+  Future<TerminalSession?> _restoreEndpoint(EndpointRepository repo, String? endpointId) async {
+    final endpoint = endpointId == null ? null : await repo.getById(endpointId);
+    return endpoint == null ? null : _createEndpointSession(endpoint);
   }
 
   static PaneNode _replaceLeaf(PaneNode node, String sessionId, PaneLeaf replacement) => switch (node) {

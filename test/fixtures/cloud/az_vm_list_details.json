@@ -1,0 +1,26 @@
+[
+  {
+    "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-prod/providers/Microsoft.Compute/virtualMachines/app-1",
+    "name": "app-1",
+    "resourceGroup": "rg-prod",
+    "location": "westeurope",
+    "powerState": "VM running",
+    "publicIps": "20.0.113.4",
+    "privateIps": "10.1.0.4",
+    "fqdns": "app-1.westeurope.cloudapp.azure.com",
+    "osProfile": {"adminUsername": "azureuser", "computerName": "app-1"},
+    "tags": {"env": "prod"}
+  },
+  {
+    "id": "/subscriptions/00000000-0000-4000-8000-000000000001/resourceGroups/rg-dev/providers/Microsoft.Compute/virtualMachines/dev-1",
+    "name": "dev-1",
+    "resourceGroup": "rg-dev",
+    "location": "northeurope",
+    "powerState": "VM deallocated",
+    "publicIps": "",
+    "privateIps": "10.2.0.5,10.2.0.6",
+    "fqdns": "",
+    "osProfile": {"adminUsername": "dev"},
+    "tags": null
+  }
+]

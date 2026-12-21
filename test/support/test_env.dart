@@ -38,6 +38,9 @@ class TestEnv {
   late final metrics = DriftMetricRepository(db);
   late final endpoints = DriftEndpointRepository(db);
   late final sftpProfiles = DriftSftpProfileRepository(db);
+  late final proxies = DriftNetworkProxyRepository(db);
+  late final groupSettings = DriftGroupSettingsRepository(db);
+  late final commandHistory = DriftCommandHistoryStore(db);
 
   /// Records into [activity], as the app does.
   late final recorder = ActivityRecorder(activity);
@@ -48,6 +51,8 @@ class TestEnv {
     keys: keys,
     sessionStore: session,
     activity: recorder,
+    connections: connections,
+    groups: groups,
   );
   late final verifier = HostKeyVerifier(knownHosts, () => policy, activity: recorder);
   late final connector = SshConnector(
@@ -113,4 +118,23 @@ class ScriptedInteraction implements SshInteraction {
 
   @override
   Future<List<String>?> keyboardInteractive(PromptTarget target, SSHUserInfoRequest request) async => null;
+
+  /// The answer to agent-use prompts; deny unless a test says otherwise.
+  AgentUseDecision agentUse = AgentUseDecision.deny;
+  final agentUseRequests = <AgentUseRequest>[];
+
+  @override
+  Future<AgentUseDecision> confirmAgentUse(AgentUseRequest request) async {
+    agentUseRequests.add(request);
+    return agentUse;
+  }
+
+  final securityKeyRequests = <SecurityKeyRequest>[];
+  int securityKeyDismissals = 0;
+
+  @override
+  void Function() securityKeyPresence(SecurityKeyRequest request) {
+    securityKeyRequests.add(request);
+    return () => securityKeyDismissals++;
+  }
 }

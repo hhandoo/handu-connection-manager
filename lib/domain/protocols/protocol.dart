@@ -100,7 +100,35 @@ abstract final class ProtocolRegistry {
         'Use HTTPS where the service offers it.',
   );
 
-  static const all = <ProtocolDescriptor>[ssh, https, http];
+  /// A Telnet session, saved as an endpoint. Its options are
+  /// `TelnetEndpointOptions`; [Endpoint.viaConnectionId] may name an SSH
+  /// connection to reach it through. Never stores a password.
+  static const telnet = ProtocolDescriptor(
+    id: 'telnet',
+    label: 'Telnet',
+    defaultPort: 23,
+    encrypted: false,
+    store: ProtocolStore.endpoints,
+    features: {ProtocolFeature.terminal, ProtocolFeature.check},
+    securityNote:
+        'Telnet is not encrypted: anyone on the network path can read everything typed, passwords included. '
+        'Use SSH where the device offers it, or reach it through an SSH connection.',
+  );
+
+  /// A serial line on this computer, saved as an endpoint: [Endpoint.host]
+  /// holds the port name (COM3, /dev/ttyUSB0) and the options are
+  /// `SerialEndpointOptions`.
+  static const serial = ProtocolDescriptor(
+    id: 'serial',
+    label: 'Serial',
+    defaultPort: 0,
+    encrypted: false,
+    store: ProtocolStore.endpoints,
+    features: {ProtocolFeature.terminal},
+    securityNote: 'A serial line is not encrypted: anyone with access to the cable or adapter can read it.',
+  );
+
+  static const all = <ProtocolDescriptor>[ssh, https, http, telnet, serial];
 
   /// Protocols saved in the endpoints table.
   static List<ProtocolDescriptor> get endpointProtocols =>

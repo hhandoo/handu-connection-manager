@@ -1031,7 +1031,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
         : ListenableBuilder(
             listenable: session,
             builder: (context, _) {
-              final title = widget.tab.customTitle ?? session.target.label;
+              final title = widget.tab.customTitle ?? session.origin.label;
               return Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -1060,19 +1060,20 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
         MenuButton(
           leading: const Icon(LucideIcons.pencil, size: 14),
           onPressed: (ctx) async {
-            final name = await _rename(context, widget.tab.customTitle ?? session?.target.label ?? '');
+            final name = await _rename(context, widget.tab.customTitle ?? session?.origin.label ?? '');
             if (name != null) ws.renameTab(widget.tab.id, name);
           },
           child: const Text('Rename tab'),
         ),
-        MenuButton(
-          leading: const Icon(LucideIcons.copy, size: 14),
-          onPressed: (ctx) {
-            ws.activateTab(widget.tab.id);
-            ws.duplicateFocused();
-          },
-          child: const Text('Duplicate'),
-        ),
+        if (session?.canSplit ?? false)
+          MenuButton(
+            leading: const Icon(LucideIcons.copy, size: 14),
+            onPressed: (ctx) {
+              ws.activateTab(widget.tab.id);
+              ws.duplicateFocused();
+            },
+            child: const Text('Duplicate'),
+          ),
         const MenuDivider(),
         MenuButton(
           leading: const Icon(LucideIcons.x, size: 14),
@@ -1126,7 +1127,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     return Semantics(
       container: true,
       button: true,
-      label: 'Close tab ${widget.tab.customTitle ?? session?.target.label ?? ''}'.trim(),
+      label: 'Close tab ${widget.tab.customTitle ?? session?.origin.label ?? ''}'.trim(),
       child: button,
     );
   }
@@ -1238,10 +1239,7 @@ class StatusBar extends ConsumerWidget {
                           ],
                         ),
                       ),
-                      seg(Text('${session.target.username}@${session.target.host}', style: style())),
-                      if (session.target.port != 22) seg(Text('port ${session.target.port}', style: style())),
-                      if (session.target.jumpChain.isNotEmpty)
-                        seg(Text('via ${session.target.jumpChain.map((j) => j.host).join(' → ')}', style: style())),
+                      for (final part in session.origin.statusParts) seg(Text(part, style: style())),
                       if (conn != null)
                         StreamBuilder<Duration?>(
                           stream: conn.latencyChanges,

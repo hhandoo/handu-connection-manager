@@ -108,7 +108,7 @@ class TerminalToolbar extends ConsumerWidget {
           action(
             LucideIcons.plus,
             tip('New tab on this connection', keymap.labelFor(AppCommand.duplicateTab)),
-            () => dispatcher.run(AppCommand.duplicateTab),
+            s.canSplit ? () => dispatcher.run(AppCommand.duplicateTab) : null,
           ),
           action(
             LucideIcons.refreshCw,

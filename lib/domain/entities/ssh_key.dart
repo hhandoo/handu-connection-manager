@@ -1,11 +1,22 @@
 import 'package:collection/collection.dart';
 
 enum SshKeySource {
-  imported,
-  generated;
+  imported('imported', 'imported'),
+  generated('generated', 'generated'),
 
+  /// A FIDO2 security key (`sk-*`): only the public part and the key
+  /// handle's file are known; signing happens in the SSH agent.
+  securityKey('security_key', 'security key');
+
+  const SshKeySource(this.value, this.label);
+
+  /// Stored in the database and in exports: never change one.
+  final String value;
+  final String label;
+
+  /// Unknown values (from a newer version) read as [imported].
   static SshKeySource parse(String? v) =>
-      SshKeySource.values.firstWhereOrNull((e) => e.name == v) ?? SshKeySource.imported;
+      SshKeySource.values.firstWhereOrNull((e) => e.value == v) ?? SshKeySource.imported;
 }
 
 /// Metadata for an SSH identity. The public key is not secret and is kept
@@ -27,6 +38,8 @@ class SshKeyMetadata {
     required this.createdAt,
     required this.updatedAt,
     this.lastUsedAt,
+    this.certificate,
+    this.certificatePath,
   });
 
   final String id;
@@ -53,11 +66,24 @@ class SshKeyMetadata {
   final DateTime updatedAt;
   final DateTime? lastUsedAt;
 
+  /// An OpenSSH user certificate for this key, as one line
+  /// (`ssh-ed25519-cert-v01@openssh.com AAAA... comment`). Public data.
+  final String? certificate;
+
+  /// A certificate file read again at every connection, for short-lived
+  /// certificates that are renewed outside the app. Used when set, instead
+  /// of [certificate].
+  final String? certificatePath;
+
+  bool get hasCertificate => certificate != null || certificatePath != null;
+
   SshKeyMetadata copyWith({
     String? label,
     String? Function()? passphraseRef,
     DateTime? updatedAt,
     DateTime? Function()? lastUsedAt,
+    String? Function()? certificate,
+    String? Function()? certificatePath,
   }) => SshKeyMetadata(
     id: id,
     label: label ?? this.label,
@@ -72,6 +98,8 @@ class SshKeyMetadata {
     createdAt: createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     lastUsedAt: lastUsedAt != null ? lastUsedAt() : this.lastUsedAt,
+    certificate: certificate != null ? certificate() : this.certificate,
+    certificatePath: certificatePath != null ? certificatePath() : this.certificatePath,
   );
 
   Map<String, Object?> toJson() => {
@@ -82,7 +110,9 @@ class SshKeyMetadata {
     'fingerprint': fingerprint,
     'comment': comment,
     'encrypted': encrypted,
-    'source': source.name,
+    'source': source.value,
     'createdAt': createdAt.toUtc().toIso8601String(),
+    'certificate': certificate,
+    'certificatePath': certificatePath,
   };
 }

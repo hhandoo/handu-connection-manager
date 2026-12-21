@@ -469,22 +469,25 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
         child: const Text('Clear'),
       ),
       const MenuDivider(),
-      MenuButton(
-        leading: const Icon(LucideIcons.columns2, size: 14),
-        onPressed: (_) {
-          ws.focus(s.id);
-          ws.splitFocused(SplitAxis.horizontal);
-        },
-        child: const Text('Split right'),
-      ),
-      MenuButton(
-        leading: const Icon(LucideIcons.rows2, size: 14),
-        onPressed: (_) {
-          ws.focus(s.id);
-          ws.splitFocused(SplitAxis.vertical);
-        },
-        child: const Text('Split down'),
-      ),
+      // A serial port takes one session at a time.
+      if (s.canSplit) ...[
+        MenuButton(
+          leading: const Icon(LucideIcons.columns2, size: 14),
+          onPressed: (_) {
+            ws.focus(s.id);
+            ws.splitFocused(SplitAxis.horizontal);
+          },
+          child: const Text('Split right'),
+        ),
+        MenuButton(
+          leading: const Icon(LucideIcons.rows2, size: 14),
+          onPressed: (_) {
+            ws.focus(s.id);
+            ws.splitFocused(SplitAxis.vertical);
+          },
+          child: const Text('Split down'),
+        ),
+      ],
       MenuButton(
         leading: const Icon(LucideIcons.refreshCw, size: 14),
         onPressed: (_) => s.reconnect(),
@@ -512,7 +515,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     final (copyOnSelect, rightClickPaste) = ref.watch(
       settingsProvider.select((s) => (s.copyOnSelect, s.rightClickPaste)),
     );
-    final profile = ref.watch(terminalProfileForProvider(s.target.terminalProfileId));
+    final profile = ref.watch(terminalProfileForProvider(s.origin.terminalProfileId));
     final zoom = ref.watch(terminalViewStateProvider.select((v) => v.zoom));
     final findOpen = ref.watch(terminalViewStateProvider.select((v) => v.findOpen.contains(s.id)));
     final spec = TerminalThemes.byId(profile.themeId);
@@ -632,19 +635,23 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 icon: LucideIcons.columns2,
                 tooltip: 'Split right',
                 size: 12,
-                onPressed: () {
-                  ws.focus(s.id);
-                  ws.splitFocused(SplitAxis.horizontal);
-                },
+                onPressed: s.canSplit
+                    ? () {
+                        ws.focus(s.id);
+                        ws.splitFocused(SplitAxis.horizontal);
+                      }
+                    : null,
               ),
               IconAction(
                 icon: LucideIcons.rows2,
                 tooltip: 'Split down',
                 size: 12,
-                onPressed: () {
-                  ws.focus(s.id);
-                  ws.splitFocused(SplitAxis.vertical);
-                },
+                onPressed: s.canSplit
+                    ? () {
+                        ws.focus(s.id);
+                        ws.splitFocused(SplitAxis.vertical);
+                      }
+                    : null,
               ),
               IconAction(icon: LucideIcons.x, tooltip: 'Close pane', size: 12, onPressed: () => ws.closeSession(s.id)),
             ],
@@ -694,7 +701,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Text(switch (s.status) {
-                    TerminalStatus.connecting => 'Connecting to ${s.target.address}…',
+                    TerminalStatus.connecting => 'Connecting to ${s.origin.address}…',
                     TerminalStatus.exited => 'Session ended',
                     TerminalStatus.disconnected => 'Connection lost',
                     _ => 'Connection failed',

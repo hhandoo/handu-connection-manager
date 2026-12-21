@@ -18,6 +18,7 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../settings/backup_service.dart';
+import '../../settings/confirm_owner.dart';
 import '../ssh_config_exporter.dart';
 import '../ssh_config_importer.dart';
 
@@ -314,6 +315,15 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
           if (_pass.text.length < min) return setState(() => _error = 'Use a passphrase of at least $min characters.');
           if (_pass.text != _confirm.text) return setState(() => _error = 'Passphrases do not match.');
         }
+        if (_secrets &&
+            !await confirmOwner(
+              context,
+              ref,
+              reason: 'Exporting saved passwords and keys needs your app passphrase.',
+            )) {
+          return;
+        }
+        if (!mounted) return;
         setState(() => _busy = true);
         content = await ref
             .read(backupServiceProvider)

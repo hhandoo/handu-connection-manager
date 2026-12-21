@@ -11,6 +11,45 @@ import '../activity/activity_recorder.dart';
 
 final _log = Logger('vault');
 
+/// The secrets that belong to one saved record, under one dotted naming
+/// scheme keyed by the record's stable id: `connection.<id>.` or
+/// `group.<id>.`. Deleting the record deletes everything under its prefix.
+class SecretScope {
+  SecretScope._(this.kind, this.ownerId) {
+    if (!_id.hasMatch(ownerId)) throw ArgumentError.value(ownerId, 'ownerId', 'not usable in a secret name');
+  }
+
+  /// Secrets of the SSH connection [id].
+  factory SecretScope.connection(String id) => SecretScope._('connection', id);
+
+  /// Secrets of the group [id] (its settings).
+  factory SecretScope.group(String id) => SecretScope._('group', id);
+
+  /// Ids are uuids; anything with a dot or empty could widen the prefix to
+  /// other records' secrets.
+  static final _id = RegExp(r'^[A-Za-z0-9_-]{1,128}$');
+
+  /// Whether a record with [id] can have secrets. Records imported from old
+  /// or hand-made files may have ids that cannot (`web.prod`); they keep
+  /// plain environment variables only.
+  static bool isUsableId(String id) => _id.hasMatch(id);
+
+  final String kind;
+  final String ownerId;
+
+  /// Every secret of the record starts with this.
+  String get prefix => '$kind.$ownerId.';
+
+  /// Where the value of the secret environment variable [varId] is stored.
+  String envRef(String varId) {
+    if (!ConnectionEnvVar.isValidId(varId)) throw ArgumentError.value(varId, 'varId', 'not usable in a secret name');
+    return '${prefix}env.$varId';
+  }
+
+  @override
+  String toString() => 'SecretScope($prefix)';
+}
+
 /// The only place that combines credential metadata (SQLite) with secret
 /// material (OS credential store). UI and SSH code go through here.
 ///
@@ -29,11 +68,19 @@ class CredentialVault {
     required this.keys,
     SecretStore? sessionStore,
     this.activity,
+    this.connections,
+    this.groups,
   }) : _session = sessionStore;
 
   final SecretStore secrets;
   final CredentialRepository credentials;
   final SshKeyRepository keys;
+
+  /// Needed by [deleteConnection].
+  final ConnectionRepository? connections;
+
+  /// Needed by [deleteGroup].
+  final GroupRepository? groups;
 
   /// Records which credentials and keys were added, changed or removed (never
   /// their values) in the local activity history.
@@ -63,6 +110,14 @@ class CredentialVault {
 
   /// Where the remembered passphrase of key [id] is stored.
   static String passphraseRef(String id) => 'key.$id.passphrase';
+
+  /// The key that encrypts typed command history. Deleting it makes every
+  /// stored command unreadable.
+  static const commandHistoryKeyRef = 'command-history.key.v1';
+
+  /// Set while biometric unlock of the app lock is on. The flag lives here,
+  /// not in the database, so editing the database cannot turn it on.
+  static const appLockBiometricRef = 'app.lock.biometric';
 
   /// [ref] when it is the one that belongs to the record, otherwise null
   /// (and a warning in the log).
@@ -259,6 +314,93 @@ class CredentialVault {
     if (meta.passphraseRef != null) await secrets.delete(passphraseRef(meta.id));
     _log.event('SSH key deleted', {'keyId': keyId});
     await _record('key_deleted', 'Deleted the SSH key "${meta.label}"', details: {'fingerprint': meta.fingerprint});
+  }
+
+  // ----------------------------------------------------------- scoped secrets
+
+  /// Saves the secret environment values of [vars] for [scope] and returns
+  /// the list to store in the database: the same variables with secret
+  /// values empty.
+  ///
+  /// A secret variable with an empty value keeps the value saved before (the
+  /// editor shows it masked and only sends a new one). Secrets of variables
+  /// in [previous] that are gone, or are no longer secret, are deleted.
+  Future<List<ConnectionEnvVar>> saveEnvVars(
+    SecretScope scope,
+    List<ConnectionEnvVar> vars, {
+    List<ConnectionEnvVar> previous = const [],
+  }) async {
+    final problems = ConnectionEnvVar.validateAll(vars);
+    if (problems.isNotEmpty) throw AppException(FailureKind.validation, problems.first);
+    for (final v in vars) {
+      if (v.secret && v.value.isNotEmpty) await secrets.write(scope.envRef(v.id), v.value);
+    }
+    final kept = {
+      for (final v in vars)
+        if (v.secret) v.id,
+    };
+    for (final old in previous) {
+      if (old.secret && !kept.contains(old.id) && ConnectionEnvVar.isValidId(old.id)) {
+        await secrets.delete(scope.envRef(old.id));
+      }
+    }
+    return [for (final v in vars) v.secret ? v.copyWith(value: '') : v];
+  }
+
+  /// The saved value of the secret variable [varId], or null.
+  Future<String?> readEnvSecret(SecretScope scope, String varId) => secrets.read(scope.envRef(varId));
+
+  /// Name → value for [vars], with secret values read from the store. A
+  /// secret whose value is missing is left out.
+  Future<Map<String, String>> envValues(SecretScope scope, List<ConnectionEnvVar> vars) async {
+    final out = <String, String>{};
+    for (final v in vars) {
+      final value = v.secret ? await readEnvSecret(scope, v.id) : v.value;
+      if (value != null) out[v.name] = value;
+    }
+    return out;
+  }
+
+  /// Deletes every secret of [scope] and returns how many went.
+  Future<int> forgetScope(SecretScope scope) => secrets.deleteByPrefix(scope.prefix);
+
+  /// Deletes the connection [id] and then every secret saved for it. Its
+  /// port-forwarding rules and command history go with the row.
+  ///
+  /// When the credential store cannot be reached the row is still deleted;
+  /// the secrets left behind are named after an id nothing uses any more.
+  Future<void> deleteConnection(String id) async {
+    final repo = connections;
+    if (repo == null) throw StateError('CredentialVault.deleteConnection needs the connection repository');
+    final saved = await repo.getById(id);
+    await repo.delete(id);
+    // A record whose id cannot name secrets has none to forget.
+    if (SecretScope.isUsableId(id)) await _forgetQuietly(SecretScope.connection(id), saved?.envVars ?? const []);
+  }
+
+  /// Deletes the group [id] (its subgroups and connections move up, its
+  /// settings go with it) and then every secret saved for it.
+  Future<void> deleteGroup(String id) async {
+    final repo = groups;
+    if (repo == null) throw StateError('CredentialVault.deleteGroup needs the group repository');
+    await repo.delete(id);
+    if (SecretScope.isUsableId(id)) await _forgetQuietly(SecretScope.group(id), const []);
+  }
+
+  /// Deletes the secrets of [known] one by one, then anything else under the
+  /// scope's prefix. Failures are logged, not thrown: the record is gone.
+  Future<void> _forgetQuietly(SecretScope scope, List<ConnectionEnvVar> known) async {
+    try {
+      for (final v in known) {
+        if (v.secret && ConnectionEnvVar.isValidId(v.id)) await secrets.delete(scope.envRef(v.id));
+      }
+      await forgetScope(scope);
+    } on Object catch (e) {
+      _log.warn(
+        'Could not delete the saved secrets of a deleted ${scope.kind}',
+        error: e is AppException ? e.message : e.runtimeType,
+      );
+    }
   }
 
   /// Session-only password cache (used when the user types a password and

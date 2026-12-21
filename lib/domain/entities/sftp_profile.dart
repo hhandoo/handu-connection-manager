@@ -48,6 +48,8 @@ class SftpProfile {
     required this.updatedAt,
     this.lastConnectedAt,
     this.connectCount = 0,
+    this.proxyId,
+    this.agentKeyFingerprint,
   });
 
   final String id;
@@ -83,6 +85,13 @@ class SftpProfile {
   final DateTime? lastConnectedAt;
   final int connectCount;
 
+  /// A saved proxy to reach the server (or its jump host) through.
+  final String? proxyId;
+
+  /// With [AuthMethod.agent]: offer only the agent key with this
+  /// fingerprint.
+  final String? agentKeyFingerprint;
+
   String get address => port == 22 ? '$username@$host' : '$username@$host:$port';
 
   SftpProfile copyWith({
@@ -108,6 +117,8 @@ class SftpProfile {
     DateTime? updatedAt,
     DateTime? Function()? lastConnectedAt,
     int? connectCount,
+    String? Function()? proxyId,
+    String? Function()? agentKeyFingerprint,
   }) => SftpProfile(
     id: id,
     name: name ?? this.name,
@@ -133,6 +144,8 @@ class SftpProfile {
     updatedAt: updatedAt ?? this.updatedAt,
     lastConnectedAt: lastConnectedAt != null ? lastConnectedAt() : this.lastConnectedAt,
     connectCount: connectCount ?? this.connectCount,
+    proxyId: proxyId != null ? proxyId() : this.proxyId,
+    agentKeyFingerprint: agentKeyFingerprint != null ? agentKeyFingerprint() : this.agentKeyFingerprint,
   );
 
   /// Options stored as JSON in one column, so adding one needs no migration.
@@ -165,6 +178,8 @@ class SftpProfile {
     'updatedAt': updatedAt.toUtc().toIso8601String(),
     'lastConnectedAt': lastConnectedAt?.toUtc().toIso8601String(),
     'connectCount': connectCount,
+    'proxyId': proxyId,
+    'agentKeyFingerprint': agentKeyFingerprint,
   };
 
   static SftpProfile fromJson(Map<String, Object?> j) {
@@ -195,6 +210,8 @@ class SftpProfile {
       updatedAt: date('updatedAt'),
       lastConnectedAt: last == null ? null : DateTime.tryParse(last)?.toLocal(),
       connectCount: (j['connectCount'] as num?)?.toInt() ?? 0,
+      proxyId: j['proxyId'] as String?,
+      agentKeyFingerprint: j['agentKeyFingerprint'] as String?,
     );
   }
 
@@ -215,6 +232,8 @@ class SftpProfile {
     connectTimeoutSeconds: c.connectTimeoutSeconds,
     keepAliveSeconds: c.keepAliveSeconds,
     jumpHostId: c.jumpHostId,
+    proxyId: c.proxyId,
+    agentKeyFingerprint: c.agentKeyFingerprint,
     createdAt: now,
     updatedAt: now,
   );

@@ -14,6 +14,15 @@ List<String> _decodeList(String raw) {
   }
 }
 
+Object? _decodeJson(String? raw) {
+  if (raw == null) return null;
+  try {
+    return jsonDecode(raw);
+  } on Object {
+    return null;
+  }
+}
+
 Map<String, String> _decodeMap(String raw) {
   try {
     return (jsonDecode(raw) as Map<String, Object?>).map((k, v) => MapEntry(k, '$v'));
@@ -56,6 +65,11 @@ class DriftConnectionRepository implements ConnectionRepository {
     updatedAt: r.updatedAt,
     lastConnectedAt: r.lastConnectedAt,
     connectCount: r.connectCount,
+    agentForwarding: AgentForwarding.parse(r.agentForwarding),
+    proxyId: r.proxyId,
+    envVars: ConnectionEnvVar.decodeList(_decodeJson(r.envVars)),
+    agentKeyFingerprint: r.agentKeyFingerprint,
+    inheritedFields: InheritableField.decode(_decodeJson(r.inheritedFields)),
   );
 
   static ConnectionsCompanion _companion(ConnectionProfile p) => ConnectionsCompanion(
@@ -86,6 +100,12 @@ class DriftConnectionRepository implements ConnectionRepository {
     updatedAt: Value(p.updatedAt),
     lastConnectedAt: Value(p.lastConnectedAt),
     connectCount: Value(p.connectCount),
+    agentForwarding: Value(p.agentForwarding.name),
+    proxyId: Value(p.proxyId),
+    // toJson leaves secret values out.
+    envVars: Value(jsonEncode(ConnectionEnvVar.encodeList(p.envVars))),
+    agentKeyFingerprint: Value(p.agentKeyFingerprint),
+    inheritedFields: Value(jsonEncode(InheritableField.encode(p.inheritedFields))),
   );
 
   SimpleSelectStatement<$ConnectionsTable, ConnectionRow> get _ordered =>
@@ -246,6 +266,8 @@ class DriftSshKeyRepository implements SshKeyRepository {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
     lastUsedAt: r.lastUsedAt,
+    certificate: r.certificate,
+    certificatePath: r.certificatePath,
   );
 
   SimpleSelectStatement<$SshKeysTable, SshKeyRow> get _ordered =>
@@ -277,10 +299,12 @@ class DriftSshKeyRepository implements SshKeyRepository {
           encrypted: Value(k.encrypted),
           privateKeyRef: Value(k.privateKeyRef),
           passphraseRef: Value(k.passphraseRef),
-          source: Value(k.source.name),
+          source: Value(k.source.value),
           createdAt: Value(k.createdAt),
           updatedAt: Value(k.updatedAt),
           lastUsedAt: Value(k.lastUsedAt),
+          certificate: Value(k.certificate),
+          certificatePath: Value(k.certificatePath),
         ),
       );
 
@@ -581,6 +605,8 @@ class DriftSftpProfileRepository implements SftpProfileRepository {
       'updatedAt': r.updatedAt.toUtc().toIso8601String(),
       'lastConnectedAt': r.lastConnectedAt?.toUtc().toIso8601String(),
       'connectCount': r.connectCount,
+      'proxyId': r.proxyId,
+      'agentKeyFingerprint': r.agentKeyFingerprint,
     });
   }
 
@@ -624,6 +650,8 @@ class DriftSftpProfileRepository implements SftpProfileRepository {
           updatedAt: Value(p.updatedAt),
           lastConnectedAt: Value(p.lastConnectedAt),
           connectCount: Value(p.connectCount),
+          proxyId: Value(p.proxyId),
+          agentKeyFingerprint: Value(p.agentKeyFingerprint),
         ),
       );
 
@@ -915,4 +943,233 @@ class DriftMetricRepository implements MetricRepository {
   @override
   Future<int> deleteBefore(DateTime cutoff) =>
       (_db.delete(_db.metricSamples)..where((t) => t.at.isSmallerThanValue(cutoff))).go();
+}
+
+// -------------------------------------------------------------------- proxies
+
+class DriftNetworkProxyRepository implements NetworkProxyRepository {
+  DriftNetworkProxyRepository(this._db);
+  final AppDatabase _db;
+
+  static NetworkProxy _map(NetworkProxyRow r) => NetworkProxy(
+    id: r.id,
+    name: r.name,
+    type: ProxyType.parse(r.type),
+    host: r.host,
+    port: r.port,
+    username: r.username,
+    credentialId: r.credentialId,
+    remoteDns: r.remoteDns,
+    createdAt: r.createdAt,
+    updatedAt: r.updatedAt,
+  );
+
+  SimpleSelectStatement<$NetworkProxiesTable, NetworkProxyRow> get _ordered =>
+      _db.select(_db.networkProxies)..orderBy([(t) => OrderingTerm.asc(t.name.collate(Collate.noCase))]);
+
+  @override
+  Stream<List<NetworkProxy>> watchAll() => _ordered.watch().map((r) => r.map(_map).toList());
+
+  @override
+  Future<List<NetworkProxy>> getAll() async => (await _ordered.get()).map(_map).toList();
+
+  @override
+  Future<NetworkProxy?> getById(String id) async {
+    final r = await (_db.select(_db.networkProxies)..where((t) => t.id.equals(id))).getSingleOrNull();
+    return r == null ? null : _map(r);
+  }
+
+  @override
+  Future<void> upsert(NetworkProxy p) => _db
+      .into(_db.networkProxies)
+      .insertOnConflictUpdate(
+        NetworkProxiesCompanion(
+          id: Value(p.id),
+          name: Value(p.name),
+          type: Value(p.type.name),
+          host: Value(p.host),
+          port: Value(p.port),
+          username: Value(p.username),
+          credentialId: Value(p.credentialId),
+          remoteDns: Value(p.remoteDns),
+          createdAt: Value(p.createdAt),
+          updatedAt: Value(p.updatedAt),
+        ),
+      );
+
+  @override
+  Future<void> delete(String id) => (_db.delete(_db.networkProxies)..where((t) => t.id.equals(id))).go();
+
+  @override
+  Future<ProxyUsage> usage(String id) async {
+    final connections = await (_db.select(_db.connections)..where((t) => t.proxyId.equals(id))).get();
+    final sftp = await (_db.select(_db.sftpConnections)..where((t) => t.proxyId.equals(id))).get();
+    final settings = await (_db.select(_db.connectionGroupSettings)..where((t) => t.proxyId.equals(id))).get();
+    final groupIds = {for (final s in settings) s.groupId};
+    final groups = groupIds.isEmpty
+        ? const <ConnectionGroupRow>[]
+        : await (_db.select(_db.connectionGroups)..where((t) => t.id.isIn(groupIds))).get();
+    List<String> sorted(Iterable<String> names) =>
+        names.toList()..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return ProxyUsage(
+      connections: sorted(connections.map((r) => r.name)),
+      sftpServers: sorted(sftp.map((r) => r.name)),
+      groups: sorted(groups.map((r) => r.name)),
+    );
+  }
+}
+
+// -------------------------------------------------------------- group settings
+
+class DriftGroupSettingsRepository implements GroupSettingsRepository {
+  DriftGroupSettingsRepository(this._db);
+  final AppDatabase _db;
+
+  static GroupDefaults _map(GroupSettingsRow r) => GroupDefaults(
+    groupId: r.groupId,
+    username: r.username,
+    port: r.port,
+    authMethod: r.authMethod == null ? null : AuthMethod.parse(r.authMethod),
+    credentialId: r.credentialId,
+    keyId: r.keyId,
+    jumpHostId: r.jumpHostId,
+    proxyJump: r.proxyJump,
+    proxyId: r.proxyId,
+    connectTimeoutSeconds: r.connectTimeoutSeconds,
+    keepAliveSeconds: r.keepAliveSeconds,
+    compression: r.compression,
+    terminalProfileId: r.terminalProfileId,
+    startupCommand: r.startupCommand,
+    executionPolicy: r.executionPolicy == null ? null : ExecutionPolicy.parse(r.executionPolicy),
+    environment: r.environment == null ? null : EnvironmentTag.parse(r.environment),
+    agentForwarding: r.agentForwarding == null ? null : AgentForwarding.parse(r.agentForwarding),
+    envVars: r.envVars == null ? null : ConnectionEnvVar.decodeList(_decodeJson(r.envVars)),
+  );
+
+  static ConnectionGroupSettingsCompanion _companion(GroupDefaults d) => ConnectionGroupSettingsCompanion(
+    groupId: Value(d.groupId),
+    username: Value(d.username),
+    port: Value(d.port),
+    authMethod: Value(d.authMethod?.name),
+    credentialId: Value(d.credentialId),
+    keyId: Value(d.keyId),
+    jumpHostId: Value(d.jumpHostId),
+    proxyJump: Value(d.proxyJump),
+    proxyId: Value(d.proxyId),
+    connectTimeoutSeconds: Value(d.connectTimeoutSeconds),
+    keepAliveSeconds: Value(d.keepAliveSeconds),
+    compression: Value(d.compression),
+    terminalProfileId: Value(d.terminalProfileId),
+    startupCommand: Value(d.startupCommand),
+    executionPolicy: Value(d.executionPolicy?.name),
+    environment: Value(d.environment?.name),
+    agentForwarding: Value(d.agentForwarding?.name),
+    // toJson leaves secret values out.
+    envVars: Value(d.envVars == null ? null : jsonEncode(ConnectionEnvVar.encodeList(d.envVars!))),
+  );
+
+  @override
+  Stream<List<GroupDefaults>> watchAll() =>
+      _db.select(_db.connectionGroupSettings).watch().map((r) => r.map(_map).toList());
+
+  @override
+  Future<List<GroupDefaults>> getAll() async =>
+      (await _db.select(_db.connectionGroupSettings).get()).map(_map).toList();
+
+  @override
+  Future<GroupDefaults?> get(String groupId) async {
+    final r = await (_db.select(
+      _db.connectionGroupSettings,
+    )..where((t) => t.groupId.equals(groupId))).getSingleOrNull();
+    return r == null ? null : _map(r);
+  }
+
+  @override
+  Future<void> save(GroupDefaults defaults) => defaults.isEmpty
+      ? delete(defaults.groupId)
+      : _db.into(_db.connectionGroupSettings).insertOnConflictUpdate(_companion(defaults));
+
+  @override
+  Future<void> delete(String groupId) =>
+      (_db.delete(_db.connectionGroupSettings)..where((t) => t.groupId.equals(groupId))).go();
+}
+
+// ------------------------------------------------------------ command history
+
+class DriftCommandHistoryStore implements CommandHistoryStore {
+  DriftCommandHistoryStore(this._db);
+  final AppDatabase _db;
+
+  static SealedCommand _map(CommandHistoryRow r) => SealedCommand(
+    id: r.id,
+    connectionId: r.connectionId,
+    digest: r.digest,
+    sealed: r.sealed,
+    useCount: r.useCount,
+    firstUsedAt: r.firstUsedAt,
+    lastUsedAt: r.lastUsedAt,
+  );
+
+  @override
+  Future<void> record(String connectionId, String digest, List<int> sealed, DateTime at) async {
+    final bytes = Uint8List.fromList(sealed);
+    await _db
+        .into(_db.commandHistory)
+        .insert(
+          CommandHistoryCompanion.insert(
+            connectionId: connectionId,
+            digest: digest,
+            sealed: bytes,
+            firstUsedAt: at,
+            lastUsedAt: at,
+          ),
+          onConflict: DoUpdate(
+            (old) => CommandHistoryCompanion.custom(
+              useCount: old.useCount + const Constant(1),
+              lastUsedAt: Variable(at),
+              sealed: Variable(bytes),
+            ),
+            target: [_db.commandHistory.connectionId, _db.commandHistory.digest],
+          ),
+        );
+  }
+
+  @override
+  Future<List<SealedCommand>> recent(String connectionId, {int limit = 1000}) async {
+    final rows =
+        await (_db.select(_db.commandHistory)
+              ..where((t) => t.connectionId.equals(connectionId))
+              ..orderBy([(t) => OrderingTerm.desc(t.lastUsedAt), (t) => OrderingTerm.desc(t.id)])
+              ..limit(limit))
+            .get();
+    return rows.map(_map).toList();
+  }
+
+  @override
+  Future<int> count({String? connectionId}) async {
+    final n = _db.commandHistory.id.count();
+    final query = _db.selectOnly(_db.commandHistory)..addColumns([n]);
+    if (connectionId != null) query.where(_db.commandHistory.connectionId.equals(connectionId));
+    return (await query.getSingle()).read(n) ?? 0;
+  }
+
+  @override
+  Future<int> trimTo(String connectionId, int keep) => _db.customUpdate(
+    'DELETE FROM command_history WHERE connection_id = ?1 AND id NOT IN '
+    '(SELECT id FROM command_history WHERE connection_id = ?1 ORDER BY last_used_at DESC, id DESC LIMIT ?2)',
+    variables: [Variable<String>(connectionId), Variable<int>(keep < 0 ? 0 : keep)],
+    updates: {_db.commandHistory},
+    updateKind: UpdateKind.delete,
+  );
+
+  @override
+  Future<int> deleteBefore(DateTime cutoff) =>
+      (_db.delete(_db.commandHistory)..where((t) => t.lastUsedAt.isSmallerThanValue(cutoff))).go();
+
+  @override
+  Future<int> deleteForConnection(String connectionId) =>
+      (_db.delete(_db.commandHistory)..where((t) => t.connectionId.equals(connectionId))).go();
+
+  @override
+  Future<int> deleteAll() => _db.delete(_db.commandHistory).go();
 }

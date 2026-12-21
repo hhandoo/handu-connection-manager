@@ -28,6 +28,8 @@ import '../../connections/ui/import_dialogs.dart';
 import '../../updates/update_ui.dart';
 import '../app_lock.dart';
 import 'diagnostics_section.dart';
+import 'integrations_section.dart';
+import 'network_section.dart';
 import 'platform_section.dart';
 
 enum SettingsSection {
@@ -35,9 +37,11 @@ enum SettingsSection {
   appearance('Appearance', LucideIcons.palette),
   terminal('Terminal', LucideIcons.squareTerminal),
   ssh('SSH', LucideIcons.network),
+  network('Network', LucideIcons.waypoints),
   sftp('SFTP & transfers', LucideIcons.hardDrive),
   security('Security', LucideIcons.shield),
   data('Backup & data', LucideIcons.database),
+  integrations('Integrations', LucideIcons.plug),
   diagnostics('Diagnostics', LucideIcons.activity),
   platform('Platform support', LucideIcons.monitorSmartphone),
   shortcuts('Keyboard shortcuts', LucideIcons.command),
@@ -140,6 +144,8 @@ class SettingsPage extends ConsumerWidget {
                       SettingsSection.appearance => const _Appearance(),
                       SettingsSection.terminal => const _TerminalSettings(),
                       SettingsSection.ssh => const _SshSettings(),
+                      SettingsSection.network => const NetworkSection(),
+                      SettingsSection.integrations => const IntegrationsSection(),
                       SettingsSection.sftp => const _SftpSettings(),
                       SettingsSection.security => const _Security(),
                       SettingsSection.data => const _Data(),

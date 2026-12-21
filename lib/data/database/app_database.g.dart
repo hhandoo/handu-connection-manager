@@ -825,6 +825,24 @@ class $SshKeysTable extends SshKeys with TableInfo<$SshKeysTable, SshKeyRow> {
     type: DriftSqlType.dateTime,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _certificateMeta = const VerificationMeta('certificate');
+  @override
+  late final GeneratedColumn<String> certificate = GeneratedColumn<String>(
+    'certificate',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _certificatePathMeta = const VerificationMeta('certificatePath');
+  @override
+  late final GeneratedColumn<String> certificatePath = GeneratedColumn<String>(
+    'certificate_path',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -840,6 +858,8 @@ class $SshKeysTable extends SshKeys with TableInfo<$SshKeysTable, SshKeyRow> {
     createdAt,
     updatedAt,
     lastUsedAt,
+    certificate,
+    certificatePath,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -913,6 +933,15 @@ class $SshKeysTable extends SshKeys with TableInfo<$SshKeysTable, SshKeyRow> {
     if (data.containsKey('last_used_at')) {
       context.handle(_lastUsedAtMeta, lastUsedAt.isAcceptableOrUnknown(data['last_used_at']!, _lastUsedAtMeta));
     }
+    if (data.containsKey('certificate')) {
+      context.handle(_certificateMeta, certificate.isAcceptableOrUnknown(data['certificate']!, _certificateMeta));
+    }
+    if (data.containsKey('certificate_path')) {
+      context.handle(
+        _certificatePathMeta,
+        certificatePath.isAcceptableOrUnknown(data['certificate_path']!, _certificatePathMeta),
+      );
+    }
     return context;
   }
 
@@ -935,6 +964,11 @@ class $SshKeysTable extends SshKeys with TableInfo<$SshKeysTable, SshKeyRow> {
       createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
       updatedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
       lastUsedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}last_used_at']),
+      certificate: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}certificate']),
+      certificatePath: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}certificate_path'],
+      ),
     );
   }
 
@@ -958,6 +992,12 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
   final DateTime createdAt;
   final DateTime updatedAt;
   final DateTime? lastUsedAt;
+
+  /// An OpenSSH user certificate for the key, one line. Public. Schema v4.
+  final String? certificate;
+
+  /// A certificate file read at every connection. Schema v4.
+  final String? certificatePath;
   const SshKeyRow({
     required this.id,
     required this.label,
@@ -972,6 +1012,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
     required this.createdAt,
     required this.updatedAt,
     this.lastUsedAt,
+    this.certificate,
+    this.certificatePath,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -993,6 +1035,12 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
     if (!nullToAbsent || lastUsedAt != null) {
       map['last_used_at'] = Variable<DateTime>(lastUsedAt);
     }
+    if (!nullToAbsent || certificate != null) {
+      map['certificate'] = Variable<String>(certificate);
+    }
+    if (!nullToAbsent || certificatePath != null) {
+      map['certificate_path'] = Variable<String>(certificatePath);
+    }
     return map;
   }
 
@@ -1011,6 +1059,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
       createdAt: Value(createdAt),
       updatedAt: Value(updatedAt),
       lastUsedAt: lastUsedAt == null && nullToAbsent ? const Value.absent() : Value(lastUsedAt),
+      certificate: certificate == null && nullToAbsent ? const Value.absent() : Value(certificate),
+      certificatePath: certificatePath == null && nullToAbsent ? const Value.absent() : Value(certificatePath),
     );
   }
 
@@ -1030,6 +1080,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
       createdAt: serializer.fromJson<DateTime>(json['createdAt']),
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       lastUsedAt: serializer.fromJson<DateTime?>(json['lastUsedAt']),
+      certificate: serializer.fromJson<String?>(json['certificate']),
+      certificatePath: serializer.fromJson<String?>(json['certificatePath']),
     );
   }
   @override
@@ -1049,6 +1101,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
       'createdAt': serializer.toJson<DateTime>(createdAt),
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'lastUsedAt': serializer.toJson<DateTime?>(lastUsedAt),
+      'certificate': serializer.toJson<String?>(certificate),
+      'certificatePath': serializer.toJson<String?>(certificatePath),
     };
   }
 
@@ -1066,6 +1120,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
     DateTime? createdAt,
     DateTime? updatedAt,
     Value<DateTime?> lastUsedAt = const Value.absent(),
+    Value<String?> certificate = const Value.absent(),
+    Value<String?> certificatePath = const Value.absent(),
   }) => SshKeyRow(
     id: id ?? this.id,
     label: label ?? this.label,
@@ -1080,6 +1136,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
     createdAt: createdAt ?? this.createdAt,
     updatedAt: updatedAt ?? this.updatedAt,
     lastUsedAt: lastUsedAt.present ? lastUsedAt.value : this.lastUsedAt,
+    certificate: certificate.present ? certificate.value : this.certificate,
+    certificatePath: certificatePath.present ? certificatePath.value : this.certificatePath,
   );
   SshKeyRow copyWithCompanion(SshKeysCompanion data) {
     return SshKeyRow(
@@ -1096,6 +1154,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
       createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       lastUsedAt: data.lastUsedAt.present ? data.lastUsedAt.value : this.lastUsedAt,
+      certificate: data.certificate.present ? data.certificate.value : this.certificate,
+      certificatePath: data.certificatePath.present ? data.certificatePath.value : this.certificatePath,
     );
   }
 
@@ -1114,7 +1174,9 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
           ..write('source: $source, ')
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
-          ..write('lastUsedAt: $lastUsedAt')
+          ..write('lastUsedAt: $lastUsedAt, ')
+          ..write('certificate: $certificate, ')
+          ..write('certificatePath: $certificatePath')
           ..write(')'))
         .toString();
   }
@@ -1134,6 +1196,8 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
     createdAt,
     updatedAt,
     lastUsedAt,
+    certificate,
+    certificatePath,
   );
   @override
   bool operator ==(Object other) =>
@@ -1151,7 +1215,9 @@ class SshKeyRow extends DataClass implements Insertable<SshKeyRow> {
           other.source == this.source &&
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
-          other.lastUsedAt == this.lastUsedAt);
+          other.lastUsedAt == this.lastUsedAt &&
+          other.certificate == this.certificate &&
+          other.certificatePath == this.certificatePath);
 }
 
 class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
@@ -1168,6 +1234,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
   final Value<DateTime> createdAt;
   final Value<DateTime> updatedAt;
   final Value<DateTime?> lastUsedAt;
+  final Value<String?> certificate;
+  final Value<String?> certificatePath;
   final Value<int> rowid;
   const SshKeysCompanion({
     this.id = const Value.absent(),
@@ -1183,6 +1251,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
     this.createdAt = const Value.absent(),
     this.updatedAt = const Value.absent(),
     this.lastUsedAt = const Value.absent(),
+    this.certificate = const Value.absent(),
+    this.certificatePath = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SshKeysCompanion.insert({
@@ -1199,6 +1269,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
     required DateTime createdAt,
     required DateTime updatedAt,
     this.lastUsedAt = const Value.absent(),
+    this.certificate = const Value.absent(),
+    this.certificatePath = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        label = Value(label),
@@ -1223,6 +1295,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
     Expression<DateTime>? createdAt,
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? lastUsedAt,
+    Expression<String>? certificate,
+    Expression<String>? certificatePath,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1239,6 +1313,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
       if (createdAt != null) 'created_at': createdAt,
       if (updatedAt != null) 'updated_at': updatedAt,
       if (lastUsedAt != null) 'last_used_at': lastUsedAt,
+      if (certificate != null) 'certificate': certificate,
+      if (certificatePath != null) 'certificate_path': certificatePath,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1257,6 +1333,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
     Value<DateTime>? createdAt,
     Value<DateTime>? updatedAt,
     Value<DateTime?>? lastUsedAt,
+    Value<String?>? certificate,
+    Value<String?>? certificatePath,
     Value<int>? rowid,
   }) {
     return SshKeysCompanion(
@@ -1273,6 +1351,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
       createdAt: createdAt ?? this.createdAt,
       updatedAt: updatedAt ?? this.updatedAt,
       lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+      certificate: certificate ?? this.certificate,
+      certificatePath: certificatePath ?? this.certificatePath,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1319,6 +1399,12 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
     if (lastUsedAt.present) {
       map['last_used_at'] = Variable<DateTime>(lastUsedAt.value);
     }
+    if (certificate.present) {
+      map['certificate'] = Variable<String>(certificate.value);
+    }
+    if (certificatePath.present) {
+      map['certificate_path'] = Variable<String>(certificatePath.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1341,6 +1427,8 @@ class SshKeysCompanion extends UpdateCompanion<SshKeyRow> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('lastUsedAt: $lastUsedAt, ')
+          ..write('certificate: $certificate, ')
+          ..write('certificatePath: $certificatePath, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1563,6 +1651,522 @@ class TerminalProfilesCompanion extends UpdateCompanion<TerminalProfileRow> {
           ..write('id: $id, ')
           ..write('name: $name, ')
           ..write('config: $config, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $NetworkProxiesTable extends NetworkProxies with TableInfo<$NetworkProxiesTable, NetworkProxyRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $NetworkProxiesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<String> id = GeneratedColumn<String>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 200),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _typeMeta = const VerificationMeta('type');
+  @override
+  late final GeneratedColumn<String> type = GeneratedColumn<String>(
+    'type',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _hostMeta = const VerificationMeta('host');
+  @override
+  late final GeneratedColumn<String> host = GeneratedColumn<String>(
+    'host',
+    aliasedName,
+    false,
+    additionalChecks: GeneratedColumn.checkTextLength(minTextLength: 1, maxTextLength: 255),
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _portMeta = const VerificationMeta('port');
+  @override
+  late final GeneratedColumn<int> port = GeneratedColumn<int>(
+    'port',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _usernameMeta = const VerificationMeta('username');
+  @override
+  late final GeneratedColumn<String> username = GeneratedColumn<String>(
+    'username',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(''),
+  );
+  static const VerificationMeta _credentialIdMeta = const VerificationMeta('credentialId');
+  @override
+  late final GeneratedColumn<String> credentialId = GeneratedColumn<String>(
+    'credential_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES credentials (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _remoteDnsMeta = const VerificationMeta('remoteDns');
+  @override
+  late final GeneratedColumn<bool> remoteDns = GeneratedColumn<bool>(
+    'remote_dns',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("remote_dns" IN (0, 1))'),
+    defaultValue: const Constant(true),
+  );
+  static const VerificationMeta _createdAtMeta = const VerificationMeta('createdAt');
+  @override
+  late final GeneratedColumn<DateTime> createdAt = GeneratedColumn<DateTime>(
+    'created_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _updatedAtMeta = const VerificationMeta('updatedAt');
+  @override
+  late final GeneratedColumn<DateTime> updatedAt = GeneratedColumn<DateTime>(
+    'updated_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    name,
+    type,
+    host,
+    port,
+    username,
+    credentialId,
+    remoteDns,
+    createdAt,
+    updatedAt,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'network_proxies';
+  @override
+  VerificationContext validateIntegrity(Insertable<NetworkProxyRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    } else if (isInserting) {
+      context.missing(_idMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(_nameMeta, name.isAcceptableOrUnknown(data['name']!, _nameMeta));
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('type')) {
+      context.handle(_typeMeta, type.isAcceptableOrUnknown(data['type']!, _typeMeta));
+    } else if (isInserting) {
+      context.missing(_typeMeta);
+    }
+    if (data.containsKey('host')) {
+      context.handle(_hostMeta, host.isAcceptableOrUnknown(data['host']!, _hostMeta));
+    } else if (isInserting) {
+      context.missing(_hostMeta);
+    }
+    if (data.containsKey('port')) {
+      context.handle(_portMeta, port.isAcceptableOrUnknown(data['port']!, _portMeta));
+    } else if (isInserting) {
+      context.missing(_portMeta);
+    }
+    if (data.containsKey('username')) {
+      context.handle(_usernameMeta, username.isAcceptableOrUnknown(data['username']!, _usernameMeta));
+    }
+    if (data.containsKey('credential_id')) {
+      context.handle(_credentialIdMeta, credentialId.isAcceptableOrUnknown(data['credential_id']!, _credentialIdMeta));
+    }
+    if (data.containsKey('remote_dns')) {
+      context.handle(_remoteDnsMeta, remoteDns.isAcceptableOrUnknown(data['remote_dns']!, _remoteDnsMeta));
+    }
+    if (data.containsKey('created_at')) {
+      context.handle(_createdAtMeta, createdAt.isAcceptableOrUnknown(data['created_at']!, _createdAtMeta));
+    } else if (isInserting) {
+      context.missing(_createdAtMeta);
+    }
+    if (data.containsKey('updated_at')) {
+      context.handle(_updatedAtMeta, updatedAt.isAcceptableOrUnknown(data['updated_at']!, _updatedAtMeta));
+    } else if (isInserting) {
+      context.missing(_updatedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  NetworkProxyRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return NetworkProxyRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}id'])!,
+      name: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}name'])!,
+      type: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}type'])!,
+      host: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}host'])!,
+      port: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}port'])!,
+      username: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}username'])!,
+      credentialId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}credential_id']),
+      remoteDns: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}remote_dns'])!,
+      createdAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}created_at'])!,
+      updatedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}updated_at'])!,
+    );
+  }
+
+  @override
+  $NetworkProxiesTable createAlias(String alias) {
+    return $NetworkProxiesTable(attachedDatabase, alias);
+  }
+}
+
+class NetworkProxyRow extends DataClass implements Insertable<NetworkProxyRow> {
+  final String id;
+  final String name;
+
+  /// `socks5` or `http`.
+  final String type;
+  final String host;
+  final int port;
+  final String username;
+  final String? credentialId;
+  final bool remoteDns;
+  final DateTime createdAt;
+  final DateTime updatedAt;
+  const NetworkProxyRow({
+    required this.id,
+    required this.name,
+    required this.type,
+    required this.host,
+    required this.port,
+    required this.username,
+    this.credentialId,
+    required this.remoteDns,
+    required this.createdAt,
+    required this.updatedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<String>(id);
+    map['name'] = Variable<String>(name);
+    map['type'] = Variable<String>(type);
+    map['host'] = Variable<String>(host);
+    map['port'] = Variable<int>(port);
+    map['username'] = Variable<String>(username);
+    if (!nullToAbsent || credentialId != null) {
+      map['credential_id'] = Variable<String>(credentialId);
+    }
+    map['remote_dns'] = Variable<bool>(remoteDns);
+    map['created_at'] = Variable<DateTime>(createdAt);
+    map['updated_at'] = Variable<DateTime>(updatedAt);
+    return map;
+  }
+
+  NetworkProxiesCompanion toCompanion(bool nullToAbsent) {
+    return NetworkProxiesCompanion(
+      id: Value(id),
+      name: Value(name),
+      type: Value(type),
+      host: Value(host),
+      port: Value(port),
+      username: Value(username),
+      credentialId: credentialId == null && nullToAbsent ? const Value.absent() : Value(credentialId),
+      remoteDns: Value(remoteDns),
+      createdAt: Value(createdAt),
+      updatedAt: Value(updatedAt),
+    );
+  }
+
+  factory NetworkProxyRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return NetworkProxyRow(
+      id: serializer.fromJson<String>(json['id']),
+      name: serializer.fromJson<String>(json['name']),
+      type: serializer.fromJson<String>(json['type']),
+      host: serializer.fromJson<String>(json['host']),
+      port: serializer.fromJson<int>(json['port']),
+      username: serializer.fromJson<String>(json['username']),
+      credentialId: serializer.fromJson<String?>(json['credentialId']),
+      remoteDns: serializer.fromJson<bool>(json['remoteDns']),
+      createdAt: serializer.fromJson<DateTime>(json['createdAt']),
+      updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<String>(id),
+      'name': serializer.toJson<String>(name),
+      'type': serializer.toJson<String>(type),
+      'host': serializer.toJson<String>(host),
+      'port': serializer.toJson<int>(port),
+      'username': serializer.toJson<String>(username),
+      'credentialId': serializer.toJson<String?>(credentialId),
+      'remoteDns': serializer.toJson<bool>(remoteDns),
+      'createdAt': serializer.toJson<DateTime>(createdAt),
+      'updatedAt': serializer.toJson<DateTime>(updatedAt),
+    };
+  }
+
+  NetworkProxyRow copyWith({
+    String? id,
+    String? name,
+    String? type,
+    String? host,
+    int? port,
+    String? username,
+    Value<String?> credentialId = const Value.absent(),
+    bool? remoteDns,
+    DateTime? createdAt,
+    DateTime? updatedAt,
+  }) => NetworkProxyRow(
+    id: id ?? this.id,
+    name: name ?? this.name,
+    type: type ?? this.type,
+    host: host ?? this.host,
+    port: port ?? this.port,
+    username: username ?? this.username,
+    credentialId: credentialId.present ? credentialId.value : this.credentialId,
+    remoteDns: remoteDns ?? this.remoteDns,
+    createdAt: createdAt ?? this.createdAt,
+    updatedAt: updatedAt ?? this.updatedAt,
+  );
+  NetworkProxyRow copyWithCompanion(NetworkProxiesCompanion data) {
+    return NetworkProxyRow(
+      id: data.id.present ? data.id.value : this.id,
+      name: data.name.present ? data.name.value : this.name,
+      type: data.type.present ? data.type.value : this.type,
+      host: data.host.present ? data.host.value : this.host,
+      port: data.port.present ? data.port.value : this.port,
+      username: data.username.present ? data.username.value : this.username,
+      credentialId: data.credentialId.present ? data.credentialId.value : this.credentialId,
+      remoteDns: data.remoteDns.present ? data.remoteDns.value : this.remoteDns,
+      createdAt: data.createdAt.present ? data.createdAt.value : this.createdAt,
+      updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NetworkProxyRow(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('type: $type, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('username: $username, ')
+          ..write('credentialId: $credentialId, ')
+          ..write('remoteDns: $remoteDns, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(id, name, type, host, port, username, credentialId, remoteDns, createdAt, updatedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is NetworkProxyRow &&
+          other.id == this.id &&
+          other.name == this.name &&
+          other.type == this.type &&
+          other.host == this.host &&
+          other.port == this.port &&
+          other.username == this.username &&
+          other.credentialId == this.credentialId &&
+          other.remoteDns == this.remoteDns &&
+          other.createdAt == this.createdAt &&
+          other.updatedAt == this.updatedAt);
+}
+
+class NetworkProxiesCompanion extends UpdateCompanion<NetworkProxyRow> {
+  final Value<String> id;
+  final Value<String> name;
+  final Value<String> type;
+  final Value<String> host;
+  final Value<int> port;
+  final Value<String> username;
+  final Value<String?> credentialId;
+  final Value<bool> remoteDns;
+  final Value<DateTime> createdAt;
+  final Value<DateTime> updatedAt;
+  final Value<int> rowid;
+  const NetworkProxiesCompanion({
+    this.id = const Value.absent(),
+    this.name = const Value.absent(),
+    this.type = const Value.absent(),
+    this.host = const Value.absent(),
+    this.port = const Value.absent(),
+    this.username = const Value.absent(),
+    this.credentialId = const Value.absent(),
+    this.remoteDns = const Value.absent(),
+    this.createdAt = const Value.absent(),
+    this.updatedAt = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  NetworkProxiesCompanion.insert({
+    required String id,
+    required String name,
+    required String type,
+    required String host,
+    required int port,
+    this.username = const Value.absent(),
+    this.credentialId = const Value.absent(),
+    this.remoteDns = const Value.absent(),
+    required DateTime createdAt,
+    required DateTime updatedAt,
+    this.rowid = const Value.absent(),
+  }) : id = Value(id),
+       name = Value(name),
+       type = Value(type),
+       host = Value(host),
+       port = Value(port),
+       createdAt = Value(createdAt),
+       updatedAt = Value(updatedAt);
+  static Insertable<NetworkProxyRow> custom({
+    Expression<String>? id,
+    Expression<String>? name,
+    Expression<String>? type,
+    Expression<String>? host,
+    Expression<int>? port,
+    Expression<String>? username,
+    Expression<String>? credentialId,
+    Expression<bool>? remoteDns,
+    Expression<DateTime>? createdAt,
+    Expression<DateTime>? updatedAt,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (name != null) 'name': name,
+      if (type != null) 'type': type,
+      if (host != null) 'host': host,
+      if (port != null) 'port': port,
+      if (username != null) 'username': username,
+      if (credentialId != null) 'credential_id': credentialId,
+      if (remoteDns != null) 'remote_dns': remoteDns,
+      if (createdAt != null) 'created_at': createdAt,
+      if (updatedAt != null) 'updated_at': updatedAt,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  NetworkProxiesCompanion copyWith({
+    Value<String>? id,
+    Value<String>? name,
+    Value<String>? type,
+    Value<String>? host,
+    Value<int>? port,
+    Value<String>? username,
+    Value<String?>? credentialId,
+    Value<bool>? remoteDns,
+    Value<DateTime>? createdAt,
+    Value<DateTime>? updatedAt,
+    Value<int>? rowid,
+  }) {
+    return NetworkProxiesCompanion(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      type: type ?? this.type,
+      host: host ?? this.host,
+      port: port ?? this.port,
+      username: username ?? this.username,
+      credentialId: credentialId ?? this.credentialId,
+      remoteDns: remoteDns ?? this.remoteDns,
+      createdAt: createdAt ?? this.createdAt,
+      updatedAt: updatedAt ?? this.updatedAt,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<String>(id.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (type.present) {
+      map['type'] = Variable<String>(type.value);
+    }
+    if (host.present) {
+      map['host'] = Variable<String>(host.value);
+    }
+    if (port.present) {
+      map['port'] = Variable<int>(port.value);
+    }
+    if (username.present) {
+      map['username'] = Variable<String>(username.value);
+    }
+    if (credentialId.present) {
+      map['credential_id'] = Variable<String>(credentialId.value);
+    }
+    if (remoteDns.present) {
+      map['remote_dns'] = Variable<bool>(remoteDns.value);
+    }
+    if (createdAt.present) {
+      map['created_at'] = Variable<DateTime>(createdAt.value);
+    }
+    if (updatedAt.present) {
+      map['updated_at'] = Variable<DateTime>(updatedAt.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('NetworkProxiesCompanion(')
+          ..write('id: $id, ')
+          ..write('name: $name, ')
+          ..write('type: $type, ')
+          ..write('host: $host, ')
+          ..write('port: $port, ')
+          ..write('username: $username, ')
+          ..write('credentialId: $credentialId, ')
+          ..write('remoteDns: $remoteDns, ')
+          ..write('createdAt: $createdAt, ')
+          ..write('updatedAt: $updatedAt, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1841,6 +2445,55 @@ class $ConnectionsTable extends Connections with TableInfo<$ConnectionsTable, Co
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _agentForwardingMeta = const VerificationMeta('agentForwarding');
+  @override
+  late final GeneratedColumn<String> agentForwarding = GeneratedColumn<String>(
+    'agent_forwarding',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('off'),
+  );
+  static const VerificationMeta _proxyIdMeta = const VerificationMeta('proxyId');
+  @override
+  late final GeneratedColumn<String> proxyId = GeneratedColumn<String>(
+    'proxy_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _envVarsMeta = const VerificationMeta('envVars');
+  @override
+  late final GeneratedColumn<String> envVars = GeneratedColumn<String>(
+    'env_vars',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
+  static const VerificationMeta _agentKeyFingerprintMeta = const VerificationMeta('agentKeyFingerprint');
+  @override
+  late final GeneratedColumn<String> agentKeyFingerprint = GeneratedColumn<String>(
+    'agent_key_fingerprint',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _inheritedFieldsMeta = const VerificationMeta('inheritedFields');
+  @override
+  late final GeneratedColumn<String> inheritedFields = GeneratedColumn<String>(
+    'inherited_fields',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultValue: const Constant('[]'),
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -1870,6 +2523,11 @@ class $ConnectionsTable extends Connections with TableInfo<$ConnectionsTable, Co
     updatedAt,
     lastConnectedAt,
     connectCount,
+    agentForwarding,
+    proxyId,
+    envVars,
+    agentKeyFingerprint,
+    inheritedFields,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1991,6 +2649,30 @@ class $ConnectionsTable extends Connections with TableInfo<$ConnectionsTable, Co
     if (data.containsKey('connect_count')) {
       context.handle(_connectCountMeta, connectCount.isAcceptableOrUnknown(data['connect_count']!, _connectCountMeta));
     }
+    if (data.containsKey('agent_forwarding')) {
+      context.handle(
+        _agentForwardingMeta,
+        agentForwarding.isAcceptableOrUnknown(data['agent_forwarding']!, _agentForwardingMeta),
+      );
+    }
+    if (data.containsKey('proxy_id')) {
+      context.handle(_proxyIdMeta, proxyId.isAcceptableOrUnknown(data['proxy_id']!, _proxyIdMeta));
+    }
+    if (data.containsKey('env_vars')) {
+      context.handle(_envVarsMeta, envVars.isAcceptableOrUnknown(data['env_vars']!, _envVarsMeta));
+    }
+    if (data.containsKey('agent_key_fingerprint')) {
+      context.handle(
+        _agentKeyFingerprintMeta,
+        agentKeyFingerprint.isAcceptableOrUnknown(data['agent_key_fingerprint']!, _agentKeyFingerprintMeta),
+      );
+    }
+    if (data.containsKey('inherited_fields')) {
+      context.handle(
+        _inheritedFieldsMeta,
+        inheritedFields.isAcceptableOrUnknown(data['inherited_fields']!, _inheritedFieldsMeta),
+      );
+    }
     return context;
   }
 
@@ -2045,6 +2727,20 @@ class $ConnectionsTable extends Connections with TableInfo<$ConnectionsTable, Co
         data['${effectivePrefix}last_connected_at'],
       ),
       connectCount: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}connect_count'])!,
+      agentForwarding: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agent_forwarding'],
+      )!,
+      proxyId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}proxy_id']),
+      envVars: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}env_vars'])!,
+      agentKeyFingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agent_key_fingerprint'],
+      ),
+      inheritedFields: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}inherited_fields'],
+      )!,
     );
   }
 
@@ -2089,6 +2785,23 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
   final DateTime updatedAt;
   final DateTime? lastConnectedAt;
   final int connectCount;
+
+  /// `AgentForwarding` name. Schema v4; 'off' for existing rows.
+  final String agentForwarding;
+
+  /// A saved proxy to connect through. Schema v4.
+  final String? proxyId;
+
+  /// JSON array of `ConnectionEnvVar`; secret values are stored empty (they
+  /// live in the credential store). Schema v4.
+  final String envVars;
+
+  /// Offer only this agent key (`SHA256:` fingerprint). Schema v4.
+  final String? agentKeyFingerprint;
+
+  /// JSON array of `InheritableField` names taken from the group. Schema v4;
+  /// empty, so nothing is inherited, for existing rows.
+  final String inheritedFields;
   const ConnectionRow({
     required this.id,
     required this.name,
@@ -2117,6 +2830,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
     required this.updatedAt,
     this.lastConnectedAt,
     required this.connectCount,
+    required this.agentForwarding,
+    this.proxyId,
+    required this.envVars,
+    this.agentKeyFingerprint,
+    required this.inheritedFields,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -2160,6 +2878,15 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
       map['last_connected_at'] = Variable<DateTime>(lastConnectedAt);
     }
     map['connect_count'] = Variable<int>(connectCount);
+    map['agent_forwarding'] = Variable<String>(agentForwarding);
+    if (!nullToAbsent || proxyId != null) {
+      map['proxy_id'] = Variable<String>(proxyId);
+    }
+    map['env_vars'] = Variable<String>(envVars);
+    if (!nullToAbsent || agentKeyFingerprint != null) {
+      map['agent_key_fingerprint'] = Variable<String>(agentKeyFingerprint);
+    }
+    map['inherited_fields'] = Variable<String>(inheritedFields);
     return map;
   }
 
@@ -2192,6 +2919,13 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
       updatedAt: Value(updatedAt),
       lastConnectedAt: lastConnectedAt == null && nullToAbsent ? const Value.absent() : Value(lastConnectedAt),
       connectCount: Value(connectCount),
+      agentForwarding: Value(agentForwarding),
+      proxyId: proxyId == null && nullToAbsent ? const Value.absent() : Value(proxyId),
+      envVars: Value(envVars),
+      agentKeyFingerprint: agentKeyFingerprint == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agentKeyFingerprint),
+      inheritedFields: Value(inheritedFields),
     );
   }
 
@@ -2225,6 +2959,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       lastConnectedAt: serializer.fromJson<DateTime?>(json['lastConnectedAt']),
       connectCount: serializer.fromJson<int>(json['connectCount']),
+      agentForwarding: serializer.fromJson<String>(json['agentForwarding']),
+      proxyId: serializer.fromJson<String?>(json['proxyId']),
+      envVars: serializer.fromJson<String>(json['envVars']),
+      agentKeyFingerprint: serializer.fromJson<String?>(json['agentKeyFingerprint']),
+      inheritedFields: serializer.fromJson<String>(json['inheritedFields']),
     );
   }
   @override
@@ -2258,6 +2997,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'lastConnectedAt': serializer.toJson<DateTime?>(lastConnectedAt),
       'connectCount': serializer.toJson<int>(connectCount),
+      'agentForwarding': serializer.toJson<String>(agentForwarding),
+      'proxyId': serializer.toJson<String?>(proxyId),
+      'envVars': serializer.toJson<String>(envVars),
+      'agentKeyFingerprint': serializer.toJson<String?>(agentKeyFingerprint),
+      'inheritedFields': serializer.toJson<String>(inheritedFields),
     };
   }
 
@@ -2289,6 +3033,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
     DateTime? updatedAt,
     Value<DateTime?> lastConnectedAt = const Value.absent(),
     int? connectCount,
+    String? agentForwarding,
+    Value<String?> proxyId = const Value.absent(),
+    String? envVars,
+    Value<String?> agentKeyFingerprint = const Value.absent(),
+    String? inheritedFields,
   }) => ConnectionRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -2317,6 +3066,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
     updatedAt: updatedAt ?? this.updatedAt,
     lastConnectedAt: lastConnectedAt.present ? lastConnectedAt.value : this.lastConnectedAt,
     connectCount: connectCount ?? this.connectCount,
+    agentForwarding: agentForwarding ?? this.agentForwarding,
+    proxyId: proxyId.present ? proxyId.value : this.proxyId,
+    envVars: envVars ?? this.envVars,
+    agentKeyFingerprint: agentKeyFingerprint.present ? agentKeyFingerprint.value : this.agentKeyFingerprint,
+    inheritedFields: inheritedFields ?? this.inheritedFields,
   );
   ConnectionRow copyWithCompanion(ConnectionsCompanion data) {
     return ConnectionRow(
@@ -2349,6 +3103,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       lastConnectedAt: data.lastConnectedAt.present ? data.lastConnectedAt.value : this.lastConnectedAt,
       connectCount: data.connectCount.present ? data.connectCount.value : this.connectCount,
+      agentForwarding: data.agentForwarding.present ? data.agentForwarding.value : this.agentForwarding,
+      proxyId: data.proxyId.present ? data.proxyId.value : this.proxyId,
+      envVars: data.envVars.present ? data.envVars.value : this.envVars,
+      agentKeyFingerprint: data.agentKeyFingerprint.present ? data.agentKeyFingerprint.value : this.agentKeyFingerprint,
+      inheritedFields: data.inheritedFields.present ? data.inheritedFields.value : this.inheritedFields,
     );
   }
 
@@ -2381,7 +3140,12 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('lastConnectedAt: $lastConnectedAt, ')
-          ..write('connectCount: $connectCount')
+          ..write('connectCount: $connectCount, ')
+          ..write('agentForwarding: $agentForwarding, ')
+          ..write('proxyId: $proxyId, ')
+          ..write('envVars: $envVars, ')
+          ..write('agentKeyFingerprint: $agentKeyFingerprint, ')
+          ..write('inheritedFields: $inheritedFields')
           ..write(')'))
         .toString();
   }
@@ -2415,6 +3179,11 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
     updatedAt,
     lastConnectedAt,
     connectCount,
+    agentForwarding,
+    proxyId,
+    envVars,
+    agentKeyFingerprint,
+    inheritedFields,
   ]);
   @override
   bool operator ==(Object other) =>
@@ -2446,7 +3215,12 @@ class ConnectionRow extends DataClass implements Insertable<ConnectionRow> {
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.lastConnectedAt == this.lastConnectedAt &&
-          other.connectCount == this.connectCount);
+          other.connectCount == this.connectCount &&
+          other.agentForwarding == this.agentForwarding &&
+          other.proxyId == this.proxyId &&
+          other.envVars == this.envVars &&
+          other.agentKeyFingerprint == this.agentKeyFingerprint &&
+          other.inheritedFields == this.inheritedFields);
 }
 
 class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
@@ -2477,6 +3251,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
   final Value<DateTime> updatedAt;
   final Value<DateTime?> lastConnectedAt;
   final Value<int> connectCount;
+  final Value<String> agentForwarding;
+  final Value<String?> proxyId;
+  final Value<String> envVars;
+  final Value<String?> agentKeyFingerprint;
+  final Value<String> inheritedFields;
   final Value<int> rowid;
   const ConnectionsCompanion({
     this.id = const Value.absent(),
@@ -2506,6 +3285,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
     this.updatedAt = const Value.absent(),
     this.lastConnectedAt = const Value.absent(),
     this.connectCount = const Value.absent(),
+    this.agentForwarding = const Value.absent(),
+    this.proxyId = const Value.absent(),
+    this.envVars = const Value.absent(),
+    this.agentKeyFingerprint = const Value.absent(),
+    this.inheritedFields = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   ConnectionsCompanion.insert({
@@ -2536,6 +3320,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
     required DateTime updatedAt,
     this.lastConnectedAt = const Value.absent(),
     this.connectCount = const Value.absent(),
+    this.agentForwarding = const Value.absent(),
+    this.proxyId = const Value.absent(),
+    this.envVars = const Value.absent(),
+    this.agentKeyFingerprint = const Value.absent(),
+    this.inheritedFields = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -2571,6 +3360,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? lastConnectedAt,
     Expression<int>? connectCount,
+    Expression<String>? agentForwarding,
+    Expression<String>? proxyId,
+    Expression<String>? envVars,
+    Expression<String>? agentKeyFingerprint,
+    Expression<String>? inheritedFields,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -2601,6 +3395,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (lastConnectedAt != null) 'last_connected_at': lastConnectedAt,
       if (connectCount != null) 'connect_count': connectCount,
+      if (agentForwarding != null) 'agent_forwarding': agentForwarding,
+      if (proxyId != null) 'proxy_id': proxyId,
+      if (envVars != null) 'env_vars': envVars,
+      if (agentKeyFingerprint != null) 'agent_key_fingerprint': agentKeyFingerprint,
+      if (inheritedFields != null) 'inherited_fields': inheritedFields,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -2633,6 +3432,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
     Value<DateTime>? updatedAt,
     Value<DateTime?>? lastConnectedAt,
     Value<int>? connectCount,
+    Value<String>? agentForwarding,
+    Value<String?>? proxyId,
+    Value<String>? envVars,
+    Value<String?>? agentKeyFingerprint,
+    Value<String>? inheritedFields,
     Value<int>? rowid,
   }) {
     return ConnectionsCompanion(
@@ -2663,6 +3467,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
       updatedAt: updatedAt ?? this.updatedAt,
       lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
       connectCount: connectCount ?? this.connectCount,
+      agentForwarding: agentForwarding ?? this.agentForwarding,
+      proxyId: proxyId ?? this.proxyId,
+      envVars: envVars ?? this.envVars,
+      agentKeyFingerprint: agentKeyFingerprint ?? this.agentKeyFingerprint,
+      inheritedFields: inheritedFields ?? this.inheritedFields,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -2751,6 +3560,21 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
     if (connectCount.present) {
       map['connect_count'] = Variable<int>(connectCount.value);
     }
+    if (agentForwarding.present) {
+      map['agent_forwarding'] = Variable<String>(agentForwarding.value);
+    }
+    if (proxyId.present) {
+      map['proxy_id'] = Variable<String>(proxyId.value);
+    }
+    if (envVars.present) {
+      map['env_vars'] = Variable<String>(envVars.value);
+    }
+    if (agentKeyFingerprint.present) {
+      map['agent_key_fingerprint'] = Variable<String>(agentKeyFingerprint.value);
+    }
+    if (inheritedFields.present) {
+      map['inherited_fields'] = Variable<String>(inheritedFields.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -2787,6 +3611,11 @@ class ConnectionsCompanion extends UpdateCompanion<ConnectionRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('lastConnectedAt: $lastConnectedAt, ')
           ..write('connectCount: $connectCount, ')
+          ..write('agentForwarding: $agentForwarding, ')
+          ..write('proxyId: $proxyId, ')
+          ..write('envVars: $envVars, ')
+          ..write('agentKeyFingerprint: $agentKeyFingerprint, ')
+          ..write('inheritedFields: $inheritedFields, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -8368,6 +9197,25 @@ class $SftpConnectionsTable extends SftpConnections with TableInfo<$SftpConnecti
     requiredDuringInsert: false,
     defaultValue: const Constant(0),
   );
+  static const VerificationMeta _proxyIdMeta = const VerificationMeta('proxyId');
+  @override
+  late final GeneratedColumn<String> proxyId = GeneratedColumn<String>(
+    'proxy_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _agentKeyFingerprintMeta = const VerificationMeta('agentKeyFingerprint');
+  @override
+  late final GeneratedColumn<String> agentKeyFingerprint = GeneratedColumn<String>(
+    'agent_key_fingerprint',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -8390,6 +9238,8 @@ class $SftpConnectionsTable extends SftpConnections with TableInfo<$SftpConnecti
     updatedAt,
     lastConnectedAt,
     connectCount,
+    proxyId,
+    agentKeyFingerprint,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -8481,6 +9331,15 @@ class $SftpConnectionsTable extends SftpConnections with TableInfo<$SftpConnecti
     if (data.containsKey('connect_count')) {
       context.handle(_connectCountMeta, connectCount.isAcceptableOrUnknown(data['connect_count']!, _connectCountMeta));
     }
+    if (data.containsKey('proxy_id')) {
+      context.handle(_proxyIdMeta, proxyId.isAcceptableOrUnknown(data['proxy_id']!, _proxyIdMeta));
+    }
+    if (data.containsKey('agent_key_fingerprint')) {
+      context.handle(
+        _agentKeyFingerprintMeta,
+        agentKeyFingerprint.isAcceptableOrUnknown(data['agent_key_fingerprint']!, _agentKeyFingerprintMeta),
+      );
+    }
     return context;
   }
 
@@ -8519,6 +9378,11 @@ class $SftpConnectionsTable extends SftpConnections with TableInfo<$SftpConnecti
         data['${effectivePrefix}last_connected_at'],
       ),
       connectCount: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}connect_count'])!,
+      proxyId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}proxy_id']),
+      agentKeyFingerprint: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agent_key_fingerprint'],
+      ),
     );
   }
 
@@ -8553,6 +9417,12 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
   final DateTime updatedAt;
   final DateTime? lastConnectedAt;
   final int connectCount;
+
+  /// A saved proxy to connect through. Schema v4.
+  final String? proxyId;
+
+  /// Offer only this agent key (`SHA256:` fingerprint). Schema v4.
+  final String? agentKeyFingerprint;
   const SftpConnectionRow({
     required this.id,
     required this.name,
@@ -8574,6 +9444,8 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
     required this.updatedAt,
     this.lastConnectedAt,
     required this.connectCount,
+    this.proxyId,
+    this.agentKeyFingerprint,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -8608,6 +9480,12 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
       map['last_connected_at'] = Variable<DateTime>(lastConnectedAt);
     }
     map['connect_count'] = Variable<int>(connectCount);
+    if (!nullToAbsent || proxyId != null) {
+      map['proxy_id'] = Variable<String>(proxyId);
+    }
+    if (!nullToAbsent || agentKeyFingerprint != null) {
+      map['agent_key_fingerprint'] = Variable<String>(agentKeyFingerprint);
+    }
     return map;
   }
 
@@ -8633,6 +9511,10 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
       updatedAt: Value(updatedAt),
       lastConnectedAt: lastConnectedAt == null && nullToAbsent ? const Value.absent() : Value(lastConnectedAt),
       connectCount: Value(connectCount),
+      proxyId: proxyId == null && nullToAbsent ? const Value.absent() : Value(proxyId),
+      agentKeyFingerprint: agentKeyFingerprint == null && nullToAbsent
+          ? const Value.absent()
+          : Value(agentKeyFingerprint),
     );
   }
 
@@ -8659,6 +9541,8 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
       updatedAt: serializer.fromJson<DateTime>(json['updatedAt']),
       lastConnectedAt: serializer.fromJson<DateTime?>(json['lastConnectedAt']),
       connectCount: serializer.fromJson<int>(json['connectCount']),
+      proxyId: serializer.fromJson<String?>(json['proxyId']),
+      agentKeyFingerprint: serializer.fromJson<String?>(json['agentKeyFingerprint']),
     );
   }
   @override
@@ -8685,6 +9569,8 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
       'updatedAt': serializer.toJson<DateTime>(updatedAt),
       'lastConnectedAt': serializer.toJson<DateTime?>(lastConnectedAt),
       'connectCount': serializer.toJson<int>(connectCount),
+      'proxyId': serializer.toJson<String?>(proxyId),
+      'agentKeyFingerprint': serializer.toJson<String?>(agentKeyFingerprint),
     };
   }
 
@@ -8709,6 +9595,8 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
     DateTime? updatedAt,
     Value<DateTime?> lastConnectedAt = const Value.absent(),
     int? connectCount,
+    Value<String?> proxyId = const Value.absent(),
+    Value<String?> agentKeyFingerprint = const Value.absent(),
   }) => SftpConnectionRow(
     id: id ?? this.id,
     name: name ?? this.name,
@@ -8730,6 +9618,8 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
     updatedAt: updatedAt ?? this.updatedAt,
     lastConnectedAt: lastConnectedAt.present ? lastConnectedAt.value : this.lastConnectedAt,
     connectCount: connectCount ?? this.connectCount,
+    proxyId: proxyId.present ? proxyId.value : this.proxyId,
+    agentKeyFingerprint: agentKeyFingerprint.present ? agentKeyFingerprint.value : this.agentKeyFingerprint,
   );
   SftpConnectionRow copyWithCompanion(SftpConnectionsCompanion data) {
     return SftpConnectionRow(
@@ -8755,6 +9645,8 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
       updatedAt: data.updatedAt.present ? data.updatedAt.value : this.updatedAt,
       lastConnectedAt: data.lastConnectedAt.present ? data.lastConnectedAt.value : this.lastConnectedAt,
       connectCount: data.connectCount.present ? data.connectCount.value : this.connectCount,
+      proxyId: data.proxyId.present ? data.proxyId.value : this.proxyId,
+      agentKeyFingerprint: data.agentKeyFingerprint.present ? data.agentKeyFingerprint.value : this.agentKeyFingerprint,
     );
   }
 
@@ -8780,13 +9672,15 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
           ..write('createdAt: $createdAt, ')
           ..write('updatedAt: $updatedAt, ')
           ..write('lastConnectedAt: $lastConnectedAt, ')
-          ..write('connectCount: $connectCount')
+          ..write('connectCount: $connectCount, ')
+          ..write('proxyId: $proxyId, ')
+          ..write('agentKeyFingerprint: $agentKeyFingerprint')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode => Object.hash(
+  int get hashCode => Object.hashAll([
     id,
     name,
     host,
@@ -8807,7 +9701,9 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
     updatedAt,
     lastConnectedAt,
     connectCount,
-  );
+    proxyId,
+    agentKeyFingerprint,
+  ]);
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -8831,7 +9727,9 @@ class SftpConnectionRow extends DataClass implements Insertable<SftpConnectionRo
           other.createdAt == this.createdAt &&
           other.updatedAt == this.updatedAt &&
           other.lastConnectedAt == this.lastConnectedAt &&
-          other.connectCount == this.connectCount);
+          other.connectCount == this.connectCount &&
+          other.proxyId == this.proxyId &&
+          other.agentKeyFingerprint == this.agentKeyFingerprint);
 }
 
 class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
@@ -8855,6 +9753,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
   final Value<DateTime> updatedAt;
   final Value<DateTime?> lastConnectedAt;
   final Value<int> connectCount;
+  final Value<String?> proxyId;
+  final Value<String?> agentKeyFingerprint;
   final Value<int> rowid;
   const SftpConnectionsCompanion({
     this.id = const Value.absent(),
@@ -8877,6 +9777,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
     this.updatedAt = const Value.absent(),
     this.lastConnectedAt = const Value.absent(),
     this.connectCount = const Value.absent(),
+    this.proxyId = const Value.absent(),
+    this.agentKeyFingerprint = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   SftpConnectionsCompanion.insert({
@@ -8900,6 +9802,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
     required DateTime updatedAt,
     this.lastConnectedAt = const Value.absent(),
     this.connectCount = const Value.absent(),
+    this.proxyId = const Value.absent(),
+    this.agentKeyFingerprint = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        name = Value(name),
@@ -8928,6 +9832,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
     Expression<DateTime>? updatedAt,
     Expression<DateTime>? lastConnectedAt,
     Expression<int>? connectCount,
+    Expression<String>? proxyId,
+    Expression<String>? agentKeyFingerprint,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -8951,6 +9857,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
       if (updatedAt != null) 'updated_at': updatedAt,
       if (lastConnectedAt != null) 'last_connected_at': lastConnectedAt,
       if (connectCount != null) 'connect_count': connectCount,
+      if (proxyId != null) 'proxy_id': proxyId,
+      if (agentKeyFingerprint != null) 'agent_key_fingerprint': agentKeyFingerprint,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -8976,6 +9884,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
     Value<DateTime>? updatedAt,
     Value<DateTime?>? lastConnectedAt,
     Value<int>? connectCount,
+    Value<String?>? proxyId,
+    Value<String?>? agentKeyFingerprint,
     Value<int>? rowid,
   }) {
     return SftpConnectionsCompanion(
@@ -8999,6 +9909,8 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
       updatedAt: updatedAt ?? this.updatedAt,
       lastConnectedAt: lastConnectedAt ?? this.lastConnectedAt,
       connectCount: connectCount ?? this.connectCount,
+      proxyId: proxyId ?? this.proxyId,
+      agentKeyFingerprint: agentKeyFingerprint ?? this.agentKeyFingerprint,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -9066,6 +9978,12 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
     if (connectCount.present) {
       map['connect_count'] = Variable<int>(connectCount.value);
     }
+    if (proxyId.present) {
+      map['proxy_id'] = Variable<String>(proxyId.value);
+    }
+    if (agentKeyFingerprint.present) {
+      map['agent_key_fingerprint'] = Variable<String>(agentKeyFingerprint.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -9095,7 +10013,1269 @@ class SftpConnectionsCompanion extends UpdateCompanion<SftpConnectionRow> {
           ..write('updatedAt: $updatedAt, ')
           ..write('lastConnectedAt: $lastConnectedAt, ')
           ..write('connectCount: $connectCount, ')
+          ..write('proxyId: $proxyId, ')
+          ..write('agentKeyFingerprint: $agentKeyFingerprint, ')
           ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $ConnectionGroupSettingsTable extends ConnectionGroupSettings
+    with TableInfo<$ConnectionGroupSettingsTable, GroupSettingsRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ConnectionGroupSettingsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _groupIdMeta = const VerificationMeta('groupId');
+  @override
+  late final GeneratedColumn<String> groupId = GeneratedColumn<String>(
+    'group_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES connection_groups (id) ON DELETE CASCADE'),
+  );
+  static const VerificationMeta _usernameMeta = const VerificationMeta('username');
+  @override
+  late final GeneratedColumn<String> username = GeneratedColumn<String>(
+    'username',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _portMeta = const VerificationMeta('port');
+  @override
+  late final GeneratedColumn<int> port = GeneratedColumn<int>(
+    'port',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _authMethodMeta = const VerificationMeta('authMethod');
+  @override
+  late final GeneratedColumn<String> authMethod = GeneratedColumn<String>(
+    'auth_method',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _credentialIdMeta = const VerificationMeta('credentialId');
+  @override
+  late final GeneratedColumn<String> credentialId = GeneratedColumn<String>(
+    'credential_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES credentials (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _keyIdMeta = const VerificationMeta('keyId');
+  @override
+  late final GeneratedColumn<String> keyId = GeneratedColumn<String>(
+    'key_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES ssh_keys (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _jumpHostIdMeta = const VerificationMeta('jumpHostId');
+  @override
+  late final GeneratedColumn<String> jumpHostId = GeneratedColumn<String>(
+    'jump_host_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES connections (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _proxyJumpMeta = const VerificationMeta('proxyJump');
+  @override
+  late final GeneratedColumn<String> proxyJump = GeneratedColumn<String>(
+    'proxy_jump',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _proxyIdMeta = const VerificationMeta('proxyId');
+  @override
+  late final GeneratedColumn<String> proxyId = GeneratedColumn<String>(
+    'proxy_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _connectTimeoutSecondsMeta = const VerificationMeta('connectTimeoutSeconds');
+  @override
+  late final GeneratedColumn<int> connectTimeoutSeconds = GeneratedColumn<int>(
+    'connect_timeout_seconds',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _keepAliveSecondsMeta = const VerificationMeta('keepAliveSeconds');
+  @override
+  late final GeneratedColumn<int> keepAliveSeconds = GeneratedColumn<int>(
+    'keep_alive_seconds',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _compressionMeta = const VerificationMeta('compression');
+  @override
+  late final GeneratedColumn<bool> compression = GeneratedColumn<bool>(
+    'compression',
+    aliasedName,
+    true,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('CHECK ("compression" IN (0, 1))'),
+  );
+  static const VerificationMeta _terminalProfileIdMeta = const VerificationMeta('terminalProfileId');
+  @override
+  late final GeneratedColumn<String> terminalProfileId = GeneratedColumn<String>(
+    'terminal_profile_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES terminal_profiles (id) ON DELETE SET NULL'),
+  );
+  static const VerificationMeta _startupCommandMeta = const VerificationMeta('startupCommand');
+  @override
+  late final GeneratedColumn<String> startupCommand = GeneratedColumn<String>(
+    'startup_command',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _executionPolicyMeta = const VerificationMeta('executionPolicy');
+  @override
+  late final GeneratedColumn<String> executionPolicy = GeneratedColumn<String>(
+    'execution_policy',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _environmentMeta = const VerificationMeta('environment');
+  @override
+  late final GeneratedColumn<String> environment = GeneratedColumn<String>(
+    'environment',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _agentForwardingMeta = const VerificationMeta('agentForwarding');
+  @override
+  late final GeneratedColumn<String> agentForwarding = GeneratedColumn<String>(
+    'agent_forwarding',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _envVarsMeta = const VerificationMeta('envVars');
+  @override
+  late final GeneratedColumn<String> envVars = GeneratedColumn<String>(
+    'env_vars',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    groupId,
+    username,
+    port,
+    authMethod,
+    credentialId,
+    keyId,
+    jumpHostId,
+    proxyJump,
+    proxyId,
+    connectTimeoutSeconds,
+    keepAliveSeconds,
+    compression,
+    terminalProfileId,
+    startupCommand,
+    executionPolicy,
+    environment,
+    agentForwarding,
+    envVars,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'connection_group_settings';
+  @override
+  VerificationContext validateIntegrity(Insertable<GroupSettingsRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('group_id')) {
+      context.handle(_groupIdMeta, groupId.isAcceptableOrUnknown(data['group_id']!, _groupIdMeta));
+    } else if (isInserting) {
+      context.missing(_groupIdMeta);
+    }
+    if (data.containsKey('username')) {
+      context.handle(_usernameMeta, username.isAcceptableOrUnknown(data['username']!, _usernameMeta));
+    }
+    if (data.containsKey('port')) {
+      context.handle(_portMeta, port.isAcceptableOrUnknown(data['port']!, _portMeta));
+    }
+    if (data.containsKey('auth_method')) {
+      context.handle(_authMethodMeta, authMethod.isAcceptableOrUnknown(data['auth_method']!, _authMethodMeta));
+    }
+    if (data.containsKey('credential_id')) {
+      context.handle(_credentialIdMeta, credentialId.isAcceptableOrUnknown(data['credential_id']!, _credentialIdMeta));
+    }
+    if (data.containsKey('key_id')) {
+      context.handle(_keyIdMeta, keyId.isAcceptableOrUnknown(data['key_id']!, _keyIdMeta));
+    }
+    if (data.containsKey('jump_host_id')) {
+      context.handle(_jumpHostIdMeta, jumpHostId.isAcceptableOrUnknown(data['jump_host_id']!, _jumpHostIdMeta));
+    }
+    if (data.containsKey('proxy_jump')) {
+      context.handle(_proxyJumpMeta, proxyJump.isAcceptableOrUnknown(data['proxy_jump']!, _proxyJumpMeta));
+    }
+    if (data.containsKey('proxy_id')) {
+      context.handle(_proxyIdMeta, proxyId.isAcceptableOrUnknown(data['proxy_id']!, _proxyIdMeta));
+    }
+    if (data.containsKey('connect_timeout_seconds')) {
+      context.handle(
+        _connectTimeoutSecondsMeta,
+        connectTimeoutSeconds.isAcceptableOrUnknown(data['connect_timeout_seconds']!, _connectTimeoutSecondsMeta),
+      );
+    }
+    if (data.containsKey('keep_alive_seconds')) {
+      context.handle(
+        _keepAliveSecondsMeta,
+        keepAliveSeconds.isAcceptableOrUnknown(data['keep_alive_seconds']!, _keepAliveSecondsMeta),
+      );
+    }
+    if (data.containsKey('compression')) {
+      context.handle(_compressionMeta, compression.isAcceptableOrUnknown(data['compression']!, _compressionMeta));
+    }
+    if (data.containsKey('terminal_profile_id')) {
+      context.handle(
+        _terminalProfileIdMeta,
+        terminalProfileId.isAcceptableOrUnknown(data['terminal_profile_id']!, _terminalProfileIdMeta),
+      );
+    }
+    if (data.containsKey('startup_command')) {
+      context.handle(
+        _startupCommandMeta,
+        startupCommand.isAcceptableOrUnknown(data['startup_command']!, _startupCommandMeta),
+      );
+    }
+    if (data.containsKey('execution_policy')) {
+      context.handle(
+        _executionPolicyMeta,
+        executionPolicy.isAcceptableOrUnknown(data['execution_policy']!, _executionPolicyMeta),
+      );
+    }
+    if (data.containsKey('environment')) {
+      context.handle(_environmentMeta, environment.isAcceptableOrUnknown(data['environment']!, _environmentMeta));
+    }
+    if (data.containsKey('agent_forwarding')) {
+      context.handle(
+        _agentForwardingMeta,
+        agentForwarding.isAcceptableOrUnknown(data['agent_forwarding']!, _agentForwardingMeta),
+      );
+    }
+    if (data.containsKey('env_vars')) {
+      context.handle(_envVarsMeta, envVars.isAcceptableOrUnknown(data['env_vars']!, _envVarsMeta));
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {groupId};
+  @override
+  GroupSettingsRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return GroupSettingsRow(
+      groupId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}group_id'])!,
+      username: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}username']),
+      port: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}port']),
+      authMethod: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}auth_method']),
+      credentialId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}credential_id']),
+      keyId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}key_id']),
+      jumpHostId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}jump_host_id']),
+      proxyJump: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}proxy_jump']),
+      proxyId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}proxy_id']),
+      connectTimeoutSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}connect_timeout_seconds'],
+      ),
+      keepAliveSeconds: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}keep_alive_seconds'],
+      ),
+      compression: attachedDatabase.typeMapping.read(DriftSqlType.bool, data['${effectivePrefix}compression']),
+      terminalProfileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}terminal_profile_id'],
+      ),
+      startupCommand: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}startup_command']),
+      executionPolicy: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}execution_policy'],
+      ),
+      environment: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}environment']),
+      agentForwarding: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}agent_forwarding'],
+      ),
+      envVars: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}env_vars']),
+    );
+  }
+
+  @override
+  $ConnectionGroupSettingsTable createAlias(String alias) {
+    return $ConnectionGroupSettingsTable(attachedDatabase, alias);
+  }
+}
+
+class GroupSettingsRow extends DataClass implements Insertable<GroupSettingsRow> {
+  final String groupId;
+  final String? username;
+  final int? port;
+  final String? authMethod;
+  final String? credentialId;
+  final String? keyId;
+  final String? jumpHostId;
+  final String? proxyJump;
+  final String? proxyId;
+  final int? connectTimeoutSeconds;
+  final int? keepAliveSeconds;
+  final bool? compression;
+  final String? terminalProfileId;
+  final String? startupCommand;
+  final String? executionPolicy;
+  final String? environment;
+
+  /// `AgentForwarding` name.
+  final String? agentForwarding;
+
+  /// JSON array of `ConnectionEnvVar`, secret values empty.
+  final String? envVars;
+  const GroupSettingsRow({
+    required this.groupId,
+    this.username,
+    this.port,
+    this.authMethod,
+    this.credentialId,
+    this.keyId,
+    this.jumpHostId,
+    this.proxyJump,
+    this.proxyId,
+    this.connectTimeoutSeconds,
+    this.keepAliveSeconds,
+    this.compression,
+    this.terminalProfileId,
+    this.startupCommand,
+    this.executionPolicy,
+    this.environment,
+    this.agentForwarding,
+    this.envVars,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['group_id'] = Variable<String>(groupId);
+    if (!nullToAbsent || username != null) {
+      map['username'] = Variable<String>(username);
+    }
+    if (!nullToAbsent || port != null) {
+      map['port'] = Variable<int>(port);
+    }
+    if (!nullToAbsent || authMethod != null) {
+      map['auth_method'] = Variable<String>(authMethod);
+    }
+    if (!nullToAbsent || credentialId != null) {
+      map['credential_id'] = Variable<String>(credentialId);
+    }
+    if (!nullToAbsent || keyId != null) {
+      map['key_id'] = Variable<String>(keyId);
+    }
+    if (!nullToAbsent || jumpHostId != null) {
+      map['jump_host_id'] = Variable<String>(jumpHostId);
+    }
+    if (!nullToAbsent || proxyJump != null) {
+      map['proxy_jump'] = Variable<String>(proxyJump);
+    }
+    if (!nullToAbsent || proxyId != null) {
+      map['proxy_id'] = Variable<String>(proxyId);
+    }
+    if (!nullToAbsent || connectTimeoutSeconds != null) {
+      map['connect_timeout_seconds'] = Variable<int>(connectTimeoutSeconds);
+    }
+    if (!nullToAbsent || keepAliveSeconds != null) {
+      map['keep_alive_seconds'] = Variable<int>(keepAliveSeconds);
+    }
+    if (!nullToAbsent || compression != null) {
+      map['compression'] = Variable<bool>(compression);
+    }
+    if (!nullToAbsent || terminalProfileId != null) {
+      map['terminal_profile_id'] = Variable<String>(terminalProfileId);
+    }
+    if (!nullToAbsent || startupCommand != null) {
+      map['startup_command'] = Variable<String>(startupCommand);
+    }
+    if (!nullToAbsent || executionPolicy != null) {
+      map['execution_policy'] = Variable<String>(executionPolicy);
+    }
+    if (!nullToAbsent || environment != null) {
+      map['environment'] = Variable<String>(environment);
+    }
+    if (!nullToAbsent || agentForwarding != null) {
+      map['agent_forwarding'] = Variable<String>(agentForwarding);
+    }
+    if (!nullToAbsent || envVars != null) {
+      map['env_vars'] = Variable<String>(envVars);
+    }
+    return map;
+  }
+
+  ConnectionGroupSettingsCompanion toCompanion(bool nullToAbsent) {
+    return ConnectionGroupSettingsCompanion(
+      groupId: Value(groupId),
+      username: username == null && nullToAbsent ? const Value.absent() : Value(username),
+      port: port == null && nullToAbsent ? const Value.absent() : Value(port),
+      authMethod: authMethod == null && nullToAbsent ? const Value.absent() : Value(authMethod),
+      credentialId: credentialId == null && nullToAbsent ? const Value.absent() : Value(credentialId),
+      keyId: keyId == null && nullToAbsent ? const Value.absent() : Value(keyId),
+      jumpHostId: jumpHostId == null && nullToAbsent ? const Value.absent() : Value(jumpHostId),
+      proxyJump: proxyJump == null && nullToAbsent ? const Value.absent() : Value(proxyJump),
+      proxyId: proxyId == null && nullToAbsent ? const Value.absent() : Value(proxyId),
+      connectTimeoutSeconds: connectTimeoutSeconds == null && nullToAbsent
+          ? const Value.absent()
+          : Value(connectTimeoutSeconds),
+      keepAliveSeconds: keepAliveSeconds == null && nullToAbsent ? const Value.absent() : Value(keepAliveSeconds),
+      compression: compression == null && nullToAbsent ? const Value.absent() : Value(compression),
+      terminalProfileId: terminalProfileId == null && nullToAbsent ? const Value.absent() : Value(terminalProfileId),
+      startupCommand: startupCommand == null && nullToAbsent ? const Value.absent() : Value(startupCommand),
+      executionPolicy: executionPolicy == null && nullToAbsent ? const Value.absent() : Value(executionPolicy),
+      environment: environment == null && nullToAbsent ? const Value.absent() : Value(environment),
+      agentForwarding: agentForwarding == null && nullToAbsent ? const Value.absent() : Value(agentForwarding),
+      envVars: envVars == null && nullToAbsent ? const Value.absent() : Value(envVars),
+    );
+  }
+
+  factory GroupSettingsRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return GroupSettingsRow(
+      groupId: serializer.fromJson<String>(json['groupId']),
+      username: serializer.fromJson<String?>(json['username']),
+      port: serializer.fromJson<int?>(json['port']),
+      authMethod: serializer.fromJson<String?>(json['authMethod']),
+      credentialId: serializer.fromJson<String?>(json['credentialId']),
+      keyId: serializer.fromJson<String?>(json['keyId']),
+      jumpHostId: serializer.fromJson<String?>(json['jumpHostId']),
+      proxyJump: serializer.fromJson<String?>(json['proxyJump']),
+      proxyId: serializer.fromJson<String?>(json['proxyId']),
+      connectTimeoutSeconds: serializer.fromJson<int?>(json['connectTimeoutSeconds']),
+      keepAliveSeconds: serializer.fromJson<int?>(json['keepAliveSeconds']),
+      compression: serializer.fromJson<bool?>(json['compression']),
+      terminalProfileId: serializer.fromJson<String?>(json['terminalProfileId']),
+      startupCommand: serializer.fromJson<String?>(json['startupCommand']),
+      executionPolicy: serializer.fromJson<String?>(json['executionPolicy']),
+      environment: serializer.fromJson<String?>(json['environment']),
+      agentForwarding: serializer.fromJson<String?>(json['agentForwarding']),
+      envVars: serializer.fromJson<String?>(json['envVars']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'groupId': serializer.toJson<String>(groupId),
+      'username': serializer.toJson<String?>(username),
+      'port': serializer.toJson<int?>(port),
+      'authMethod': serializer.toJson<String?>(authMethod),
+      'credentialId': serializer.toJson<String?>(credentialId),
+      'keyId': serializer.toJson<String?>(keyId),
+      'jumpHostId': serializer.toJson<String?>(jumpHostId),
+      'proxyJump': serializer.toJson<String?>(proxyJump),
+      'proxyId': serializer.toJson<String?>(proxyId),
+      'connectTimeoutSeconds': serializer.toJson<int?>(connectTimeoutSeconds),
+      'keepAliveSeconds': serializer.toJson<int?>(keepAliveSeconds),
+      'compression': serializer.toJson<bool?>(compression),
+      'terminalProfileId': serializer.toJson<String?>(terminalProfileId),
+      'startupCommand': serializer.toJson<String?>(startupCommand),
+      'executionPolicy': serializer.toJson<String?>(executionPolicy),
+      'environment': serializer.toJson<String?>(environment),
+      'agentForwarding': serializer.toJson<String?>(agentForwarding),
+      'envVars': serializer.toJson<String?>(envVars),
+    };
+  }
+
+  GroupSettingsRow copyWith({
+    String? groupId,
+    Value<String?> username = const Value.absent(),
+    Value<int?> port = const Value.absent(),
+    Value<String?> authMethod = const Value.absent(),
+    Value<String?> credentialId = const Value.absent(),
+    Value<String?> keyId = const Value.absent(),
+    Value<String?> jumpHostId = const Value.absent(),
+    Value<String?> proxyJump = const Value.absent(),
+    Value<String?> proxyId = const Value.absent(),
+    Value<int?> connectTimeoutSeconds = const Value.absent(),
+    Value<int?> keepAliveSeconds = const Value.absent(),
+    Value<bool?> compression = const Value.absent(),
+    Value<String?> terminalProfileId = const Value.absent(),
+    Value<String?> startupCommand = const Value.absent(),
+    Value<String?> executionPolicy = const Value.absent(),
+    Value<String?> environment = const Value.absent(),
+    Value<String?> agentForwarding = const Value.absent(),
+    Value<String?> envVars = const Value.absent(),
+  }) => GroupSettingsRow(
+    groupId: groupId ?? this.groupId,
+    username: username.present ? username.value : this.username,
+    port: port.present ? port.value : this.port,
+    authMethod: authMethod.present ? authMethod.value : this.authMethod,
+    credentialId: credentialId.present ? credentialId.value : this.credentialId,
+    keyId: keyId.present ? keyId.value : this.keyId,
+    jumpHostId: jumpHostId.present ? jumpHostId.value : this.jumpHostId,
+    proxyJump: proxyJump.present ? proxyJump.value : this.proxyJump,
+    proxyId: proxyId.present ? proxyId.value : this.proxyId,
+    connectTimeoutSeconds: connectTimeoutSeconds.present ? connectTimeoutSeconds.value : this.connectTimeoutSeconds,
+    keepAliveSeconds: keepAliveSeconds.present ? keepAliveSeconds.value : this.keepAliveSeconds,
+    compression: compression.present ? compression.value : this.compression,
+    terminalProfileId: terminalProfileId.present ? terminalProfileId.value : this.terminalProfileId,
+    startupCommand: startupCommand.present ? startupCommand.value : this.startupCommand,
+    executionPolicy: executionPolicy.present ? executionPolicy.value : this.executionPolicy,
+    environment: environment.present ? environment.value : this.environment,
+    agentForwarding: agentForwarding.present ? agentForwarding.value : this.agentForwarding,
+    envVars: envVars.present ? envVars.value : this.envVars,
+  );
+  GroupSettingsRow copyWithCompanion(ConnectionGroupSettingsCompanion data) {
+    return GroupSettingsRow(
+      groupId: data.groupId.present ? data.groupId.value : this.groupId,
+      username: data.username.present ? data.username.value : this.username,
+      port: data.port.present ? data.port.value : this.port,
+      authMethod: data.authMethod.present ? data.authMethod.value : this.authMethod,
+      credentialId: data.credentialId.present ? data.credentialId.value : this.credentialId,
+      keyId: data.keyId.present ? data.keyId.value : this.keyId,
+      jumpHostId: data.jumpHostId.present ? data.jumpHostId.value : this.jumpHostId,
+      proxyJump: data.proxyJump.present ? data.proxyJump.value : this.proxyJump,
+      proxyId: data.proxyId.present ? data.proxyId.value : this.proxyId,
+      connectTimeoutSeconds: data.connectTimeoutSeconds.present
+          ? data.connectTimeoutSeconds.value
+          : this.connectTimeoutSeconds,
+      keepAliveSeconds: data.keepAliveSeconds.present ? data.keepAliveSeconds.value : this.keepAliveSeconds,
+      compression: data.compression.present ? data.compression.value : this.compression,
+      terminalProfileId: data.terminalProfileId.present ? data.terminalProfileId.value : this.terminalProfileId,
+      startupCommand: data.startupCommand.present ? data.startupCommand.value : this.startupCommand,
+      executionPolicy: data.executionPolicy.present ? data.executionPolicy.value : this.executionPolicy,
+      environment: data.environment.present ? data.environment.value : this.environment,
+      agentForwarding: data.agentForwarding.present ? data.agentForwarding.value : this.agentForwarding,
+      envVars: data.envVars.present ? data.envVars.value : this.envVars,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('GroupSettingsRow(')
+          ..write('groupId: $groupId, ')
+          ..write('username: $username, ')
+          ..write('port: $port, ')
+          ..write('authMethod: $authMethod, ')
+          ..write('credentialId: $credentialId, ')
+          ..write('keyId: $keyId, ')
+          ..write('jumpHostId: $jumpHostId, ')
+          ..write('proxyJump: $proxyJump, ')
+          ..write('proxyId: $proxyId, ')
+          ..write('connectTimeoutSeconds: $connectTimeoutSeconds, ')
+          ..write('keepAliveSeconds: $keepAliveSeconds, ')
+          ..write('compression: $compression, ')
+          ..write('terminalProfileId: $terminalProfileId, ')
+          ..write('startupCommand: $startupCommand, ')
+          ..write('executionPolicy: $executionPolicy, ')
+          ..write('environment: $environment, ')
+          ..write('agentForwarding: $agentForwarding, ')
+          ..write('envVars: $envVars')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    groupId,
+    username,
+    port,
+    authMethod,
+    credentialId,
+    keyId,
+    jumpHostId,
+    proxyJump,
+    proxyId,
+    connectTimeoutSeconds,
+    keepAliveSeconds,
+    compression,
+    terminalProfileId,
+    startupCommand,
+    executionPolicy,
+    environment,
+    agentForwarding,
+    envVars,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is GroupSettingsRow &&
+          other.groupId == this.groupId &&
+          other.username == this.username &&
+          other.port == this.port &&
+          other.authMethod == this.authMethod &&
+          other.credentialId == this.credentialId &&
+          other.keyId == this.keyId &&
+          other.jumpHostId == this.jumpHostId &&
+          other.proxyJump == this.proxyJump &&
+          other.proxyId == this.proxyId &&
+          other.connectTimeoutSeconds == this.connectTimeoutSeconds &&
+          other.keepAliveSeconds == this.keepAliveSeconds &&
+          other.compression == this.compression &&
+          other.terminalProfileId == this.terminalProfileId &&
+          other.startupCommand == this.startupCommand &&
+          other.executionPolicy == this.executionPolicy &&
+          other.environment == this.environment &&
+          other.agentForwarding == this.agentForwarding &&
+          other.envVars == this.envVars);
+}
+
+class ConnectionGroupSettingsCompanion extends UpdateCompanion<GroupSettingsRow> {
+  final Value<String> groupId;
+  final Value<String?> username;
+  final Value<int?> port;
+  final Value<String?> authMethod;
+  final Value<String?> credentialId;
+  final Value<String?> keyId;
+  final Value<String?> jumpHostId;
+  final Value<String?> proxyJump;
+  final Value<String?> proxyId;
+  final Value<int?> connectTimeoutSeconds;
+  final Value<int?> keepAliveSeconds;
+  final Value<bool?> compression;
+  final Value<String?> terminalProfileId;
+  final Value<String?> startupCommand;
+  final Value<String?> executionPolicy;
+  final Value<String?> environment;
+  final Value<String?> agentForwarding;
+  final Value<String?> envVars;
+  final Value<int> rowid;
+  const ConnectionGroupSettingsCompanion({
+    this.groupId = const Value.absent(),
+    this.username = const Value.absent(),
+    this.port = const Value.absent(),
+    this.authMethod = const Value.absent(),
+    this.credentialId = const Value.absent(),
+    this.keyId = const Value.absent(),
+    this.jumpHostId = const Value.absent(),
+    this.proxyJump = const Value.absent(),
+    this.proxyId = const Value.absent(),
+    this.connectTimeoutSeconds = const Value.absent(),
+    this.keepAliveSeconds = const Value.absent(),
+    this.compression = const Value.absent(),
+    this.terminalProfileId = const Value.absent(),
+    this.startupCommand = const Value.absent(),
+    this.executionPolicy = const Value.absent(),
+    this.environment = const Value.absent(),
+    this.agentForwarding = const Value.absent(),
+    this.envVars = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  ConnectionGroupSettingsCompanion.insert({
+    required String groupId,
+    this.username = const Value.absent(),
+    this.port = const Value.absent(),
+    this.authMethod = const Value.absent(),
+    this.credentialId = const Value.absent(),
+    this.keyId = const Value.absent(),
+    this.jumpHostId = const Value.absent(),
+    this.proxyJump = const Value.absent(),
+    this.proxyId = const Value.absent(),
+    this.connectTimeoutSeconds = const Value.absent(),
+    this.keepAliveSeconds = const Value.absent(),
+    this.compression = const Value.absent(),
+    this.terminalProfileId = const Value.absent(),
+    this.startupCommand = const Value.absent(),
+    this.executionPolicy = const Value.absent(),
+    this.environment = const Value.absent(),
+    this.agentForwarding = const Value.absent(),
+    this.envVars = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : groupId = Value(groupId);
+  static Insertable<GroupSettingsRow> custom({
+    Expression<String>? groupId,
+    Expression<String>? username,
+    Expression<int>? port,
+    Expression<String>? authMethod,
+    Expression<String>? credentialId,
+    Expression<String>? keyId,
+    Expression<String>? jumpHostId,
+    Expression<String>? proxyJump,
+    Expression<String>? proxyId,
+    Expression<int>? connectTimeoutSeconds,
+    Expression<int>? keepAliveSeconds,
+    Expression<bool>? compression,
+    Expression<String>? terminalProfileId,
+    Expression<String>? startupCommand,
+    Expression<String>? executionPolicy,
+    Expression<String>? environment,
+    Expression<String>? agentForwarding,
+    Expression<String>? envVars,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (groupId != null) 'group_id': groupId,
+      if (username != null) 'username': username,
+      if (port != null) 'port': port,
+      if (authMethod != null) 'auth_method': authMethod,
+      if (credentialId != null) 'credential_id': credentialId,
+      if (keyId != null) 'key_id': keyId,
+      if (jumpHostId != null) 'jump_host_id': jumpHostId,
+      if (proxyJump != null) 'proxy_jump': proxyJump,
+      if (proxyId != null) 'proxy_id': proxyId,
+      if (connectTimeoutSeconds != null) 'connect_timeout_seconds': connectTimeoutSeconds,
+      if (keepAliveSeconds != null) 'keep_alive_seconds': keepAliveSeconds,
+      if (compression != null) 'compression': compression,
+      if (terminalProfileId != null) 'terminal_profile_id': terminalProfileId,
+      if (startupCommand != null) 'startup_command': startupCommand,
+      if (executionPolicy != null) 'execution_policy': executionPolicy,
+      if (environment != null) 'environment': environment,
+      if (agentForwarding != null) 'agent_forwarding': agentForwarding,
+      if (envVars != null) 'env_vars': envVars,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  ConnectionGroupSettingsCompanion copyWith({
+    Value<String>? groupId,
+    Value<String?>? username,
+    Value<int?>? port,
+    Value<String?>? authMethod,
+    Value<String?>? credentialId,
+    Value<String?>? keyId,
+    Value<String?>? jumpHostId,
+    Value<String?>? proxyJump,
+    Value<String?>? proxyId,
+    Value<int?>? connectTimeoutSeconds,
+    Value<int?>? keepAliveSeconds,
+    Value<bool?>? compression,
+    Value<String?>? terminalProfileId,
+    Value<String?>? startupCommand,
+    Value<String?>? executionPolicy,
+    Value<String?>? environment,
+    Value<String?>? agentForwarding,
+    Value<String?>? envVars,
+    Value<int>? rowid,
+  }) {
+    return ConnectionGroupSettingsCompanion(
+      groupId: groupId ?? this.groupId,
+      username: username ?? this.username,
+      port: port ?? this.port,
+      authMethod: authMethod ?? this.authMethod,
+      credentialId: credentialId ?? this.credentialId,
+      keyId: keyId ?? this.keyId,
+      jumpHostId: jumpHostId ?? this.jumpHostId,
+      proxyJump: proxyJump ?? this.proxyJump,
+      proxyId: proxyId ?? this.proxyId,
+      connectTimeoutSeconds: connectTimeoutSeconds ?? this.connectTimeoutSeconds,
+      keepAliveSeconds: keepAliveSeconds ?? this.keepAliveSeconds,
+      compression: compression ?? this.compression,
+      terminalProfileId: terminalProfileId ?? this.terminalProfileId,
+      startupCommand: startupCommand ?? this.startupCommand,
+      executionPolicy: executionPolicy ?? this.executionPolicy,
+      environment: environment ?? this.environment,
+      agentForwarding: agentForwarding ?? this.agentForwarding,
+      envVars: envVars ?? this.envVars,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (groupId.present) {
+      map['group_id'] = Variable<String>(groupId.value);
+    }
+    if (username.present) {
+      map['username'] = Variable<String>(username.value);
+    }
+    if (port.present) {
+      map['port'] = Variable<int>(port.value);
+    }
+    if (authMethod.present) {
+      map['auth_method'] = Variable<String>(authMethod.value);
+    }
+    if (credentialId.present) {
+      map['credential_id'] = Variable<String>(credentialId.value);
+    }
+    if (keyId.present) {
+      map['key_id'] = Variable<String>(keyId.value);
+    }
+    if (jumpHostId.present) {
+      map['jump_host_id'] = Variable<String>(jumpHostId.value);
+    }
+    if (proxyJump.present) {
+      map['proxy_jump'] = Variable<String>(proxyJump.value);
+    }
+    if (proxyId.present) {
+      map['proxy_id'] = Variable<String>(proxyId.value);
+    }
+    if (connectTimeoutSeconds.present) {
+      map['connect_timeout_seconds'] = Variable<int>(connectTimeoutSeconds.value);
+    }
+    if (keepAliveSeconds.present) {
+      map['keep_alive_seconds'] = Variable<int>(keepAliveSeconds.value);
+    }
+    if (compression.present) {
+      map['compression'] = Variable<bool>(compression.value);
+    }
+    if (terminalProfileId.present) {
+      map['terminal_profile_id'] = Variable<String>(terminalProfileId.value);
+    }
+    if (startupCommand.present) {
+      map['startup_command'] = Variable<String>(startupCommand.value);
+    }
+    if (executionPolicy.present) {
+      map['execution_policy'] = Variable<String>(executionPolicy.value);
+    }
+    if (environment.present) {
+      map['environment'] = Variable<String>(environment.value);
+    }
+    if (agentForwarding.present) {
+      map['agent_forwarding'] = Variable<String>(agentForwarding.value);
+    }
+    if (envVars.present) {
+      map['env_vars'] = Variable<String>(envVars.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ConnectionGroupSettingsCompanion(')
+          ..write('groupId: $groupId, ')
+          ..write('username: $username, ')
+          ..write('port: $port, ')
+          ..write('authMethod: $authMethod, ')
+          ..write('credentialId: $credentialId, ')
+          ..write('keyId: $keyId, ')
+          ..write('jumpHostId: $jumpHostId, ')
+          ..write('proxyJump: $proxyJump, ')
+          ..write('proxyId: $proxyId, ')
+          ..write('connectTimeoutSeconds: $connectTimeoutSeconds, ')
+          ..write('keepAliveSeconds: $keepAliveSeconds, ')
+          ..write('compression: $compression, ')
+          ..write('terminalProfileId: $terminalProfileId, ')
+          ..write('startupCommand: $startupCommand, ')
+          ..write('executionPolicy: $executionPolicy, ')
+          ..write('environment: $environment, ')
+          ..write('agentForwarding: $agentForwarding, ')
+          ..write('envVars: $envVars, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $CommandHistoryTable extends CommandHistory with TableInfo<$CommandHistoryTable, CommandHistoryRow> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $CommandHistoryTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    hasAutoIncrement: true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('PRIMARY KEY AUTOINCREMENT'),
+  );
+  static const VerificationMeta _connectionIdMeta = const VerificationMeta('connectionId');
+  @override
+  late final GeneratedColumn<String> connectionId = GeneratedColumn<String>(
+    'connection_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES connections (id) ON DELETE CASCADE'),
+  );
+  static const VerificationMeta _digestMeta = const VerificationMeta('digest');
+  @override
+  late final GeneratedColumn<String> digest = GeneratedColumn<String>(
+    'digest',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _sealedMeta = const VerificationMeta('sealed');
+  @override
+  late final GeneratedColumn<Uint8List> sealed = GeneratedColumn<Uint8List>(
+    'sealed',
+    aliasedName,
+    false,
+    type: DriftSqlType.blob,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _useCountMeta = const VerificationMeta('useCount');
+  @override
+  late final GeneratedColumn<int> useCount = GeneratedColumn<int>(
+    'use_count',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+    defaultValue: const Constant(1),
+  );
+  static const VerificationMeta _firstUsedAtMeta = const VerificationMeta('firstUsedAt');
+  @override
+  late final GeneratedColumn<DateTime> firstUsedAt = GeneratedColumn<DateTime>(
+    'first_used_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lastUsedAtMeta = const VerificationMeta('lastUsedAt');
+  @override
+  late final GeneratedColumn<DateTime> lastUsedAt = GeneratedColumn<DateTime>(
+    'last_used_at',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [id, connectionId, digest, sealed, useCount, firstUsedAt, lastUsedAt];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'command_history';
+  @override
+  VerificationContext validateIntegrity(Insertable<CommandHistoryRow> instance, {bool isInserting = false}) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('connection_id')) {
+      context.handle(_connectionIdMeta, connectionId.isAcceptableOrUnknown(data['connection_id']!, _connectionIdMeta));
+    } else if (isInserting) {
+      context.missing(_connectionIdMeta);
+    }
+    if (data.containsKey('digest')) {
+      context.handle(_digestMeta, digest.isAcceptableOrUnknown(data['digest']!, _digestMeta));
+    } else if (isInserting) {
+      context.missing(_digestMeta);
+    }
+    if (data.containsKey('sealed')) {
+      context.handle(_sealedMeta, sealed.isAcceptableOrUnknown(data['sealed']!, _sealedMeta));
+    } else if (isInserting) {
+      context.missing(_sealedMeta);
+    }
+    if (data.containsKey('use_count')) {
+      context.handle(_useCountMeta, useCount.isAcceptableOrUnknown(data['use_count']!, _useCountMeta));
+    }
+    if (data.containsKey('first_used_at')) {
+      context.handle(_firstUsedAtMeta, firstUsedAt.isAcceptableOrUnknown(data['first_used_at']!, _firstUsedAtMeta));
+    } else if (isInserting) {
+      context.missing(_firstUsedAtMeta);
+    }
+    if (data.containsKey('last_used_at')) {
+      context.handle(_lastUsedAtMeta, lastUsedAt.isAcceptableOrUnknown(data['last_used_at']!, _lastUsedAtMeta));
+    } else if (isInserting) {
+      context.missing(_lastUsedAtMeta);
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {connectionId, digest},
+  ];
+  @override
+  CommandHistoryRow map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return CommandHistoryRow(
+      id: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}id'])!,
+      connectionId: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}connection_id'])!,
+      digest: attachedDatabase.typeMapping.read(DriftSqlType.string, data['${effectivePrefix}digest'])!,
+      sealed: attachedDatabase.typeMapping.read(DriftSqlType.blob, data['${effectivePrefix}sealed'])!,
+      useCount: attachedDatabase.typeMapping.read(DriftSqlType.int, data['${effectivePrefix}use_count'])!,
+      firstUsedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}first_used_at'])!,
+      lastUsedAt: attachedDatabase.typeMapping.read(DriftSqlType.dateTime, data['${effectivePrefix}last_used_at'])!,
+    );
+  }
+
+  @override
+  $CommandHistoryTable createAlias(String alias) {
+    return $CommandHistoryTable(attachedDatabase, alias);
+  }
+}
+
+class CommandHistoryRow extends DataClass implements Insertable<CommandHistoryRow> {
+  final int id;
+  final String connectionId;
+  final String digest;
+  final Uint8List sealed;
+  final int useCount;
+  final DateTime firstUsedAt;
+  final DateTime lastUsedAt;
+  const CommandHistoryRow({
+    required this.id,
+    required this.connectionId,
+    required this.digest,
+    required this.sealed,
+    required this.useCount,
+    required this.firstUsedAt,
+    required this.lastUsedAt,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['connection_id'] = Variable<String>(connectionId);
+    map['digest'] = Variable<String>(digest);
+    map['sealed'] = Variable<Uint8List>(sealed);
+    map['use_count'] = Variable<int>(useCount);
+    map['first_used_at'] = Variable<DateTime>(firstUsedAt);
+    map['last_used_at'] = Variable<DateTime>(lastUsedAt);
+    return map;
+  }
+
+  CommandHistoryCompanion toCompanion(bool nullToAbsent) {
+    return CommandHistoryCompanion(
+      id: Value(id),
+      connectionId: Value(connectionId),
+      digest: Value(digest),
+      sealed: Value(sealed),
+      useCount: Value(useCount),
+      firstUsedAt: Value(firstUsedAt),
+      lastUsedAt: Value(lastUsedAt),
+    );
+  }
+
+  factory CommandHistoryRow.fromJson(Map<String, dynamic> json, {ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return CommandHistoryRow(
+      id: serializer.fromJson<int>(json['id']),
+      connectionId: serializer.fromJson<String>(json['connectionId']),
+      digest: serializer.fromJson<String>(json['digest']),
+      sealed: serializer.fromJson<Uint8List>(json['sealed']),
+      useCount: serializer.fromJson<int>(json['useCount']),
+      firstUsedAt: serializer.fromJson<DateTime>(json['firstUsedAt']),
+      lastUsedAt: serializer.fromJson<DateTime>(json['lastUsedAt']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'connectionId': serializer.toJson<String>(connectionId),
+      'digest': serializer.toJson<String>(digest),
+      'sealed': serializer.toJson<Uint8List>(sealed),
+      'useCount': serializer.toJson<int>(useCount),
+      'firstUsedAt': serializer.toJson<DateTime>(firstUsedAt),
+      'lastUsedAt': serializer.toJson<DateTime>(lastUsedAt),
+    };
+  }
+
+  CommandHistoryRow copyWith({
+    int? id,
+    String? connectionId,
+    String? digest,
+    Uint8List? sealed,
+    int? useCount,
+    DateTime? firstUsedAt,
+    DateTime? lastUsedAt,
+  }) => CommandHistoryRow(
+    id: id ?? this.id,
+    connectionId: connectionId ?? this.connectionId,
+    digest: digest ?? this.digest,
+    sealed: sealed ?? this.sealed,
+    useCount: useCount ?? this.useCount,
+    firstUsedAt: firstUsedAt ?? this.firstUsedAt,
+    lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+  );
+  CommandHistoryRow copyWithCompanion(CommandHistoryCompanion data) {
+    return CommandHistoryRow(
+      id: data.id.present ? data.id.value : this.id,
+      connectionId: data.connectionId.present ? data.connectionId.value : this.connectionId,
+      digest: data.digest.present ? data.digest.value : this.digest,
+      sealed: data.sealed.present ? data.sealed.value : this.sealed,
+      useCount: data.useCount.present ? data.useCount.value : this.useCount,
+      firstUsedAt: data.firstUsedAt.present ? data.firstUsedAt.value : this.firstUsedAt,
+      lastUsedAt: data.lastUsedAt.present ? data.lastUsedAt.value : this.lastUsedAt,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CommandHistoryRow(')
+          ..write('id: $id, ')
+          ..write('connectionId: $connectionId, ')
+          ..write('digest: $digest, ')
+          ..write('sealed: $sealed, ')
+          ..write('useCount: $useCount, ')
+          ..write('firstUsedAt: $firstUsedAt, ')
+          ..write('lastUsedAt: $lastUsedAt')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(id, connectionId, digest, $driftBlobEquality.hash(sealed), useCount, firstUsedAt, lastUsedAt);
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is CommandHistoryRow &&
+          other.id == this.id &&
+          other.connectionId == this.connectionId &&
+          other.digest == this.digest &&
+          $driftBlobEquality.equals(other.sealed, this.sealed) &&
+          other.useCount == this.useCount &&
+          other.firstUsedAt == this.firstUsedAt &&
+          other.lastUsedAt == this.lastUsedAt);
+}
+
+class CommandHistoryCompanion extends UpdateCompanion<CommandHistoryRow> {
+  final Value<int> id;
+  final Value<String> connectionId;
+  final Value<String> digest;
+  final Value<Uint8List> sealed;
+  final Value<int> useCount;
+  final Value<DateTime> firstUsedAt;
+  final Value<DateTime> lastUsedAt;
+  const CommandHistoryCompanion({
+    this.id = const Value.absent(),
+    this.connectionId = const Value.absent(),
+    this.digest = const Value.absent(),
+    this.sealed = const Value.absent(),
+    this.useCount = const Value.absent(),
+    this.firstUsedAt = const Value.absent(),
+    this.lastUsedAt = const Value.absent(),
+  });
+  CommandHistoryCompanion.insert({
+    this.id = const Value.absent(),
+    required String connectionId,
+    required String digest,
+    required Uint8List sealed,
+    this.useCount = const Value.absent(),
+    required DateTime firstUsedAt,
+    required DateTime lastUsedAt,
+  }) : connectionId = Value(connectionId),
+       digest = Value(digest),
+       sealed = Value(sealed),
+       firstUsedAt = Value(firstUsedAt),
+       lastUsedAt = Value(lastUsedAt);
+  static Insertable<CommandHistoryRow> custom({
+    Expression<int>? id,
+    Expression<String>? connectionId,
+    Expression<String>? digest,
+    Expression<Uint8List>? sealed,
+    Expression<int>? useCount,
+    Expression<DateTime>? firstUsedAt,
+    Expression<DateTime>? lastUsedAt,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (connectionId != null) 'connection_id': connectionId,
+      if (digest != null) 'digest': digest,
+      if (sealed != null) 'sealed': sealed,
+      if (useCount != null) 'use_count': useCount,
+      if (firstUsedAt != null) 'first_used_at': firstUsedAt,
+      if (lastUsedAt != null) 'last_used_at': lastUsedAt,
+    });
+  }
+
+  CommandHistoryCompanion copyWith({
+    Value<int>? id,
+    Value<String>? connectionId,
+    Value<String>? digest,
+    Value<Uint8List>? sealed,
+    Value<int>? useCount,
+    Value<DateTime>? firstUsedAt,
+    Value<DateTime>? lastUsedAt,
+  }) {
+    return CommandHistoryCompanion(
+      id: id ?? this.id,
+      connectionId: connectionId ?? this.connectionId,
+      digest: digest ?? this.digest,
+      sealed: sealed ?? this.sealed,
+      useCount: useCount ?? this.useCount,
+      firstUsedAt: firstUsedAt ?? this.firstUsedAt,
+      lastUsedAt: lastUsedAt ?? this.lastUsedAt,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (connectionId.present) {
+      map['connection_id'] = Variable<String>(connectionId.value);
+    }
+    if (digest.present) {
+      map['digest'] = Variable<String>(digest.value);
+    }
+    if (sealed.present) {
+      map['sealed'] = Variable<Uint8List>(sealed.value);
+    }
+    if (useCount.present) {
+      map['use_count'] = Variable<int>(useCount.value);
+    }
+    if (firstUsedAt.present) {
+      map['first_used_at'] = Variable<DateTime>(firstUsedAt.value);
+    }
+    if (lastUsedAt.present) {
+      map['last_used_at'] = Variable<DateTime>(lastUsedAt.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('CommandHistoryCompanion(')
+          ..write('id: $id, ')
+          ..write('connectionId: $connectionId, ')
+          ..write('digest: $digest, ')
+          ..write('sealed: $sealed, ')
+          ..write('useCount: $useCount, ')
+          ..write('firstUsedAt: $firstUsedAt, ')
+          ..write('lastUsedAt: $lastUsedAt')
           ..write(')'))
         .toString();
   }
@@ -9108,6 +11288,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $CredentialsTable credentials = $CredentialsTable(this);
   late final $SshKeysTable sshKeys = $SshKeysTable(this);
   late final $TerminalProfilesTable terminalProfiles = $TerminalProfilesTable(this);
+  late final $NetworkProxiesTable networkProxies = $NetworkProxiesTable(this);
   late final $ConnectionsTable connections = $ConnectionsTable(this);
   late final $KnownHostsTable knownHosts = $KnownHostsTable(this);
   late final $SessionHistoryTable sessionHistory = $SessionHistoryTable(this);
@@ -9120,6 +11301,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
   late final $MetricSamplesTable metricSamples = $MetricSamplesTable(this);
   late final $EndpointsTable endpoints = $EndpointsTable(this);
   late final $SftpConnectionsTable sftpConnections = $SftpConnectionsTable(this);
+  late final $ConnectionGroupSettingsTable connectionGroupSettings = $ConnectionGroupSettingsTable(this);
+  late final $CommandHistoryTable commandHistory = $CommandHistoryTable(this);
   late final Index idxGroupsParent = Index(
     'idx_groups_parent',
     'CREATE INDEX idx_groups_parent ON connection_groups (parent_id)',
@@ -9182,6 +11365,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     'idx_sftp_connections_group',
     'CREATE INDEX idx_sftp_connections_group ON sftp_connections (group_id)',
   );
+  late final Index idxCommandHistoryConnection = Index(
+    'idx_command_history_connection',
+    'CREATE INDEX idx_command_history_connection ON command_history (connection_id, last_used_at)',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables => allSchemaEntities.whereType<TableInfo<Table, Object?>>();
   @override
@@ -9190,6 +11377,7 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     credentials,
     sshKeys,
     terminalProfiles,
+    networkProxies,
     connections,
     knownHosts,
     sessionHistory,
@@ -9202,6 +11390,8 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     metricSamples,
     endpoints,
     sftpConnections,
+    connectionGroupSettings,
+    commandHistory,
     idxGroupsParent,
     idxConnectionsGroup,
     idxConnectionsFavorite,
@@ -9222,12 +11412,17 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     idxMetricsAt,
     idxEndpointsGroup,
     idxSftpConnectionsGroup,
+    idxCommandHistoryConnection,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
     WritePropagation(
       on: TableUpdateQuery.onTableName('connection_groups', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('connection_groups', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('credentials', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('network_proxies', kind: UpdateKind.update)],
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName('connection_groups', limitUpdateKind: UpdateKind.delete),
@@ -9247,6 +11442,10 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connections', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('network_proxies', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('connections', kind: UpdateKind.update)],
     ),
     WritePropagation(
@@ -9300,6 +11499,38 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('network_proxies', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('connection_groups', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connection_group_settings', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('credentials', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('ssh_keys', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('network_proxies', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('terminal_profiles', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
+      result: [TableUpdate('command_history', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -9378,6 +11609,23 @@ final class $$ConnectionGroupsTableReferences
     ).filter((f) => f.groupId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$ConnectionGroupSettingsTable, List<GroupSettingsRow>> _connectionGroupSettingsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.connectionGroupSettings,
+    aliasName: 'connection_groups__id__connection_group_settings__group_id',
+  );
+
+  $$ConnectionGroupSettingsTableProcessedTableManager get connectionGroupSettingsRefs {
+    final manager = $$ConnectionGroupSettingsTableTableManager(
+      $_db,
+      $_db.connectionGroupSettings,
+    ).filter((f) => f.groupId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionGroupSettingsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
 }
@@ -9463,6 +11711,26 @@ class $$ConnectionGroupsTableFilterComposer extends Composer<_$AppDatabase, $Con
           $$SftpConnectionsTableFilterComposer(
             $db: $db,
             $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> connectionGroupSettingsRefs(
+    Expression<bool> Function($$ConnectionGroupSettingsTableFilterComposer f) f,
+  ) {
+    final $$ConnectionGroupSettingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.groupId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -9599,6 +11867,26 @@ class $$ConnectionGroupsTableAnnotationComposer extends Composer<_$AppDatabase, 
     );
     return f(composer);
   }
+
+  Expression<T> connectionGroupSettingsRefs<T extends Object>(
+    Expression<T> Function($$ConnectionGroupSettingsTableAnnotationComposer a) f,
+  ) {
+    final $$ConnectionGroupSettingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.groupId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ConnectionGroupsTableTableManager
@@ -9614,7 +11902,13 @@ class $$ConnectionGroupsTableTableManager
           $$ConnectionGroupsTableUpdateCompanionBuilder,
           (ConnectionGroupRow, $$ConnectionGroupsTableReferences),
           ConnectionGroupRow,
-          PrefetchHooks Function({bool parentId, bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
+          PrefetchHooks Function({
+            bool parentId,
+            bool connectionsRefs,
+            bool endpointsRefs,
+            bool sftpConnectionsRefs,
+            bool connectionGroupSettingsRefs,
+          })
         > {
   $$ConnectionGroupsTableTableManager(_$AppDatabase db, $ConnectionGroupsTable table)
     : super(
@@ -9665,13 +11959,20 @@ class $$ConnectionGroupsTableTableManager
               )
               .toList(),
           prefetchHooksCallback:
-              ({parentId = false, connectionsRefs = false, endpointsRefs = false, sftpConnectionsRefs = false}) {
+              ({
+                parentId = false,
+                connectionsRefs = false,
+                endpointsRefs = false,
+                sftpConnectionsRefs = false,
+                connectionGroupSettingsRefs = false,
+              }) {
                 return PrefetchHooks(
                   db: db,
                   explicitlyWatchedTables: [
                     if (connectionsRefs) db.connections,
                     if (endpointsRefs) db.endpoints,
                     if (sftpConnectionsRefs) db.sftpConnections,
+                    if (connectionGroupSettingsRefs) db.connectionGroupSettings,
                   ],
                   addJoins:
                       <
@@ -9747,6 +12048,21 @@ class $$ConnectionGroupsTableTableManager
                           referencedColumn: 'group_id',
                           typedResults: items,
                         ),
+                      if (connectionGroupSettingsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionGroupRow,
+                          $ConnectionGroupsTable,
+                          GroupSettingsRow,
+                          $ConnectionGroupSettingsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionGroupsTableReferences._connectionGroupSettingsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionGroupsTableReferences(db, table, p0).connectionGroupSettingsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'group_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -9767,7 +12083,13 @@ typedef $$ConnectionGroupsTableProcessedTableManager =
       $$ConnectionGroupsTableUpdateCompanionBuilder,
       (ConnectionGroupRow, $$ConnectionGroupsTableReferences),
       ConnectionGroupRow,
-      PrefetchHooks Function({bool parentId, bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
+      PrefetchHooks Function({
+        bool parentId,
+        bool connectionsRefs,
+        bool endpointsRefs,
+        bool sftpConnectionsRefs,
+        bool connectionGroupSettingsRefs,
+      })
     >;
 typedef $$CredentialsTableCreateCompanionBuilder = CredentialsCompanion Function({
   required String id,
@@ -9792,6 +12114,19 @@ typedef $$CredentialsTableUpdateCompanionBuilder = CredentialsCompanion Function
 
 final class $$CredentialsTableReferences extends BaseReferences<_$AppDatabase, $CredentialsTable, CredentialRow> {
   $$CredentialsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static MultiTypedResultKey<$NetworkProxiesTable, List<NetworkProxyRow>> _networkProxiesRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(db.networkProxies, aliasName: 'credentials__id__network_proxies__credential_id');
+
+  $$NetworkProxiesTableProcessedTableManager get networkProxiesRefs {
+    final manager = $$NetworkProxiesTableTableManager(
+      $_db,
+      $_db.networkProxies,
+    ).filter((f) => f.credentialId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_networkProxiesRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
 
   static MultiTypedResultKey<$ConnectionsTable, List<ConnectionRow>> _connectionsRefsTable(_$AppDatabase db) =>
       MultiTypedResultKey.fromTable(db.connections, aliasName: 'credentials__id__connections__credential_id');
@@ -9832,6 +12167,23 @@ final class $$CredentialsTableReferences extends BaseReferences<_$AppDatabase, $
     final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
+
+  static MultiTypedResultKey<$ConnectionGroupSettingsTable, List<GroupSettingsRow>> _connectionGroupSettingsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.connectionGroupSettings,
+    aliasName: 'credentials__id__connection_group_settings__credential_id',
+  );
+
+  $$ConnectionGroupSettingsTableProcessedTableManager get connectionGroupSettingsRefs {
+    final manager = $$ConnectionGroupSettingsTableTableManager(
+      $_db,
+      $_db.connectionGroupSettings,
+    ).filter((f) => f.credentialId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionGroupSettingsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
 }
 
 class $$CredentialsTableFilterComposer extends Composer<_$AppDatabase, $CredentialsTable> {
@@ -9861,6 +12213,24 @@ class $$CredentialsTableFilterComposer extends Composer<_$AppDatabase, $Credenti
 
   ColumnFilters<DateTime> get lastUsedAt =>
       $composableBuilder(column: $table.lastUsedAt, builder: (column) => ColumnFilters(column));
+
+  Expression<bool> networkProxiesRefs(Expression<bool> Function($$NetworkProxiesTableFilterComposer f) f) {
+    final $$NetworkProxiesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.credentialId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableFilterComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 
   Expression<bool> connectionsRefs(Expression<bool> Function($$ConnectionsTableFilterComposer f) f) {
     final $$ConnectionsTableFilterComposer composer = $composerBuilder(
@@ -9908,6 +12278,26 @@ class $$CredentialsTableFilterComposer extends Composer<_$AppDatabase, $Credenti
           $$SftpConnectionsTableFilterComposer(
             $db: $db,
             $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> connectionGroupSettingsRefs(
+    Expression<bool> Function($$ConnectionGroupSettingsTableFilterComposer f) f,
+  ) {
+    final $$ConnectionGroupSettingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.credentialId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -9969,6 +12359,26 @@ class $$CredentialsTableAnnotationComposer extends Composer<_$AppDatabase, $Cred
   GeneratedColumn<DateTime> get lastUsedAt =>
       $composableBuilder(column: $table.lastUsedAt, builder: (column) => column);
 
+  Expression<T> networkProxiesRefs<T extends Object>(
+    Expression<T> Function($$NetworkProxiesTableAnnotationComposer a) f,
+  ) {
+    final $$NetworkProxiesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.credentialId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
   Expression<T> connectionsRefs<T extends Object>(Expression<T> Function($$ConnectionsTableAnnotationComposer a) f) {
     final $$ConnectionsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -10024,6 +12434,26 @@ class $$CredentialsTableAnnotationComposer extends Composer<_$AppDatabase, $Cred
     );
     return f(composer);
   }
+
+  Expression<T> connectionGroupSettingsRefs<T extends Object>(
+    Expression<T> Function($$ConnectionGroupSettingsTableAnnotationComposer a) f,
+  ) {
+    final $$ConnectionGroupSettingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.credentialId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$CredentialsTableTableManager
@@ -10039,7 +12469,13 @@ class $$CredentialsTableTableManager
           $$CredentialsTableUpdateCompanionBuilder,
           (CredentialRow, $$CredentialsTableReferences),
           CredentialRow,
-          PrefetchHooks Function({bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
+          PrefetchHooks Function({
+            bool networkProxiesRefs,
+            bool connectionsRefs,
+            bool endpointsRefs,
+            bool sftpConnectionsRefs,
+            bool connectionGroupSettingsRefs,
+          })
         > {
   $$CredentialsTableTableManager(_$AppDatabase db, $CredentialsTable table)
     : super(
@@ -10095,58 +12531,103 @@ class $$CredentialsTableTableManager
                     (e.readTable<$CredentialsTable, CredentialRow>(table), $$CredentialsTableReferences(db, table, e)),
               )
               .toList(),
-          prefetchHooksCallback: ({connectionsRefs = false, endpointsRefs = false, sftpConnectionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [
-                if (connectionsRefs) db.connections,
-                if (endpointsRefs) db.endpoints,
-                if (sftpConnectionsRefs) db.sftpConnections,
-              ],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (connectionsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      CredentialRow,
-                      $CredentialsTable,
-                      ConnectionRow,
-                      $ConnectionsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CredentialsTableReferences._connectionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$CredentialsTableReferences(db, table, p0).connectionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'credential_id',
-                      typedResults: items,
-                    ),
-                  if (endpointsRefs)
-                    await $_getPrefetchedDataByColumns<CredentialRow, $CredentialsTable, EndpointRow, $EndpointsTable>(
-                      currentTable: table,
-                      referencedTable: $$CredentialsTableReferences._endpointsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$CredentialsTableReferences(db, table, p0).endpointsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'credential_id',
-                      typedResults: items,
-                    ),
-                  if (sftpConnectionsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      CredentialRow,
-                      $CredentialsTable,
-                      SftpConnectionRow,
-                      $SftpConnectionsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$CredentialsTableReferences._sftpConnectionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$CredentialsTableReferences(db, table, p0).sftpConnectionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'credential_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({
+                networkProxiesRefs = false,
+                connectionsRefs = false,
+                endpointsRefs = false,
+                sftpConnectionsRefs = false,
+                connectionGroupSettingsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (networkProxiesRefs) db.networkProxies,
+                    if (connectionsRefs) db.connections,
+                    if (endpointsRefs) db.endpoints,
+                    if (sftpConnectionsRefs) db.sftpConnections,
+                    if (connectionGroupSettingsRefs) db.connectionGroupSettings,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (networkProxiesRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CredentialRow,
+                          $CredentialsTable,
+                          NetworkProxyRow,
+                          $NetworkProxiesTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CredentialsTableReferences._networkProxiesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CredentialsTableReferences(db, table, p0).networkProxiesRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'credential_id',
+                          typedResults: items,
+                        ),
+                      if (connectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CredentialRow,
+                          $CredentialsTable,
+                          ConnectionRow,
+                          $ConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CredentialsTableReferences._connectionsRefsTable(db),
+                          managerFromTypedResult: (p0) => $$CredentialsTableReferences(db, table, p0).connectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'credential_id',
+                          typedResults: items,
+                        ),
+                      if (endpointsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CredentialRow,
+                          $CredentialsTable,
+                          EndpointRow,
+                          $EndpointsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CredentialsTableReferences._endpointsRefsTable(db),
+                          managerFromTypedResult: (p0) => $$CredentialsTableReferences(db, table, p0).endpointsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'credential_id',
+                          typedResults: items,
+                        ),
+                      if (sftpConnectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CredentialRow,
+                          $CredentialsTable,
+                          SftpConnectionRow,
+                          $SftpConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CredentialsTableReferences._sftpConnectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CredentialsTableReferences(db, table, p0).sftpConnectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'credential_id',
+                          typedResults: items,
+                        ),
+                      if (connectionGroupSettingsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          CredentialRow,
+                          $CredentialsTable,
+                          GroupSettingsRow,
+                          $ConnectionGroupSettingsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$CredentialsTableReferences._connectionGroupSettingsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$CredentialsTableReferences(db, table, p0).connectionGroupSettingsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'credential_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -10163,7 +12644,13 @@ typedef $$CredentialsTableProcessedTableManager =
       $$CredentialsTableUpdateCompanionBuilder,
       (CredentialRow, $$CredentialsTableReferences),
       CredentialRow,
-      PrefetchHooks Function({bool connectionsRefs, bool endpointsRefs, bool sftpConnectionsRefs})
+      PrefetchHooks Function({
+        bool networkProxiesRefs,
+        bool connectionsRefs,
+        bool endpointsRefs,
+        bool sftpConnectionsRefs,
+        bool connectionGroupSettingsRefs,
+      })
     >;
 typedef $$SshKeysTableCreateCompanionBuilder = SshKeysCompanion Function({
   required String id,
@@ -10179,6 +12666,8 @@ typedef $$SshKeysTableCreateCompanionBuilder = SshKeysCompanion Function({
   required DateTime createdAt,
   required DateTime updatedAt,
   Value<DateTime?> lastUsedAt,
+  Value<String?> certificate,
+  Value<String?> certificatePath,
   Value<int> rowid,
 });
 typedef $$SshKeysTableUpdateCompanionBuilder = SshKeysCompanion Function({
@@ -10195,6 +12684,8 @@ typedef $$SshKeysTableUpdateCompanionBuilder = SshKeysCompanion Function({
   Value<DateTime> createdAt,
   Value<DateTime> updatedAt,
   Value<DateTime?> lastUsedAt,
+  Value<String?> certificate,
+  Value<String?> certificatePath,
   Value<int> rowid,
 });
 
@@ -10225,6 +12716,23 @@ final class $$SshKeysTableReferences extends BaseReferences<_$AppDatabase, $SshK
     ).filter((f) => f.keyId.id.sqlEquals($_itemColumn<String>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$ConnectionGroupSettingsTable, List<GroupSettingsRow>> _connectionGroupSettingsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.connectionGroupSettings,
+    aliasName: 'ssh_keys__id__connection_group_settings__key_id',
+  );
+
+  $$ConnectionGroupSettingsTableProcessedTableManager get connectionGroupSettingsRefs {
+    final manager = $$ConnectionGroupSettingsTableTableManager(
+      $_db,
+      $_db.connectionGroupSettings,
+    ).filter((f) => f.keyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionGroupSettingsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
 }
@@ -10275,6 +12783,12 @@ class $$SshKeysTableFilterComposer extends Composer<_$AppDatabase, $SshKeysTable
   ColumnFilters<DateTime> get lastUsedAt =>
       $composableBuilder(column: $table.lastUsedAt, builder: (column) => ColumnFilters(column));
 
+  ColumnFilters<String> get certificate =>
+      $composableBuilder(column: $table.certificate, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get certificatePath =>
+      $composableBuilder(column: $table.certificatePath, builder: (column) => ColumnFilters(column));
+
   Expression<bool> connectionsRefs(Expression<bool> Function($$ConnectionsTableFilterComposer f) f) {
     final $$ConnectionsTableFilterComposer composer = $composerBuilder(
       composer: this,
@@ -10303,6 +12817,26 @@ class $$SshKeysTableFilterComposer extends Composer<_$AppDatabase, $SshKeysTable
           $$SftpConnectionsTableFilterComposer(
             $db: $db,
             $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> connectionGroupSettingsRefs(
+    Expression<bool> Function($$ConnectionGroupSettingsTableFilterComposer f) f,
+  ) {
+    final $$ConnectionGroupSettingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.keyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -10357,6 +12891,12 @@ class $$SshKeysTableOrderingComposer extends Composer<_$AppDatabase, $SshKeysTab
 
   ColumnOrderings<DateTime> get lastUsedAt =>
       $composableBuilder(column: $table.lastUsedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get certificate =>
+      $composableBuilder(column: $table.certificate, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get certificatePath =>
+      $composableBuilder(column: $table.certificatePath, builder: (column) => ColumnOrderings(column));
 }
 
 class $$SshKeysTableAnnotationComposer extends Composer<_$AppDatabase, $SshKeysTable> {
@@ -10397,6 +12937,12 @@ class $$SshKeysTableAnnotationComposer extends Composer<_$AppDatabase, $SshKeysT
   GeneratedColumn<DateTime> get lastUsedAt =>
       $composableBuilder(column: $table.lastUsedAt, builder: (column) => column);
 
+  GeneratedColumn<String> get certificate =>
+      $composableBuilder(column: $table.certificate, builder: (column) => column);
+
+  GeneratedColumn<String> get certificatePath =>
+      $composableBuilder(column: $table.certificatePath, builder: (column) => column);
+
   Expression<T> connectionsRefs<T extends Object>(Expression<T> Function($$ConnectionsTableAnnotationComposer a) f) {
     final $$ConnectionsTableAnnotationComposer composer = $composerBuilder(
       composer: this,
@@ -10434,6 +12980,26 @@ class $$SshKeysTableAnnotationComposer extends Composer<_$AppDatabase, $SshKeysT
     );
     return f(composer);
   }
+
+  Expression<T> connectionGroupSettingsRefs<T extends Object>(
+    Expression<T> Function($$ConnectionGroupSettingsTableAnnotationComposer a) f,
+  ) {
+    final $$ConnectionGroupSettingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.keyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$SshKeysTableTableManager
@@ -10449,7 +13015,7 @@ class $$SshKeysTableTableManager
           $$SshKeysTableUpdateCompanionBuilder,
           (SshKeyRow, $$SshKeysTableReferences),
           SshKeyRow,
-          PrefetchHooks Function({bool connectionsRefs, bool sftpConnectionsRefs})
+          PrefetchHooks Function({bool connectionsRefs, bool sftpConnectionsRefs, bool connectionGroupSettingsRefs})
         > {
   $$SshKeysTableTableManager(_$AppDatabase db, $SshKeysTable table)
     : super(
@@ -10474,6 +13040,8 @@ class $$SshKeysTableTableManager
                 Value<DateTime> createdAt = const Value.absent(),
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> lastUsedAt = const Value.absent(),
+                Value<String?> certificate = const Value.absent(),
+                Value<String?> certificatePath = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SshKeysCompanion(
                 id: id,
@@ -10489,6 +13057,8 @@ class $$SshKeysTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 lastUsedAt: lastUsedAt,
+                certificate: certificate,
+                certificatePath: certificatePath,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -10506,6 +13076,8 @@ class $$SshKeysTableTableManager
                 required DateTime createdAt,
                 required DateTime updatedAt,
                 Value<DateTime?> lastUsedAt = const Value.absent(),
+                Value<String?> certificate = const Value.absent(),
+                Value<String?> certificatePath = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SshKeysCompanion.insert(
                 id: id,
@@ -10521,48 +13093,67 @@ class $$SshKeysTableTableManager
                 createdAt: createdAt,
                 updatedAt: updatedAt,
                 lastUsedAt: lastUsedAt,
+                certificate: certificate,
+                certificatePath: certificatePath,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
               .map((e) => (e.readTable<$SshKeysTable, SshKeyRow>(table), $$SshKeysTableReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({connectionsRefs = false, sftpConnectionsRefs = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [
-                if (connectionsRefs) db.connections,
-                if (sftpConnectionsRefs) db.sftpConnections,
-              ],
-              addJoins: null,
-              getPrefetchedDataCallback: (items) async {
-                return [
-                  if (connectionsRefs)
-                    await $_getPrefetchedDataByColumns<SshKeyRow, $SshKeysTable, ConnectionRow, $ConnectionsTable>(
-                      currentTable: table,
-                      referencedTable: $$SshKeysTableReferences._connectionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$SshKeysTableReferences(db, table, p0).connectionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'key_id',
-                      typedResults: items,
-                    ),
-                  if (sftpConnectionsRefs)
-                    await $_getPrefetchedDataByColumns<
-                      SshKeyRow,
-                      $SshKeysTable,
-                      SftpConnectionRow,
-                      $SftpConnectionsTable
-                    >(
-                      currentTable: table,
-                      referencedTable: $$SshKeysTableReferences._sftpConnectionsRefsTable(db),
-                      managerFromTypedResult: (p0) => $$SshKeysTableReferences(db, table, p0).sftpConnectionsRefs,
-                      currentColumn: 'id',
-                      referencedColumn: 'key_id',
-                      typedResults: items,
-                    ),
-                ];
+          prefetchHooksCallback:
+              ({connectionsRefs = false, sftpConnectionsRefs = false, connectionGroupSettingsRefs = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (connectionsRefs) db.connections,
+                    if (sftpConnectionsRefs) db.sftpConnections,
+                    if (connectionGroupSettingsRefs) db.connectionGroupSettings,
+                  ],
+                  addJoins: null,
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (connectionsRefs)
+                        await $_getPrefetchedDataByColumns<SshKeyRow, $SshKeysTable, ConnectionRow, $ConnectionsTable>(
+                          currentTable: table,
+                          referencedTable: $$SshKeysTableReferences._connectionsRefsTable(db),
+                          managerFromTypedResult: (p0) => $$SshKeysTableReferences(db, table, p0).connectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'key_id',
+                          typedResults: items,
+                        ),
+                      if (sftpConnectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SshKeyRow,
+                          $SshKeysTable,
+                          SftpConnectionRow,
+                          $SftpConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SshKeysTableReferences._sftpConnectionsRefsTable(db),
+                          managerFromTypedResult: (p0) => $$SshKeysTableReferences(db, table, p0).sftpConnectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'key_id',
+                          typedResults: items,
+                        ),
+                      if (connectionGroupSettingsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          SshKeyRow,
+                          $SshKeysTable,
+                          GroupSettingsRow,
+                          $ConnectionGroupSettingsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$SshKeysTableReferences._connectionGroupSettingsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$SshKeysTableReferences(db, table, p0).connectionGroupSettingsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'key_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
               },
-            );
-          },
         ),
       );
 }
@@ -10579,7 +13170,7 @@ typedef $$SshKeysTableProcessedTableManager =
       $$SshKeysTableUpdateCompanionBuilder,
       (SshKeyRow, $$SshKeysTableReferences),
       SshKeyRow,
-      PrefetchHooks Function({bool connectionsRefs, bool sftpConnectionsRefs})
+      PrefetchHooks Function({bool connectionsRefs, bool sftpConnectionsRefs, bool connectionGroupSettingsRefs})
     >;
 typedef $$TerminalProfilesTableCreateCompanionBuilder = TerminalProfilesCompanion Function({
   required String id,
@@ -10613,6 +13204,23 @@ final class $$TerminalProfilesTableReferences
     final cache = $_typedResult.readTableOrNull(_connectionsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
+
+  static MultiTypedResultKey<$ConnectionGroupSettingsTable, List<GroupSettingsRow>> _connectionGroupSettingsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.connectionGroupSettings,
+    aliasName: 'terminal_profiles__id__connection_group_settings__terminal_profile_id',
+  );
+
+  $$ConnectionGroupSettingsTableProcessedTableManager get connectionGroupSettingsRefs {
+    final manager = $$ConnectionGroupSettingsTableTableManager(
+      $_db,
+      $_db.connectionGroupSettings,
+    ).filter((f) => f.terminalProfileId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionGroupSettingsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
 }
 
 class $$TerminalProfilesTableFilterComposer extends Composer<_$AppDatabase, $TerminalProfilesTable> {
@@ -10640,6 +13248,26 @@ class $$TerminalProfilesTableFilterComposer extends Composer<_$AppDatabase, $Ter
           $$ConnectionsTableFilterComposer(
             $db: $db,
             $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> connectionGroupSettingsRefs(
+    Expression<bool> Function($$ConnectionGroupSettingsTableFilterComposer f) f,
+  ) {
+    final $$ConnectionGroupSettingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.terminalProfileId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -10697,6 +13325,26 @@ class $$TerminalProfilesTableAnnotationComposer extends Composer<_$AppDatabase, 
     );
     return f(composer);
   }
+
+  Expression<T> connectionGroupSettingsRefs<T extends Object>(
+    Expression<T> Function($$ConnectionGroupSettingsTableAnnotationComposer a) f,
+  ) {
+    final $$ConnectionGroupSettingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.terminalProfileId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$TerminalProfilesTableTableManager
@@ -10712,7 +13360,7 @@ class $$TerminalProfilesTableTableManager
           $$TerminalProfilesTableUpdateCompanionBuilder,
           (TerminalProfileRow, $$TerminalProfilesTableReferences),
           TerminalProfileRow,
-          PrefetchHooks Function({bool connectionsRefs})
+          PrefetchHooks Function({bool connectionsRefs, bool connectionGroupSettingsRefs})
         > {
   $$TerminalProfilesTableTableManager(_$AppDatabase db, $TerminalProfilesTable table)
     : super(
@@ -10742,10 +13390,13 @@ class $$TerminalProfilesTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({connectionsRefs = false}) {
+          prefetchHooksCallback: ({connectionsRefs = false, connectionGroupSettingsRefs = false}) {
             return PrefetchHooks(
               db: db,
-              explicitlyWatchedTables: [if (connectionsRefs) db.connections],
+              explicitlyWatchedTables: [
+                if (connectionsRefs) db.connections,
+                if (connectionGroupSettingsRefs) db.connectionGroupSettings,
+              ],
               addJoins: null,
               getPrefetchedDataCallback: (items) async {
                 return [
@@ -10759,6 +13410,21 @@ class $$TerminalProfilesTableTableManager
                       currentTable: table,
                       referencedTable: $$TerminalProfilesTableReferences._connectionsRefsTable(db),
                       managerFromTypedResult: (p0) => $$TerminalProfilesTableReferences(db, table, p0).connectionsRefs,
+                      currentColumn: 'id',
+                      referencedColumn: 'terminal_profile_id',
+                      typedResults: items,
+                    ),
+                  if (connectionGroupSettingsRefs)
+                    await $_getPrefetchedDataByColumns<
+                      TerminalProfileRow,
+                      $TerminalProfilesTable,
+                      GroupSettingsRow,
+                      $ConnectionGroupSettingsTable
+                    >(
+                      currentTable: table,
+                      referencedTable: $$TerminalProfilesTableReferences._connectionGroupSettingsRefsTable(db),
+                      managerFromTypedResult: (p0) =>
+                          $$TerminalProfilesTableReferences(db, table, p0).connectionGroupSettingsRefs,
                       currentColumn: 'id',
                       referencedColumn: 'terminal_profile_id',
                       typedResults: items,
@@ -10783,7 +13449,559 @@ typedef $$TerminalProfilesTableProcessedTableManager =
       $$TerminalProfilesTableUpdateCompanionBuilder,
       (TerminalProfileRow, $$TerminalProfilesTableReferences),
       TerminalProfileRow,
-      PrefetchHooks Function({bool connectionsRefs})
+      PrefetchHooks Function({bool connectionsRefs, bool connectionGroupSettingsRefs})
+    >;
+typedef $$NetworkProxiesTableCreateCompanionBuilder = NetworkProxiesCompanion Function({
+  required String id,
+  required String name,
+  required String type,
+  required String host,
+  required int port,
+  Value<String> username,
+  Value<String?> credentialId,
+  Value<bool> remoteDns,
+  required DateTime createdAt,
+  required DateTime updatedAt,
+  Value<int> rowid,
+});
+typedef $$NetworkProxiesTableUpdateCompanionBuilder = NetworkProxiesCompanion Function({
+  Value<String> id,
+  Value<String> name,
+  Value<String> type,
+  Value<String> host,
+  Value<int> port,
+  Value<String> username,
+  Value<String?> credentialId,
+  Value<bool> remoteDns,
+  Value<DateTime> createdAt,
+  Value<DateTime> updatedAt,
+  Value<int> rowid,
+});
+
+final class $$NetworkProxiesTableReferences
+    extends BaseReferences<_$AppDatabase, $NetworkProxiesTable, NetworkProxyRow> {
+  $$NetworkProxiesTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $CredentialsTable _credentialIdTable(_$AppDatabase db) =>
+      db.credentials.createAlias('network_proxies__credential_id__credentials__id');
+
+  $$CredentialsTableProcessedTableManager? get credentialId {
+    final $_column = $_itemColumn<String>('credential_id');
+    if ($_column == null) return null;
+    final manager = $$CredentialsTableTableManager($_db, $_db.credentials).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_credentialIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static MultiTypedResultKey<$ConnectionsTable, List<ConnectionRow>> _connectionsRefsTable(_$AppDatabase db) =>
+      MultiTypedResultKey.fromTable(db.connections, aliasName: 'network_proxies__id__connections__proxy_id');
+
+  $$ConnectionsTableProcessedTableManager get connectionsRefs {
+    final manager = $$ConnectionsTableTableManager(
+      $_db,
+      $_db.connections,
+    ).filter((f) => f.proxyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$SftpConnectionsTable, List<SftpConnectionRow>> _sftpConnectionsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(db.sftpConnections, aliasName: 'network_proxies__id__sftp_connections__proxy_id');
+
+  $$SftpConnectionsTableProcessedTableManager get sftpConnectionsRefs {
+    final manager = $$SftpConnectionsTableTableManager(
+      $_db,
+      $_db.sftpConnections,
+    ).filter((f) => f.proxyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$ConnectionGroupSettingsTable, List<GroupSettingsRow>> _connectionGroupSettingsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.connectionGroupSettings,
+    aliasName: 'network_proxies__id__connection_group_settings__proxy_id',
+  );
+
+  $$ConnectionGroupSettingsTableProcessedTableManager get connectionGroupSettingsRefs {
+    final manager = $$ConnectionGroupSettingsTableTableManager(
+      $_db,
+      $_db.connectionGroupSettings,
+    ).filter((f) => f.proxyId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionGroupSettingsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+}
+
+class $$NetworkProxiesTableFilterComposer extends Composer<_$AppDatabase, $NetworkProxiesTable> {
+  $$NetworkProxiesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get name => $composableBuilder(column: $table.name, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get type => $composableBuilder(column: $table.type, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get host => $composableBuilder(column: $table.host, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get port => $composableBuilder(column: $table.port, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get remoteDns =>
+      $composableBuilder(column: $table.remoteDns, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnFilters(column));
+
+  $$CredentialsTableFilterComposer get credentialId {
+    final $$CredentialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableFilterComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<bool> connectionsRefs(Expression<bool> Function($$ConnectionsTableFilterComposer f) f) {
+    final $$ConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.proxyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> sftpConnectionsRefs(Expression<bool> Function($$SftpConnectionsTableFilterComposer f) f) {
+    final $$SftpConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.proxyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> connectionGroupSettingsRefs(
+    Expression<bool> Function($$ConnectionGroupSettingsTableFilterComposer f) f,
+  ) {
+    final $$ConnectionGroupSettingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.proxyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$NetworkProxiesTableOrderingComposer extends Composer<_$AppDatabase, $NetworkProxiesTable> {
+  $$NetworkProxiesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get type =>
+      $composableBuilder(column: $table.type, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get host =>
+      $composableBuilder(column: $table.host, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get port =>
+      $composableBuilder(column: $table.port, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get remoteDns =>
+      $composableBuilder(column: $table.remoteDns, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get createdAt =>
+      $composableBuilder(column: $table.createdAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get updatedAt =>
+      $composableBuilder(column: $table.updatedAt, builder: (column) => ColumnOrderings(column));
+
+  $$CredentialsTableOrderingComposer get credentialId {
+    final $$CredentialsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableOrderingComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$NetworkProxiesTableAnnotationComposer extends Composer<_$AppDatabase, $NetworkProxiesTable> {
+  $$NetworkProxiesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name => $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumn<String> get type => $composableBuilder(column: $table.type, builder: (column) => column);
+
+  GeneratedColumn<String> get host => $composableBuilder(column: $table.host, builder: (column) => column);
+
+  GeneratedColumn<int> get port => $composableBuilder(column: $table.port, builder: (column) => column);
+
+  GeneratedColumn<String> get username => $composableBuilder(column: $table.username, builder: (column) => column);
+
+  GeneratedColumn<bool> get remoteDns => $composableBuilder(column: $table.remoteDns, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get createdAt => $composableBuilder(column: $table.createdAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get updatedAt => $composableBuilder(column: $table.updatedAt, builder: (column) => column);
+
+  $$CredentialsTableAnnotationComposer get credentialId {
+    final $$CredentialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  Expression<T> connectionsRefs<T extends Object>(Expression<T> Function($$ConnectionsTableAnnotationComposer a) f) {
+    final $$ConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.proxyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> sftpConnectionsRefs<T extends Object>(
+    Expression<T> Function($$SftpConnectionsTableAnnotationComposer a) f,
+  ) {
+    final $$SftpConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.sftpConnections,
+      getReferencedColumn: (t) => t.proxyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SftpConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sftpConnections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> connectionGroupSettingsRefs<T extends Object>(
+    Expression<T> Function($$ConnectionGroupSettingsTableAnnotationComposer a) f,
+  ) {
+    final $$ConnectionGroupSettingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.proxyId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+}
+
+class $$NetworkProxiesTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $NetworkProxiesTable,
+          NetworkProxyRow,
+          $$NetworkProxiesTableFilterComposer,
+          $$NetworkProxiesTableOrderingComposer,
+          $$NetworkProxiesTableAnnotationComposer,
+          $$NetworkProxiesTableCreateCompanionBuilder,
+          $$NetworkProxiesTableUpdateCompanionBuilder,
+          (NetworkProxyRow, $$NetworkProxiesTableReferences),
+          NetworkProxyRow,
+          PrefetchHooks Function({
+            bool credentialId,
+            bool connectionsRefs,
+            bool sftpConnectionsRefs,
+            bool connectionGroupSettingsRefs,
+          })
+        > {
+  $$NetworkProxiesTableTableManager(_$AppDatabase db, $NetworkProxiesTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$NetworkProxiesTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$NetworkProxiesTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$NetworkProxiesTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> id = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<String> type = const Value.absent(),
+                Value<String> host = const Value.absent(),
+                Value<int> port = const Value.absent(),
+                Value<String> username = const Value.absent(),
+                Value<String?> credentialId = const Value.absent(),
+                Value<bool> remoteDns = const Value.absent(),
+                Value<DateTime> createdAt = const Value.absent(),
+                Value<DateTime> updatedAt = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => NetworkProxiesCompanion(
+                id: id,
+                name: name,
+                type: type,
+                host: host,
+                port: port,
+                username: username,
+                credentialId: credentialId,
+                remoteDns: remoteDns,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String id,
+                required String name,
+                required String type,
+                required String host,
+                required int port,
+                Value<String> username = const Value.absent(),
+                Value<String?> credentialId = const Value.absent(),
+                Value<bool> remoteDns = const Value.absent(),
+                required DateTime createdAt,
+                required DateTime updatedAt,
+                Value<int> rowid = const Value.absent(),
+              }) => NetworkProxiesCompanion.insert(
+                id: id,
+                name: name,
+                type: type,
+                host: host,
+                port: port,
+                username: username,
+                credentialId: credentialId,
+                remoteDns: remoteDns,
+                createdAt: createdAt,
+                updatedAt: updatedAt,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$NetworkProxiesTable, NetworkProxyRow>(table),
+                  $$NetworkProxiesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                credentialId = false,
+                connectionsRefs = false,
+                sftpConnectionsRefs = false,
+                connectionGroupSettingsRefs = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [
+                    if (connectionsRefs) db.connections,
+                    if (sftpConnectionsRefs) db.sftpConnections,
+                    if (connectionGroupSettingsRefs) db.connectionGroupSettings,
+                  ],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (credentialId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.credentialId,
+                            referencedTable: $$NetworkProxiesTableReferences._credentialIdTable(db),
+                            referencedColumn: $$NetworkProxiesTableReferences._credentialIdTable(db).id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [
+                      if (connectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NetworkProxyRow,
+                          $NetworkProxiesTable,
+                          ConnectionRow,
+                          $ConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NetworkProxiesTableReferences._connectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NetworkProxiesTableReferences(db, table, p0).connectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'proxy_id',
+                          typedResults: items,
+                        ),
+                      if (sftpConnectionsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NetworkProxyRow,
+                          $NetworkProxiesTable,
+                          SftpConnectionRow,
+                          $SftpConnectionsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NetworkProxiesTableReferences._sftpConnectionsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NetworkProxiesTableReferences(db, table, p0).sftpConnectionsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'proxy_id',
+                          typedResults: items,
+                        ),
+                      if (connectionGroupSettingsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          NetworkProxyRow,
+                          $NetworkProxiesTable,
+                          GroupSettingsRow,
+                          $ConnectionGroupSettingsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$NetworkProxiesTableReferences._connectionGroupSettingsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$NetworkProxiesTableReferences(db, table, p0).connectionGroupSettingsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'proxy_id',
+                          typedResults: items,
+                        ),
+                    ];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$NetworkProxiesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $NetworkProxiesTable,
+      NetworkProxyRow,
+      $$NetworkProxiesTableFilterComposer,
+      $$NetworkProxiesTableOrderingComposer,
+      $$NetworkProxiesTableAnnotationComposer,
+      $$NetworkProxiesTableCreateCompanionBuilder,
+      $$NetworkProxiesTableUpdateCompanionBuilder,
+      (NetworkProxyRow, $$NetworkProxiesTableReferences),
+      NetworkProxyRow,
+      PrefetchHooks Function({
+        bool credentialId,
+        bool connectionsRefs,
+        bool sftpConnectionsRefs,
+        bool connectionGroupSettingsRefs,
+      })
     >;
 typedef $$ConnectionsTableCreateCompanionBuilder = ConnectionsCompanion Function({
   required String id,
@@ -10813,6 +14031,11 @@ typedef $$ConnectionsTableCreateCompanionBuilder = ConnectionsCompanion Function
   required DateTime updatedAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> connectCount,
+  Value<String> agentForwarding,
+  Value<String?> proxyId,
+  Value<String> envVars,
+  Value<String?> agentKeyFingerprint,
+  Value<String> inheritedFields,
   Value<int> rowid,
 });
 typedef $$ConnectionsTableUpdateCompanionBuilder = ConnectionsCompanion Function({
@@ -10843,6 +14066,11 @@ typedef $$ConnectionsTableUpdateCompanionBuilder = ConnectionsCompanion Function
   Value<DateTime> updatedAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> connectCount,
+  Value<String> agentForwarding,
+  Value<String?> proxyId,
+  Value<String> envVars,
+  Value<String?> agentKeyFingerprint,
+  Value<String> inheritedFields,
   Value<int> rowid,
 });
 
@@ -10910,6 +14138,21 @@ final class $$ConnectionsTableReferences extends BaseReferences<_$AppDatabase, $
     if ($_column == null) return null;
     final manager = $$ConnectionsTableTableManager($_db, $_db.connections).filter((f) => f.id.sqlEquals($_column));
     final item = $_typedResult.readTableOrNull(_jumpHostIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $NetworkProxiesTable _proxyIdTable(_$AppDatabase db) =>
+      db.networkProxies.createAlias('connections__proxy_id__network_proxies__id');
+
+  $$NetworkProxiesTableProcessedTableManager? get proxyId {
+    final $_column = $_itemColumn<String>('proxy_id');
+    if ($_column == null) return null;
+    final manager = $$NetworkProxiesTableTableManager(
+      $_db,
+      $_db.networkProxies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_proxyIdTable($_db));
     if (item == null) return manager;
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
   }
@@ -11006,6 +14249,37 @@ final class $$ConnectionsTableReferences extends BaseReferences<_$AppDatabase, $
     final cache = $_typedResult.readTableOrNull(_sftpConnectionsRefsTable($_db));
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
   }
+
+  static MultiTypedResultKey<$ConnectionGroupSettingsTable, List<GroupSettingsRow>> _connectionGroupSettingsRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(
+    db.connectionGroupSettings,
+    aliasName: 'connections__id__connection_group_settings__jump_host_id',
+  );
+
+  $$ConnectionGroupSettingsTableProcessedTableManager get connectionGroupSettingsRefs {
+    final manager = $$ConnectionGroupSettingsTableTableManager(
+      $_db,
+      $_db.connectionGroupSettings,
+    ).filter((f) => f.jumpHostId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_connectionGroupSettingsRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
+
+  static MultiTypedResultKey<$CommandHistoryTable, List<CommandHistoryRow>> _commandHistoryRefsTable(
+    _$AppDatabase db,
+  ) => MultiTypedResultKey.fromTable(db.commandHistory, aliasName: 'connections__id__command_history__connection_id');
+
+  $$CommandHistoryTableProcessedTableManager get commandHistoryRefs {
+    final manager = $$CommandHistoryTableTableManager(
+      $_db,
+      $_db.commandHistory,
+    ).filter((f) => f.connectionId.id.sqlEquals($_itemColumn<String>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_commandHistoryRefsTable($_db));
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: cache));
+  }
 }
 
 class $$ConnectionsTableFilterComposer extends Composer<_$AppDatabase, $ConnectionsTable> {
@@ -11076,6 +14350,18 @@ class $$ConnectionsTableFilterComposer extends Composer<_$AppDatabase, $Connecti
 
   ColumnFilters<int> get connectCount =>
       $composableBuilder(column: $table.connectCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get agentForwarding =>
+      $composableBuilder(column: $table.agentForwarding, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get envVars =>
+      $composableBuilder(column: $table.envVars, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get agentKeyFingerprint =>
+      $composableBuilder(column: $table.agentKeyFingerprint, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get inheritedFields =>
+      $composableBuilder(column: $table.inheritedFields, builder: (column) => ColumnFilters(column));
 
   $$ConnectionGroupsTableFilterComposer get groupId {
     final $$ConnectionGroupsTableFilterComposer composer = $composerBuilder(
@@ -11159,6 +14445,24 @@ class $$ConnectionsTableFilterComposer extends Composer<_$AppDatabase, $Connecti
           $$ConnectionsTableFilterComposer(
             $db: $db,
             $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$NetworkProxiesTableFilterComposer get proxyId {
+    final $$NetworkProxiesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableFilterComposer(
+            $db: $db,
+            $table: $db.networkProxies,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -11292,6 +14596,44 @@ class $$ConnectionsTableFilterComposer extends Composer<_$AppDatabase, $Connecti
     );
     return f(composer);
   }
+
+  Expression<bool> connectionGroupSettingsRefs(
+    Expression<bool> Function($$ConnectionGroupSettingsTableFilterComposer f) f,
+  ) {
+    final $$ConnectionGroupSettingsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.jumpHostId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> commandHistoryRefs(Expression<bool> Function($$CommandHistoryTableFilterComposer f) f) {
+    final $$CommandHistoryTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.commandHistory,
+      getReferencedColumn: (t) => t.connectionId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CommandHistoryTableFilterComposer(
+            $db: $db,
+            $table: $db.commandHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $ConnectionsTable> {
@@ -11366,6 +14708,18 @@ class $$ConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $Connec
 
   ColumnOrderings<int> get connectCount =>
       $composableBuilder(column: $table.connectCount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get agentForwarding =>
+      $composableBuilder(column: $table.agentForwarding, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get envVars =>
+      $composableBuilder(column: $table.envVars, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get agentKeyFingerprint =>
+      $composableBuilder(column: $table.agentKeyFingerprint, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get inheritedFields =>
+      $composableBuilder(column: $table.inheritedFields, builder: (column) => ColumnOrderings(column));
 
   $$ConnectionGroupsTableOrderingComposer get groupId {
     final $$ConnectionGroupsTableOrderingComposer composer = $composerBuilder(
@@ -11456,6 +14810,24 @@ class $$ConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $Connec
     );
     return composer;
   }
+
+  $$NetworkProxiesTableOrderingComposer get proxyId {
+    final $$NetworkProxiesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableOrderingComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$ConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $ConnectionsTable> {
@@ -11516,6 +14888,17 @@ class $$ConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $Conn
       $composableBuilder(column: $table.lastConnectedAt, builder: (column) => column);
 
   GeneratedColumn<int> get connectCount => $composableBuilder(column: $table.connectCount, builder: (column) => column);
+
+  GeneratedColumn<String> get agentForwarding =>
+      $composableBuilder(column: $table.agentForwarding, builder: (column) => column);
+
+  GeneratedColumn<String> get envVars => $composableBuilder(column: $table.envVars, builder: (column) => column);
+
+  GeneratedColumn<String> get agentKeyFingerprint =>
+      $composableBuilder(column: $table.agentKeyFingerprint, builder: (column) => column);
+
+  GeneratedColumn<String> get inheritedFields =>
+      $composableBuilder(column: $table.inheritedFields, builder: (column) => column);
 
   $$ConnectionGroupsTableAnnotationComposer get groupId {
     final $$ConnectionGroupsTableAnnotationComposer composer = $composerBuilder(
@@ -11599,6 +14982,24 @@ class $$ConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $Conn
           $$ConnectionsTableAnnotationComposer(
             $db: $db,
             $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$NetworkProxiesTableAnnotationComposer get proxyId {
+    final $$NetworkProxiesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.networkProxies,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
@@ -11740,6 +15141,46 @@ class $$ConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $Conn
     );
     return f(composer);
   }
+
+  Expression<T> connectionGroupSettingsRefs<T extends Object>(
+    Expression<T> Function($$ConnectionGroupSettingsTableAnnotationComposer a) f,
+  ) {
+    final $$ConnectionGroupSettingsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.connectionGroupSettings,
+      getReferencedColumn: (t) => t.jumpHostId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupSettingsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroupSettings,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<T> commandHistoryRefs<T extends Object>(
+    Expression<T> Function($$CommandHistoryTableAnnotationComposer a) f,
+  ) {
+    final $$CommandHistoryTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.commandHistory,
+      getReferencedColumn: (t) => t.connectionId,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CommandHistoryTableAnnotationComposer(
+            $db: $db,
+            $table: $db.commandHistory,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ConnectionsTableTableManager
@@ -11761,6 +15202,7 @@ class $$ConnectionsTableTableManager
             bool keyId,
             bool terminalProfileId,
             bool jumpHostId,
+            bool proxyId,
             bool sessionHistoryRefs,
             bool portForwardsRefs,
             bool activityEventsRefs,
@@ -11768,6 +15210,8 @@ class $$ConnectionsTableTableManager
             bool metricSamplesRefs,
             bool endpointsRefs,
             bool sftpConnectionsRefs,
+            bool connectionGroupSettingsRefs,
+            bool commandHistoryRefs,
           })
         > {
   $$ConnectionsTableTableManager(_$AppDatabase db, $ConnectionsTable table)
@@ -11807,6 +15251,11 @@ class $$ConnectionsTableTableManager
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> connectCount = const Value.absent(),
+                Value<String> agentForwarding = const Value.absent(),
+                Value<String?> proxyId = const Value.absent(),
+                Value<String> envVars = const Value.absent(),
+                Value<String?> agentKeyFingerprint = const Value.absent(),
+                Value<String> inheritedFields = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConnectionsCompanion(
                 id: id,
@@ -11836,6 +15285,11 @@ class $$ConnectionsTableTableManager
                 updatedAt: updatedAt,
                 lastConnectedAt: lastConnectedAt,
                 connectCount: connectCount,
+                agentForwarding: agentForwarding,
+                proxyId: proxyId,
+                envVars: envVars,
+                agentKeyFingerprint: agentKeyFingerprint,
+                inheritedFields: inheritedFields,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -11867,6 +15321,11 @@ class $$ConnectionsTableTableManager
                 required DateTime updatedAt,
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> connectCount = const Value.absent(),
+                Value<String> agentForwarding = const Value.absent(),
+                Value<String?> proxyId = const Value.absent(),
+                Value<String> envVars = const Value.absent(),
+                Value<String?> agentKeyFingerprint = const Value.absent(),
+                Value<String> inheritedFields = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => ConnectionsCompanion.insert(
                 id: id,
@@ -11896,6 +15355,11 @@ class $$ConnectionsTableTableManager
                 updatedAt: updatedAt,
                 lastConnectedAt: lastConnectedAt,
                 connectCount: connectCount,
+                agentForwarding: agentForwarding,
+                proxyId: proxyId,
+                envVars: envVars,
+                agentKeyFingerprint: agentKeyFingerprint,
+                inheritedFields: inheritedFields,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -11911,6 +15375,7 @@ class $$ConnectionsTableTableManager
                 keyId = false,
                 terminalProfileId = false,
                 jumpHostId = false,
+                proxyId = false,
                 sessionHistoryRefs = false,
                 portForwardsRefs = false,
                 activityEventsRefs = false,
@@ -11918,6 +15383,8 @@ class $$ConnectionsTableTableManager
                 metricSamplesRefs = false,
                 endpointsRefs = false,
                 sftpConnectionsRefs = false,
+                connectionGroupSettingsRefs = false,
+                commandHistoryRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -11929,6 +15396,8 @@ class $$ConnectionsTableTableManager
                     if (metricSamplesRefs) db.metricSamples,
                     if (endpointsRefs) db.endpoints,
                     if (sftpConnectionsRefs) db.sftpConnections,
+                    if (connectionGroupSettingsRefs) db.connectionGroupSettings,
+                    if (commandHistoryRefs) db.commandHistory,
                   ],
                   addJoins:
                       <
@@ -11984,6 +15453,14 @@ class $$ConnectionsTableTableManager
                             currentColumn: table.jumpHostId,
                             referencedTable: $$ConnectionsTableReferences._jumpHostIdTable(db),
                             referencedColumn: $$ConnectionsTableReferences._jumpHostIdTable(db).id,
+                          ) as T;
+                        }
+                        if (proxyId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.proxyId,
+                            referencedTable: $$ConnectionsTableReferences._proxyIdTable(db),
+                            referencedColumn: $$ConnectionsTableReferences._proxyIdTable(db).id,
                           ) as T;
                         }
 
@@ -12087,6 +15564,36 @@ class $$ConnectionsTableTableManager
                           referencedColumn: 'jump_host_id',
                           typedResults: items,
                         ),
+                      if (connectionGroupSettingsRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionRow,
+                          $ConnectionsTable,
+                          GroupSettingsRow,
+                          $ConnectionGroupSettingsTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionsTableReferences._connectionGroupSettingsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionsTableReferences(db, table, p0).connectionGroupSettingsRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'jump_host_id',
+                          typedResults: items,
+                        ),
+                      if (commandHistoryRefs)
+                        await $_getPrefetchedDataByColumns<
+                          ConnectionRow,
+                          $ConnectionsTable,
+                          CommandHistoryRow,
+                          $CommandHistoryTable
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ConnectionsTableReferences._commandHistoryRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ConnectionsTableReferences(db, table, p0).commandHistoryRefs,
+                          currentColumn: 'id',
+                          referencedColumn: 'connection_id',
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -12113,6 +15620,7 @@ typedef $$ConnectionsTableProcessedTableManager =
         bool keyId,
         bool terminalProfileId,
         bool jumpHostId,
+        bool proxyId,
         bool sessionHistoryRefs,
         bool portForwardsRefs,
         bool activityEventsRefs,
@@ -12120,6 +15628,8 @@ typedef $$ConnectionsTableProcessedTableManager =
         bool metricSamplesRefs,
         bool endpointsRefs,
         bool sftpConnectionsRefs,
+        bool connectionGroupSettingsRefs,
+        bool commandHistoryRefs,
       })
     >;
 typedef $$KnownHostsTableCreateCompanionBuilder = KnownHostsCompanion Function({
@@ -15398,6 +18908,8 @@ typedef $$SftpConnectionsTableCreateCompanionBuilder = SftpConnectionsCompanion 
   required DateTime updatedAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> connectCount,
+  Value<String?> proxyId,
+  Value<String?> agentKeyFingerprint,
   Value<int> rowid,
 });
 typedef $$SftpConnectionsTableUpdateCompanionBuilder = SftpConnectionsCompanion Function({
@@ -15421,6 +18933,8 @@ typedef $$SftpConnectionsTableUpdateCompanionBuilder = SftpConnectionsCompanion 
   Value<DateTime> updatedAt,
   Value<DateTime?> lastConnectedAt,
   Value<int> connectCount,
+  Value<String?> proxyId,
+  Value<String?> agentKeyFingerprint,
   Value<int> rowid,
 });
 
@@ -15478,6 +18992,21 @@ final class $$SftpConnectionsTableReferences
     if (item == null) return manager;
     return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
   }
+
+  static $NetworkProxiesTable _proxyIdTable(_$AppDatabase db) =>
+      db.networkProxies.createAlias('sftp_connections__proxy_id__network_proxies__id');
+
+  $$NetworkProxiesTableProcessedTableManager? get proxyId {
+    final $_column = $_itemColumn<String>('proxy_id');
+    if ($_column == null) return null;
+    final manager = $$NetworkProxiesTableTableManager(
+      $_db,
+      $_db.networkProxies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_proxyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
 }
 
 class $$SftpConnectionsTableFilterComposer extends Composer<_$AppDatabase, $SftpConnectionsTable> {
@@ -15530,6 +19059,9 @@ class $$SftpConnectionsTableFilterComposer extends Composer<_$AppDatabase, $Sftp
 
   ColumnFilters<int> get connectCount =>
       $composableBuilder(column: $table.connectCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get agentKeyFingerprint =>
+      $composableBuilder(column: $table.agentKeyFingerprint, builder: (column) => ColumnFilters(column));
 
   $$ConnectionGroupsTableFilterComposer get groupId {
     final $$ConnectionGroupsTableFilterComposer composer = $composerBuilder(
@@ -15602,6 +19134,24 @@ class $$SftpConnectionsTableFilterComposer extends Composer<_$AppDatabase, $Sftp
     );
     return composer;
   }
+
+  $$NetworkProxiesTableFilterComposer get proxyId {
+    final $$NetworkProxiesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableFilterComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SftpConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $SftpConnectionsTable> {
@@ -15658,6 +19208,9 @@ class $$SftpConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $Sf
 
   ColumnOrderings<int> get connectCount =>
       $composableBuilder(column: $table.connectCount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get agentKeyFingerprint =>
+      $composableBuilder(column: $table.agentKeyFingerprint, builder: (column) => ColumnOrderings(column));
 
   $$ConnectionGroupsTableOrderingComposer get groupId {
     final $$ConnectionGroupsTableOrderingComposer composer = $composerBuilder(
@@ -15730,6 +19283,24 @@ class $$SftpConnectionsTableOrderingComposer extends Composer<_$AppDatabase, $Sf
     );
     return composer;
   }
+
+  $$NetworkProxiesTableOrderingComposer get proxyId {
+    final $$NetworkProxiesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableOrderingComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SftpConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $SftpConnectionsTable> {
@@ -15775,6 +19346,9 @@ class $$SftpConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $
       $composableBuilder(column: $table.lastConnectedAt, builder: (column) => column);
 
   GeneratedColumn<int> get connectCount => $composableBuilder(column: $table.connectCount, builder: (column) => column);
+
+  GeneratedColumn<String> get agentKeyFingerprint =>
+      $composableBuilder(column: $table.agentKeyFingerprint, builder: (column) => column);
 
   $$ConnectionGroupsTableAnnotationComposer get groupId {
     final $$ConnectionGroupsTableAnnotationComposer composer = $composerBuilder(
@@ -15847,6 +19421,24 @@ class $$SftpConnectionsTableAnnotationComposer extends Composer<_$AppDatabase, $
     );
     return composer;
   }
+
+  $$NetworkProxiesTableAnnotationComposer get proxyId {
+    final $$NetworkProxiesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
 }
 
 class $$SftpConnectionsTableTableManager
@@ -15862,7 +19454,7 @@ class $$SftpConnectionsTableTableManager
           $$SftpConnectionsTableUpdateCompanionBuilder,
           (SftpConnectionRow, $$SftpConnectionsTableReferences),
           SftpConnectionRow,
-          PrefetchHooks Function({bool groupId, bool credentialId, bool keyId, bool jumpHostId})
+          PrefetchHooks Function({bool groupId, bool credentialId, bool keyId, bool jumpHostId, bool proxyId})
         > {
   $$SftpConnectionsTableTableManager(_$AppDatabase db, $SftpConnectionsTable table)
     : super(
@@ -15894,6 +19486,8 @@ class $$SftpConnectionsTableTableManager
                 Value<DateTime> updatedAt = const Value.absent(),
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> connectCount = const Value.absent(),
+                Value<String?> proxyId = const Value.absent(),
+                Value<String?> agentKeyFingerprint = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SftpConnectionsCompanion(
                 id: id,
@@ -15916,6 +19510,8 @@ class $$SftpConnectionsTableTableManager
                 updatedAt: updatedAt,
                 lastConnectedAt: lastConnectedAt,
                 connectCount: connectCount,
+                proxyId: proxyId,
+                agentKeyFingerprint: agentKeyFingerprint,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -15940,6 +19536,8 @@ class $$SftpConnectionsTableTableManager
                 required DateTime updatedAt,
                 Value<DateTime?> lastConnectedAt = const Value.absent(),
                 Value<int> connectCount = const Value.absent(),
+                Value<String?> proxyId = const Value.absent(),
+                Value<String?> agentKeyFingerprint = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => SftpConnectionsCompanion.insert(
                 id: id,
@@ -15962,6 +19560,8 @@ class $$SftpConnectionsTableTableManager
                 updatedAt: updatedAt,
                 lastConnectedAt: lastConnectedAt,
                 connectCount: connectCount,
+                proxyId: proxyId,
+                agentKeyFingerprint: agentKeyFingerprint,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
@@ -15972,7 +19572,1138 @@ class $$SftpConnectionsTableTableManager
                 ),
               )
               .toList(),
-          prefetchHooksCallback: ({groupId = false, credentialId = false, keyId = false, jumpHostId = false}) {
+          prefetchHooksCallback:
+              ({groupId = false, credentialId = false, keyId = false, jumpHostId = false, proxyId = false}) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (groupId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.groupId,
+                            referencedTable: $$SftpConnectionsTableReferences._groupIdTable(db),
+                            referencedColumn: $$SftpConnectionsTableReferences._groupIdTable(db).id,
+                          ) as T;
+                        }
+                        if (credentialId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.credentialId,
+                            referencedTable: $$SftpConnectionsTableReferences._credentialIdTable(db),
+                            referencedColumn: $$SftpConnectionsTableReferences._credentialIdTable(db).id,
+                          ) as T;
+                        }
+                        if (keyId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.keyId,
+                            referencedTable: $$SftpConnectionsTableReferences._keyIdTable(db),
+                            referencedColumn: $$SftpConnectionsTableReferences._keyIdTable(db).id,
+                          ) as T;
+                        }
+                        if (jumpHostId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.jumpHostId,
+                            referencedTable: $$SftpConnectionsTableReferences._jumpHostIdTable(db),
+                            referencedColumn: $$SftpConnectionsTableReferences._jumpHostIdTable(db).id,
+                          ) as T;
+                        }
+                        if (proxyId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.proxyId,
+                            referencedTable: $$SftpConnectionsTableReferences._proxyIdTable(db),
+                            referencedColumn: $$SftpConnectionsTableReferences._proxyIdTable(db).id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$SftpConnectionsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $SftpConnectionsTable,
+      SftpConnectionRow,
+      $$SftpConnectionsTableFilterComposer,
+      $$SftpConnectionsTableOrderingComposer,
+      $$SftpConnectionsTableAnnotationComposer,
+      $$SftpConnectionsTableCreateCompanionBuilder,
+      $$SftpConnectionsTableUpdateCompanionBuilder,
+      (SftpConnectionRow, $$SftpConnectionsTableReferences),
+      SftpConnectionRow,
+      PrefetchHooks Function({bool groupId, bool credentialId, bool keyId, bool jumpHostId, bool proxyId})
+    >;
+typedef $$ConnectionGroupSettingsTableCreateCompanionBuilder = ConnectionGroupSettingsCompanion Function({
+  required String groupId,
+  Value<String?> username,
+  Value<int?> port,
+  Value<String?> authMethod,
+  Value<String?> credentialId,
+  Value<String?> keyId,
+  Value<String?> jumpHostId,
+  Value<String?> proxyJump,
+  Value<String?> proxyId,
+  Value<int?> connectTimeoutSeconds,
+  Value<int?> keepAliveSeconds,
+  Value<bool?> compression,
+  Value<String?> terminalProfileId,
+  Value<String?> startupCommand,
+  Value<String?> executionPolicy,
+  Value<String?> environment,
+  Value<String?> agentForwarding,
+  Value<String?> envVars,
+  Value<int> rowid,
+});
+typedef $$ConnectionGroupSettingsTableUpdateCompanionBuilder = ConnectionGroupSettingsCompanion Function({
+  Value<String> groupId,
+  Value<String?> username,
+  Value<int?> port,
+  Value<String?> authMethod,
+  Value<String?> credentialId,
+  Value<String?> keyId,
+  Value<String?> jumpHostId,
+  Value<String?> proxyJump,
+  Value<String?> proxyId,
+  Value<int?> connectTimeoutSeconds,
+  Value<int?> keepAliveSeconds,
+  Value<bool?> compression,
+  Value<String?> terminalProfileId,
+  Value<String?> startupCommand,
+  Value<String?> executionPolicy,
+  Value<String?> environment,
+  Value<String?> agentForwarding,
+  Value<String?> envVars,
+  Value<int> rowid,
+});
+
+final class $$ConnectionGroupSettingsTableReferences
+    extends BaseReferences<_$AppDatabase, $ConnectionGroupSettingsTable, GroupSettingsRow> {
+  $$ConnectionGroupSettingsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ConnectionGroupsTable _groupIdTable(_$AppDatabase db) =>
+      db.connectionGroups.createAlias('connection_group_settings__group_id__connection_groups__id');
+
+  $$ConnectionGroupsTableProcessedTableManager get groupId {
+    final $_column = $_itemColumn<String>('group_id')!;
+
+    final manager = $$ConnectionGroupsTableTableManager(
+      $_db,
+      $_db.connectionGroups,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_groupIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $CredentialsTable _credentialIdTable(_$AppDatabase db) =>
+      db.credentials.createAlias('connection_group_settings__credential_id__credentials__id');
+
+  $$CredentialsTableProcessedTableManager? get credentialId {
+    final $_column = $_itemColumn<String>('credential_id');
+    if ($_column == null) return null;
+    final manager = $$CredentialsTableTableManager($_db, $_db.credentials).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_credentialIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $SshKeysTable _keyIdTable(_$AppDatabase db) =>
+      db.sshKeys.createAlias('connection_group_settings__key_id__ssh_keys__id');
+
+  $$SshKeysTableProcessedTableManager? get keyId {
+    final $_column = $_itemColumn<String>('key_id');
+    if ($_column == null) return null;
+    final manager = $$SshKeysTableTableManager($_db, $_db.sshKeys).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_keyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $ConnectionsTable _jumpHostIdTable(_$AppDatabase db) =>
+      db.connections.createAlias('connection_group_settings__jump_host_id__connections__id');
+
+  $$ConnectionsTableProcessedTableManager? get jumpHostId {
+    final $_column = $_itemColumn<String>('jump_host_id');
+    if ($_column == null) return null;
+    final manager = $$ConnectionsTableTableManager($_db, $_db.connections).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_jumpHostIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $NetworkProxiesTable _proxyIdTable(_$AppDatabase db) =>
+      db.networkProxies.createAlias('connection_group_settings__proxy_id__network_proxies__id');
+
+  $$NetworkProxiesTableProcessedTableManager? get proxyId {
+    final $_column = $_itemColumn<String>('proxy_id');
+    if ($_column == null) return null;
+    final manager = $$NetworkProxiesTableTableManager(
+      $_db,
+      $_db.networkProxies,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_proxyIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+
+  static $TerminalProfilesTable _terminalProfileIdTable(_$AppDatabase db) =>
+      db.terminalProfiles.createAlias('connection_group_settings__terminal_profile_id__terminal_profiles__id');
+
+  $$TerminalProfilesTableProcessedTableManager? get terminalProfileId {
+    final $_column = $_itemColumn<String>('terminal_profile_id');
+    if ($_column == null) return null;
+    final manager = $$TerminalProfilesTableTableManager(
+      $_db,
+      $_db.terminalProfiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_terminalProfileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$ConnectionGroupSettingsTableFilterComposer extends Composer<_$AppDatabase, $ConnectionGroupSettingsTable> {
+  $$ConnectionGroupSettingsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get port => $composableBuilder(column: $table.port, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get authMethod =>
+      $composableBuilder(column: $table.authMethod, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get proxyJump =>
+      $composableBuilder(column: $table.proxyJump, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get connectTimeoutSeconds =>
+      $composableBuilder(column: $table.connectTimeoutSeconds, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get keepAliveSeconds =>
+      $composableBuilder(column: $table.keepAliveSeconds, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<bool> get compression =>
+      $composableBuilder(column: $table.compression, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get startupCommand =>
+      $composableBuilder(column: $table.startupCommand, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get executionPolicy =>
+      $composableBuilder(column: $table.executionPolicy, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get environment =>
+      $composableBuilder(column: $table.environment, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get agentForwarding =>
+      $composableBuilder(column: $table.agentForwarding, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get envVars =>
+      $composableBuilder(column: $table.envVars, builder: (column) => ColumnFilters(column));
+
+  $$ConnectionGroupsTableFilterComposer get groupId {
+    final $$ConnectionGroupsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.connectionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupsTableFilterComposer(
+            $db: $db,
+            $table: $db.connectionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CredentialsTableFilterComposer get credentialId {
+    final $$CredentialsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableFilterComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SshKeysTableFilterComposer get keyId {
+    final $$SshKeysTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.keyId,
+      referencedTable: $db.sshKeys,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SshKeysTableFilterComposer(
+            $db: $db,
+            $table: $db.sshKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ConnectionsTableFilterComposer get jumpHostId {
+    final $$ConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.jumpHostId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$NetworkProxiesTableFilterComposer get proxyId {
+    final $$NetworkProxiesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableFilterComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TerminalProfilesTableFilterComposer get terminalProfileId {
+    final $$TerminalProfilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.terminalProfileId,
+      referencedTable: $db.terminalProfiles,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$TerminalProfilesTableFilterComposer(
+            $db: $db,
+            $table: $db.terminalProfiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConnectionGroupSettingsTableOrderingComposer extends Composer<_$AppDatabase, $ConnectionGroupSettingsTable> {
+  $$ConnectionGroupSettingsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get username =>
+      $composableBuilder(column: $table.username, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get port =>
+      $composableBuilder(column: $table.port, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get authMethod =>
+      $composableBuilder(column: $table.authMethod, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get proxyJump =>
+      $composableBuilder(column: $table.proxyJump, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get connectTimeoutSeconds =>
+      $composableBuilder(column: $table.connectTimeoutSeconds, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get keepAliveSeconds =>
+      $composableBuilder(column: $table.keepAliveSeconds, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<bool> get compression =>
+      $composableBuilder(column: $table.compression, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get startupCommand =>
+      $composableBuilder(column: $table.startupCommand, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get executionPolicy =>
+      $composableBuilder(column: $table.executionPolicy, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get environment =>
+      $composableBuilder(column: $table.environment, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get agentForwarding =>
+      $composableBuilder(column: $table.agentForwarding, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get envVars =>
+      $composableBuilder(column: $table.envVars, builder: (column) => ColumnOrderings(column));
+
+  $$ConnectionGroupsTableOrderingComposer get groupId {
+    final $$ConnectionGroupsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.connectionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupsTableOrderingComposer(
+            $db: $db,
+            $table: $db.connectionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CredentialsTableOrderingComposer get credentialId {
+    final $$CredentialsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableOrderingComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SshKeysTableOrderingComposer get keyId {
+    final $$SshKeysTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.keyId,
+      referencedTable: $db.sshKeys,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SshKeysTableOrderingComposer(
+            $db: $db,
+            $table: $db.sshKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ConnectionsTableOrderingComposer get jumpHostId {
+    final $$ConnectionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.jumpHostId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$NetworkProxiesTableOrderingComposer get proxyId {
+    final $$NetworkProxiesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableOrderingComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TerminalProfilesTableOrderingComposer get terminalProfileId {
+    final $$TerminalProfilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.terminalProfileId,
+      referencedTable: $db.terminalProfiles,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$TerminalProfilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.terminalProfiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConnectionGroupSettingsTableAnnotationComposer extends Composer<_$AppDatabase, $ConnectionGroupSettingsTable> {
+  $$ConnectionGroupSettingsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get username => $composableBuilder(column: $table.username, builder: (column) => column);
+
+  GeneratedColumn<int> get port => $composableBuilder(column: $table.port, builder: (column) => column);
+
+  GeneratedColumn<String> get authMethod => $composableBuilder(column: $table.authMethod, builder: (column) => column);
+
+  GeneratedColumn<String> get proxyJump => $composableBuilder(column: $table.proxyJump, builder: (column) => column);
+
+  GeneratedColumn<int> get connectTimeoutSeconds =>
+      $composableBuilder(column: $table.connectTimeoutSeconds, builder: (column) => column);
+
+  GeneratedColumn<int> get keepAliveSeconds =>
+      $composableBuilder(column: $table.keepAliveSeconds, builder: (column) => column);
+
+  GeneratedColumn<bool> get compression => $composableBuilder(column: $table.compression, builder: (column) => column);
+
+  GeneratedColumn<String> get startupCommand =>
+      $composableBuilder(column: $table.startupCommand, builder: (column) => column);
+
+  GeneratedColumn<String> get executionPolicy =>
+      $composableBuilder(column: $table.executionPolicy, builder: (column) => column);
+
+  GeneratedColumn<String> get environment =>
+      $composableBuilder(column: $table.environment, builder: (column) => column);
+
+  GeneratedColumn<String> get agentForwarding =>
+      $composableBuilder(column: $table.agentForwarding, builder: (column) => column);
+
+  GeneratedColumn<String> get envVars => $composableBuilder(column: $table.envVars, builder: (column) => column);
+
+  $$ConnectionGroupsTableAnnotationComposer get groupId {
+    final $$ConnectionGroupsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.groupId,
+      referencedTable: $db.connectionGroups,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionGroupsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connectionGroups,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$CredentialsTableAnnotationComposer get credentialId {
+    final $$CredentialsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.credentialId,
+      referencedTable: $db.credentials,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$CredentialsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.credentials,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$SshKeysTableAnnotationComposer get keyId {
+    final $$SshKeysTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.keyId,
+      referencedTable: $db.sshKeys,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$SshKeysTableAnnotationComposer(
+            $db: $db,
+            $table: $db.sshKeys,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$ConnectionsTableAnnotationComposer get jumpHostId {
+    final $$ConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.jumpHostId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$NetworkProxiesTableAnnotationComposer get proxyId {
+    final $$NetworkProxiesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.proxyId,
+      referencedTable: $db.networkProxies,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$NetworkProxiesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.networkProxies,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+
+  $$TerminalProfilesTableAnnotationComposer get terminalProfileId {
+    final $$TerminalProfilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.terminalProfileId,
+      referencedTable: $db.terminalProfiles,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$TerminalProfilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.terminalProfiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ConnectionGroupSettingsTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $ConnectionGroupSettingsTable,
+          GroupSettingsRow,
+          $$ConnectionGroupSettingsTableFilterComposer,
+          $$ConnectionGroupSettingsTableOrderingComposer,
+          $$ConnectionGroupSettingsTableAnnotationComposer,
+          $$ConnectionGroupSettingsTableCreateCompanionBuilder,
+          $$ConnectionGroupSettingsTableUpdateCompanionBuilder,
+          (GroupSettingsRow, $$ConnectionGroupSettingsTableReferences),
+          GroupSettingsRow,
+          PrefetchHooks Function({
+            bool groupId,
+            bool credentialId,
+            bool keyId,
+            bool jumpHostId,
+            bool proxyId,
+            bool terminalProfileId,
+          })
+        > {
+  $$ConnectionGroupSettingsTableTableManager(_$AppDatabase db, $ConnectionGroupSettingsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$ConnectionGroupSettingsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$ConnectionGroupSettingsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$ConnectionGroupSettingsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> groupId = const Value.absent(),
+                Value<String?> username = const Value.absent(),
+                Value<int?> port = const Value.absent(),
+                Value<String?> authMethod = const Value.absent(),
+                Value<String?> credentialId = const Value.absent(),
+                Value<String?> keyId = const Value.absent(),
+                Value<String?> jumpHostId = const Value.absent(),
+                Value<String?> proxyJump = const Value.absent(),
+                Value<String?> proxyId = const Value.absent(),
+                Value<int?> connectTimeoutSeconds = const Value.absent(),
+                Value<int?> keepAliveSeconds = const Value.absent(),
+                Value<bool?> compression = const Value.absent(),
+                Value<String?> terminalProfileId = const Value.absent(),
+                Value<String?> startupCommand = const Value.absent(),
+                Value<String?> executionPolicy = const Value.absent(),
+                Value<String?> environment = const Value.absent(),
+                Value<String?> agentForwarding = const Value.absent(),
+                Value<String?> envVars = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConnectionGroupSettingsCompanion(
+                groupId: groupId,
+                username: username,
+                port: port,
+                authMethod: authMethod,
+                credentialId: credentialId,
+                keyId: keyId,
+                jumpHostId: jumpHostId,
+                proxyJump: proxyJump,
+                proxyId: proxyId,
+                connectTimeoutSeconds: connectTimeoutSeconds,
+                keepAliveSeconds: keepAliveSeconds,
+                compression: compression,
+                terminalProfileId: terminalProfileId,
+                startupCommand: startupCommand,
+                executionPolicy: executionPolicy,
+                environment: environment,
+                agentForwarding: agentForwarding,
+                envVars: envVars,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String groupId,
+                Value<String?> username = const Value.absent(),
+                Value<int?> port = const Value.absent(),
+                Value<String?> authMethod = const Value.absent(),
+                Value<String?> credentialId = const Value.absent(),
+                Value<String?> keyId = const Value.absent(),
+                Value<String?> jumpHostId = const Value.absent(),
+                Value<String?> proxyJump = const Value.absent(),
+                Value<String?> proxyId = const Value.absent(),
+                Value<int?> connectTimeoutSeconds = const Value.absent(),
+                Value<int?> keepAliveSeconds = const Value.absent(),
+                Value<bool?> compression = const Value.absent(),
+                Value<String?> terminalProfileId = const Value.absent(),
+                Value<String?> startupCommand = const Value.absent(),
+                Value<String?> executionPolicy = const Value.absent(),
+                Value<String?> environment = const Value.absent(),
+                Value<String?> agentForwarding = const Value.absent(),
+                Value<String?> envVars = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => ConnectionGroupSettingsCompanion.insert(
+                groupId: groupId,
+                username: username,
+                port: port,
+                authMethod: authMethod,
+                credentialId: credentialId,
+                keyId: keyId,
+                jumpHostId: jumpHostId,
+                proxyJump: proxyJump,
+                proxyId: proxyId,
+                connectTimeoutSeconds: connectTimeoutSeconds,
+                keepAliveSeconds: keepAliveSeconds,
+                compression: compression,
+                terminalProfileId: terminalProfileId,
+                startupCommand: startupCommand,
+                executionPolicy: executionPolicy,
+                environment: environment,
+                agentForwarding: agentForwarding,
+                envVars: envVars,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ConnectionGroupSettingsTable, GroupSettingsRow>(table),
+                  $$ConnectionGroupSettingsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback:
+              ({
+                groupId = false,
+                credentialId = false,
+                keyId = false,
+                jumpHostId = false,
+                proxyId = false,
+                terminalProfileId = false,
+              }) {
+                return PrefetchHooks(
+                  db: db,
+                  explicitlyWatchedTables: [],
+                  addJoins:
+                      <
+                        T extends TableManagerState<
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic,
+                          dynamic
+                        >
+                      >(state) {
+                        if (groupId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.groupId,
+                            referencedTable: $$ConnectionGroupSettingsTableReferences._groupIdTable(db),
+                            referencedColumn: $$ConnectionGroupSettingsTableReferences._groupIdTable(db).id,
+                          ) as T;
+                        }
+                        if (credentialId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.credentialId,
+                            referencedTable: $$ConnectionGroupSettingsTableReferences._credentialIdTable(db),
+                            referencedColumn: $$ConnectionGroupSettingsTableReferences._credentialIdTable(db).id,
+                          ) as T;
+                        }
+                        if (keyId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.keyId,
+                            referencedTable: $$ConnectionGroupSettingsTableReferences._keyIdTable(db),
+                            referencedColumn: $$ConnectionGroupSettingsTableReferences._keyIdTable(db).id,
+                          ) as T;
+                        }
+                        if (jumpHostId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.jumpHostId,
+                            referencedTable: $$ConnectionGroupSettingsTableReferences._jumpHostIdTable(db),
+                            referencedColumn: $$ConnectionGroupSettingsTableReferences._jumpHostIdTable(db).id,
+                          ) as T;
+                        }
+                        if (proxyId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.proxyId,
+                            referencedTable: $$ConnectionGroupSettingsTableReferences._proxyIdTable(db),
+                            referencedColumn: $$ConnectionGroupSettingsTableReferences._proxyIdTable(db).id,
+                          ) as T;
+                        }
+                        if (terminalProfileId) {
+                          state = state.withJoin(
+                            currentTable: table,
+                            currentColumn: table.terminalProfileId,
+                            referencedTable: $$ConnectionGroupSettingsTableReferences._terminalProfileIdTable(db),
+                            referencedColumn: $$ConnectionGroupSettingsTableReferences._terminalProfileIdTable(db).id,
+                          ) as T;
+                        }
+
+                        return state;
+                      },
+                  getPrefetchedDataCallback: (items) async {
+                    return [];
+                  },
+                );
+              },
+        ),
+      );
+}
+
+typedef $$ConnectionGroupSettingsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$AppDatabase,
+      $ConnectionGroupSettingsTable,
+      GroupSettingsRow,
+      $$ConnectionGroupSettingsTableFilterComposer,
+      $$ConnectionGroupSettingsTableOrderingComposer,
+      $$ConnectionGroupSettingsTableAnnotationComposer,
+      $$ConnectionGroupSettingsTableCreateCompanionBuilder,
+      $$ConnectionGroupSettingsTableUpdateCompanionBuilder,
+      (GroupSettingsRow, $$ConnectionGroupSettingsTableReferences),
+      GroupSettingsRow,
+      PrefetchHooks Function({
+        bool groupId,
+        bool credentialId,
+        bool keyId,
+        bool jumpHostId,
+        bool proxyId,
+        bool terminalProfileId,
+      })
+    >;
+typedef $$CommandHistoryTableCreateCompanionBuilder = CommandHistoryCompanion Function({
+  Value<int> id,
+  required String connectionId,
+  required String digest,
+  required Uint8List sealed,
+  Value<int> useCount,
+  required DateTime firstUsedAt,
+  required DateTime lastUsedAt,
+});
+typedef $$CommandHistoryTableUpdateCompanionBuilder = CommandHistoryCompanion Function({
+  Value<int> id,
+  Value<String> connectionId,
+  Value<String> digest,
+  Value<Uint8List> sealed,
+  Value<int> useCount,
+  Value<DateTime> firstUsedAt,
+  Value<DateTime> lastUsedAt,
+});
+
+final class $$CommandHistoryTableReferences
+    extends BaseReferences<_$AppDatabase, $CommandHistoryTable, CommandHistoryRow> {
+  $$CommandHistoryTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ConnectionsTable _connectionIdTable(_$AppDatabase db) =>
+      db.connections.createAlias('command_history__connection_id__connections__id');
+
+  $$ConnectionsTableProcessedTableManager get connectionId {
+    final $_column = $_itemColumn<String>('connection_id')!;
+
+    final manager = $$ConnectionsTableTableManager($_db, $_db.connections).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_connectionIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(manager.$state.copyWith(prefetchedData: [item]));
+  }
+}
+
+class $$CommandHistoryTableFilterComposer extends Composer<_$AppDatabase, $CommandHistoryTable> {
+  $$CommandHistoryTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<String> get digest =>
+      $composableBuilder(column: $table.digest, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<Uint8List> get sealed =>
+      $composableBuilder(column: $table.sealed, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<int> get useCount =>
+      $composableBuilder(column: $table.useCount, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get firstUsedAt =>
+      $composableBuilder(column: $table.firstUsedAt, builder: (column) => ColumnFilters(column));
+
+  ColumnFilters<DateTime> get lastUsedAt =>
+      $composableBuilder(column: $table.lastUsedAt, builder: (column) => ColumnFilters(column));
+
+  $$ConnectionsTableFilterComposer get connectionId {
+    final $$ConnectionsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.connectionId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableFilterComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CommandHistoryTableOrderingComposer extends Composer<_$AppDatabase, $CommandHistoryTable> {
+  $$CommandHistoryTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(column: $table.id, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<String> get digest =>
+      $composableBuilder(column: $table.digest, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<Uint8List> get sealed =>
+      $composableBuilder(column: $table.sealed, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<int> get useCount =>
+      $composableBuilder(column: $table.useCount, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get firstUsedAt =>
+      $composableBuilder(column: $table.firstUsedAt, builder: (column) => ColumnOrderings(column));
+
+  ColumnOrderings<DateTime> get lastUsedAt =>
+      $composableBuilder(column: $table.lastUsedAt, builder: (column) => ColumnOrderings(column));
+
+  $$ConnectionsTableOrderingComposer get connectionId {
+    final $$ConnectionsTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.connectionId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableOrderingComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CommandHistoryTableAnnotationComposer extends Composer<_$AppDatabase, $CommandHistoryTable> {
+  $$CommandHistoryTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id => $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get digest => $composableBuilder(column: $table.digest, builder: (column) => column);
+
+  GeneratedColumn<Uint8List> get sealed => $composableBuilder(column: $table.sealed, builder: (column) => column);
+
+  GeneratedColumn<int> get useCount => $composableBuilder(column: $table.useCount, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get firstUsedAt =>
+      $composableBuilder(column: $table.firstUsedAt, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastUsedAt =>
+      $composableBuilder(column: $table.lastUsedAt, builder: (column) => column);
+
+  $$ConnectionsTableAnnotationComposer get connectionId {
+    final $$ConnectionsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.connectionId,
+      referencedTable: $db.connections,
+      getReferencedColumn: (t) => t.id,
+      builder: (joinBuilder, {$addJoinBuilderToRootComposer, $removeJoinBuilderFromRootComposer}) =>
+          $$ConnectionsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.connections,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer: $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$CommandHistoryTableTableManager
+    extends
+        RootTableManager<
+          _$AppDatabase,
+          $CommandHistoryTable,
+          CommandHistoryRow,
+          $$CommandHistoryTableFilterComposer,
+          $$CommandHistoryTableOrderingComposer,
+          $$CommandHistoryTableAnnotationComposer,
+          $$CommandHistoryTableCreateCompanionBuilder,
+          $$CommandHistoryTableUpdateCompanionBuilder,
+          (CommandHistoryRow, $$CommandHistoryTableReferences),
+          CommandHistoryRow,
+          PrefetchHooks Function({bool connectionId})
+        > {
+  $$CommandHistoryTableTableManager(_$AppDatabase db, $CommandHistoryTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () => $$CommandHistoryTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () => $$CommandHistoryTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () => $$CommandHistoryTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<String> connectionId = const Value.absent(),
+                Value<String> digest = const Value.absent(),
+                Value<Uint8List> sealed = const Value.absent(),
+                Value<int> useCount = const Value.absent(),
+                Value<DateTime> firstUsedAt = const Value.absent(),
+                Value<DateTime> lastUsedAt = const Value.absent(),
+              }) => CommandHistoryCompanion(
+                id: id,
+                connectionId: connectionId,
+                digest: digest,
+                sealed: sealed,
+                useCount: useCount,
+                firstUsedAt: firstUsedAt,
+                lastUsedAt: lastUsedAt,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required String connectionId,
+                required String digest,
+                required Uint8List sealed,
+                Value<int> useCount = const Value.absent(),
+                required DateTime firstUsedAt,
+                required DateTime lastUsedAt,
+              }) => CommandHistoryCompanion.insert(
+                id: id,
+                connectionId: connectionId,
+                digest: digest,
+                sealed: sealed,
+                useCount: useCount,
+                firstUsedAt: firstUsedAt,
+                lastUsedAt: lastUsedAt,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$CommandHistoryTable, CommandHistoryRow>(table),
+                  $$CommandHistoryTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({connectionId = false}) {
             return PrefetchHooks(
               db: db,
               explicitlyWatchedTables: [],
@@ -15992,36 +20723,12 @@ class $$SftpConnectionsTableTableManager
                       dynamic
                     >
                   >(state) {
-                    if (groupId) {
+                    if (connectionId) {
                       state = state.withJoin(
                         currentTable: table,
-                        currentColumn: table.groupId,
-                        referencedTable: $$SftpConnectionsTableReferences._groupIdTable(db),
-                        referencedColumn: $$SftpConnectionsTableReferences._groupIdTable(db).id,
-                      ) as T;
-                    }
-                    if (credentialId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.credentialId,
-                        referencedTable: $$SftpConnectionsTableReferences._credentialIdTable(db),
-                        referencedColumn: $$SftpConnectionsTableReferences._credentialIdTable(db).id,
-                      ) as T;
-                    }
-                    if (keyId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.keyId,
-                        referencedTable: $$SftpConnectionsTableReferences._keyIdTable(db),
-                        referencedColumn: $$SftpConnectionsTableReferences._keyIdTable(db).id,
-                      ) as T;
-                    }
-                    if (jumpHostId) {
-                      state = state.withJoin(
-                        currentTable: table,
-                        currentColumn: table.jumpHostId,
-                        referencedTable: $$SftpConnectionsTableReferences._jumpHostIdTable(db),
-                        referencedColumn: $$SftpConnectionsTableReferences._jumpHostIdTable(db).id,
+                        currentColumn: table.connectionId,
+                        referencedTable: $$CommandHistoryTableReferences._connectionIdTable(db),
+                        referencedColumn: $$CommandHistoryTableReferences._connectionIdTable(db).id,
                       ) as T;
                     }
 
@@ -16036,19 +20743,19 @@ class $$SftpConnectionsTableTableManager
       );
 }
 
-typedef $$SftpConnectionsTableProcessedTableManager =
+typedef $$CommandHistoryTableProcessedTableManager =
     ProcessedTableManager<
       _$AppDatabase,
-      $SftpConnectionsTable,
-      SftpConnectionRow,
-      $$SftpConnectionsTableFilterComposer,
-      $$SftpConnectionsTableOrderingComposer,
-      $$SftpConnectionsTableAnnotationComposer,
-      $$SftpConnectionsTableCreateCompanionBuilder,
-      $$SftpConnectionsTableUpdateCompanionBuilder,
-      (SftpConnectionRow, $$SftpConnectionsTableReferences),
-      SftpConnectionRow,
-      PrefetchHooks Function({bool groupId, bool credentialId, bool keyId, bool jumpHostId})
+      $CommandHistoryTable,
+      CommandHistoryRow,
+      $$CommandHistoryTableFilterComposer,
+      $$CommandHistoryTableOrderingComposer,
+      $$CommandHistoryTableAnnotationComposer,
+      $$CommandHistoryTableCreateCompanionBuilder,
+      $$CommandHistoryTableUpdateCompanionBuilder,
+      (CommandHistoryRow, $$CommandHistoryTableReferences),
+      CommandHistoryRow,
+      PrefetchHooks Function({bool connectionId})
     >;
 
 class $AppDatabaseManager {
@@ -16060,6 +20767,7 @@ class $AppDatabaseManager {
   $$SshKeysTableTableManager get sshKeys => $$SshKeysTableTableManager(_db, _db.sshKeys);
   $$TerminalProfilesTableTableManager get terminalProfiles =>
       $$TerminalProfilesTableTableManager(_db, _db.terminalProfiles);
+  $$NetworkProxiesTableTableManager get networkProxies => $$NetworkProxiesTableTableManager(_db, _db.networkProxies);
   $$ConnectionsTableTableManager get connections => $$ConnectionsTableTableManager(_db, _db.connections);
   $$KnownHostsTableTableManager get knownHosts => $$KnownHostsTableTableManager(_db, _db.knownHosts);
   $$SessionHistoryTableTableManager get sessionHistory => $$SessionHistoryTableTableManager(_db, _db.sessionHistory);
@@ -16074,4 +20782,7 @@ class $AppDatabaseManager {
   $$EndpointsTableTableManager get endpoints => $$EndpointsTableTableManager(_db, _db.endpoints);
   $$SftpConnectionsTableTableManager get sftpConnections =>
       $$SftpConnectionsTableTableManager(_db, _db.sftpConnections);
+  $$ConnectionGroupSettingsTableTableManager get connectionGroupSettings =>
+      $$ConnectionGroupSettingsTableTableManager(_db, _db.connectionGroupSettings);
+  $$CommandHistoryTableTableManager get commandHistory => $$CommandHistoryTableTableManager(_db, _db.commandHistory);
 }

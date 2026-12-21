@@ -49,8 +49,85 @@ class _UndecryptableStorage extends Fake implements FlutterSecureStorage {
   }) async => _fail();
 }
 
+/// Keeps values in a map, as the plugin does in the OS store.
+class _MapStorage extends Fake implements FlutterSecureStorage {
+  final values = <String, String>{};
+
+  @override
+  Future<Map<String, String>> readAll({
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => Map.of(values);
+
+  @override
+  Future<String?> read({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => values[key];
+
+  @override
+  Future<void> write({
+    required String key,
+    required String? value,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => values[key] = value!;
+
+  @override
+  Future<void> delete({
+    required String key,
+    AppleOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    AppleOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async => values.remove(key);
+}
+
 void main() {
   group('SecureSecretStore', () {
+    test('deletes by prefix within the app\'s own names only', () async {
+      final storage = _MapStorage();
+      final store = SecureSecretStore(storage: storage);
+      await store.write('connection.a.env.1', 'x');
+      await store.write('connection.a.env.2', 'y');
+      await store.write('connection.ab.env.1', 'other connection');
+      await store.write('app.lock.verifier', 'lock');
+      storage.values['another.app.connection.a.env.1'] = 'not ours';
+
+      expect(await store.deleteByPrefix('connection.a.'), 2);
+      expect(storage.values.keys, hasLength(3));
+      expect(await store.read('connection.ab.env.1'), 'other connection');
+      expect(await store.read('app.lock.verifier'), 'lock');
+      expect(storage.values['another.app.connection.a.env.1'], 'not ours');
+    });
+
+    test('deleting by prefix fails as the store does when it cannot be read', () async {
+      final store = SecureSecretStore(storage: _UndecryptableStorage());
+      await expectLater(
+        store.deleteByPrefix('connection.a.'),
+        throwsA(isA<AppException>().having((e) => e.kind, 'kind', FailureKind.secureStorageUnavailable)),
+      );
+      await expectLater(
+        const UnavailableSecretStore('none').deleteByPrefix('connection.a.'),
+        throwsA(isA<AppException>()),
+      );
+    });
+
     final unavailable = isA<AppException>().having((e) => e.kind, 'kind', FailureKind.secureStorageUnavailable);
 
     test('an error that is not a PlatformException is reported as an unavailable store', () async {

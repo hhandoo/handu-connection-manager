@@ -1,5 +1,6 @@
 import 'package:collection/collection.dart';
 
+import 'connection_settings.dart';
 import 'execution_policy.dart';
 
 /// How the client authenticates to the server.
@@ -67,6 +68,11 @@ class ConnectionProfile {
     required this.updatedAt,
     this.lastConnectedAt,
     this.connectCount = 0,
+    this.agentForwarding = AgentForwarding.off,
+    this.proxyId,
+    this.envVars = const [],
+    this.agentKeyFingerprint,
+    this.inheritedFields = const {},
   });
 
   final String id;
@@ -113,6 +119,25 @@ class ConnectionProfile {
   final DateTime? lastConnectedAt;
   final int connectCount;
 
+  /// Whether the server may use the keys in this computer's SSH agent.
+  final AgentForwarding agentForwarding;
+
+  /// A saved [NetworkProxy] to reach the server (or its first jump host)
+  /// through; null to connect directly.
+  final String? proxyId;
+
+  /// Variables sent when a terminal opens. Secret values are not here: they
+  /// live in the credential store (`SecretScope.connection`).
+  final List<ConnectionEnvVar> envVars;
+
+  /// With [AuthMethod.agent]: offer only the agent key with this `SHA256:`
+  /// fingerprint (and its certificate), not every key the agent holds.
+  final String? agentKeyFingerprint;
+
+  /// Settings taken from the group rather than from this record. Empty, as
+  /// for every connection saved before group settings, means none.
+  final Set<InheritableField> inheritedFields;
+
   String get displayAddress => port == 22 ? '$username@$host' : '$username@$host:$port';
 
   ConnectionProfile copyWith({
@@ -143,6 +168,11 @@ class ConnectionProfile {
     int? connectCount,
     String? id,
     DateTime? createdAt,
+    AgentForwarding? agentForwarding,
+    String? Function()? proxyId,
+    List<ConnectionEnvVar>? envVars,
+    String? Function()? agentKeyFingerprint,
+    Set<InheritableField>? inheritedFields,
   }) {
     return ConnectionProfile(
       id: id ?? this.id,
@@ -172,10 +202,16 @@ class ConnectionProfile {
       updatedAt: updatedAt ?? this.updatedAt,
       lastConnectedAt: lastConnectedAt != null ? lastConnectedAt() : this.lastConnectedAt,
       connectCount: connectCount ?? this.connectCount,
+      agentForwarding: agentForwarding ?? this.agentForwarding,
+      proxyId: proxyId != null ? proxyId() : this.proxyId,
+      envVars: envVars ?? this.envVars,
+      agentKeyFingerprint: agentKeyFingerprint != null ? agentKeyFingerprint() : this.agentKeyFingerprint,
+      inheritedFields: inheritedFields ?? this.inheritedFields,
     );
   }
 
-  /// Portable representation used for export. Contains references only.
+  /// Portable representation used for export. Contains references only;
+  /// secret environment values are written empty.
   Map<String, Object?> toJson() => {
     'id': id,
     'name': name,
@@ -202,8 +238,15 @@ class ConnectionProfile {
     'sortOrder': sortOrder,
     'createdAt': createdAt.toUtc().toIso8601String(),
     'updatedAt': updatedAt.toUtc().toIso8601String(),
+    'agentForwarding': agentForwarding.name,
+    'proxyId': proxyId,
+    'envVars': ConnectionEnvVar.encodeList(envVars),
+    'agentKeyFingerprint': agentKeyFingerprint,
+    'inheritedFields': InheritableField.encode(inheritedFields),
   };
 
+  /// Reads [toJson]. Keys missing from older files give today's behaviour:
+  /// no forwarding, no proxy, no variables, nothing inherited.
   static ConnectionProfile fromJson(Map<String, Object?> j) {
     DateTime date(Object? v) => v is String ? DateTime.parse(v) : DateTime.now();
     return ConnectionProfile(
@@ -237,6 +280,11 @@ class ConnectionProfile {
       sortOrder: (j['sortOrder'] as num?)?.toInt() ?? 0,
       createdAt: date(j['createdAt']),
       updatedAt: date(j['updatedAt']),
+      agentForwarding: AgentForwarding.parse(j['agentForwarding'] as String?),
+      proxyId: j['proxyId'] as String?,
+      envVars: ConnectionEnvVar.decodeList(j['envVars']),
+      agentKeyFingerprint: j['agentKeyFingerprint'] as String?,
+      inheritedFields: InheritableField.decode(j['inheritedFields']),
     );
   }
 }

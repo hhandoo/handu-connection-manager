@@ -11,6 +11,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/security/redaction.dart';
 import '../../domain/entities/activity_event.dart';
+import '../../domain/entities/connection_settings.dart';
 import '../../domain/entities/connection_profile.dart';
 import '../../domain/entities/session_history.dart';
 import '../../domain/entities/ssh_key.dart';
@@ -19,7 +20,10 @@ import '../../domain/services/known_hosts.dart';
 import '../../domain/services/ssh_key_codec.dart';
 import '../activity/activity_recorder.dart';
 import '../credentials/credential_vault.dart';
+import 'forwarded_agent_handler.dart';
 import 'host_key_verifier.dart';
+import 'proxy_connector.dart';
+import 'session_setup_notice.dart';
 import 'ssh_agent_client.dart';
 import 'ssh_connection.dart';
 import 'ssh_interaction.dart';
@@ -73,8 +77,10 @@ class SshConnector {
     this.activity,
     SshAgentClient? agent,
     SocketFactory? socketFactory,
+    ProxyConnector? proxyConnector,
   }) : _agent = agent ?? SshAgentClient(),
-       _socketFactory = socketFactory ?? ((h, p, t) => SSHSocket.connect(h, p, timeout: t));
+       _socketFactory = socketFactory ?? ((h, p, t) => SSHSocket.connect(h, p, timeout: t)),
+       _proxyConnector = proxyConnector ?? const UnavailableProxyConnector();
 
   final CredentialVault vault;
   final HostKeyVerifier verifier;
@@ -85,6 +91,9 @@ class SshConnector {
   final ActivityRecorder? activity;
   final SshAgentClient _agent;
   final SocketFactory _socketFactory;
+
+  /// Opens the first hop's TCP connection when it goes through a proxy.
+  final ProxyConnector _proxyConnector;
   static const _uuid = Uuid();
   static const _maxPasswordAttempts = 3;
 
@@ -99,6 +108,8 @@ class SshConnector {
     final ui = _GuardedInteraction(interaction, _PromptGuard(sw.stop, sw.start));
     final jumpClients = <SSHClient>[];
     final historyId = _uuid.v4();
+    final session = _SessionSetup();
+    final notices = session.notices;
     try {
       for (final hop in target.jumpChain) {
         onProgress?.call('Connecting to jump host ${hop.label}…');
@@ -106,7 +117,14 @@ class SshConnector {
         jumpClients.add(hopClient);
       }
       onProgress?.call('Connecting to ${target.label}…');
-      final client = await _openAuthenticated(target, ui, cancellation, previous: jumpClients.lastOrNull);
+      final client = await _openAuthenticated(
+        target,
+        ui,
+        cancellation,
+        previous: jumpClients.lastOrNull,
+        session: session,
+      );
+      client.done.whenComplete(notices.close).ignore();
       sw.stop();
       cancellation?._finish();
       if (target.profileId != null) {
@@ -128,6 +146,9 @@ class SshConnector {
         'port': target.port,
         'hops': target.jumpChain.length,
         'ms': sw.elapsedMilliseconds,
+        if (target.firstHopProxy != null) 'proxy': target.firstHopProxy!.type.name,
+        if (target.agentForwarding != AgentForwarding.off) 'agentForwarding': target.agentForwarding.name,
+        if (target.envVars.isNotEmpty) 'envVars': target.envVars.length,
       });
       await activity?.record(
         ActivityCategory.connection,
@@ -137,7 +158,11 @@ class SshConnector {
         connectionId: target.profileId,
         target: _address(target),
         duration: sw.elapsed,
-        details: {if (target.jumpChain.isNotEmpty) 'jumpHosts': target.jumpChain.length},
+        details: {
+          if (target.jumpChain.isNotEmpty) 'jumpHosts': target.jumpChain.length,
+          if (target.firstHopProxy != null) 'proxy': target.firstHopProxy!.name,
+          if (target.agentForwarding != AgentForwarding.off) 'agentForwarding': target.agentForwarding.name,
+        },
       );
       return SshConnection(
         id: _uuid.v4(),
@@ -146,8 +171,12 @@ class SshConnector {
         jumpClients: jumpClients,
         handshakeLatency: sw.elapsed,
         historyId: target.profileId == null ? null : historyId,
+        notices: notices.stream,
+        setupNotices: session.early.toList(),
+        environment: target.envVars.isEmpty ? null : () => environmentFor(target),
       );
     } on Object catch (e, st) {
+      unawaited(notices.close());
       for (final c in jumpClients.reversed) {
         unawaited(c.close());
       }
@@ -193,6 +222,21 @@ class SshConnector {
     }
   }
 
+  /// The values of [target]'s environment variables, secret ones read from
+  /// the credential store now. A secret whose value is missing is left out.
+  Future<Map<String, String>> environmentFor(SshTarget target) async {
+    final out = <String, String>{};
+    for (final v in target.envVars) {
+      final scope = v.scope;
+      if (scope != null) {
+        out.addAll(await vault.envValues(scope, [v.variable]));
+      } else if (!v.variable.secret) {
+        out[v.name] = v.variable.value;
+      }
+    }
+    return out;
+  }
+
   static String _address(SshTarget t) => '${t.username}@${t.host}${t.port == 22 ? '' : ':${t.port}'}';
 
   /// History is best effort: a failed write (for example because the profile
@@ -207,11 +251,16 @@ class SshConnector {
   }
 
   /// Opens one hop, retrying password prompts on authentication failure.
+  ///
+  /// [session] is given for the final target only: it alone gets agent
+  /// forwarding and environment variables, and reports what the server
+  /// refused of them.
   Future<SSHClient> _openAuthenticated(
     SshTarget target,
     SshInteraction interaction,
     ConnectCancellation? cancellation, {
     SSHClient? previous,
+    _SessionSetup? session,
   }) async {
     var ciphers = cipherPreference();
     var attempt = 0;
@@ -219,7 +268,7 @@ class SshConnector {
       attempt++;
       final auth = _AuthState(target, attempt > 1);
       try {
-        return await _openOnce(target, interaction, cancellation, auth, previous, ciphers);
+        return await _openOnce(target, interaction, cancellation, auth, previous, ciphers, session);
       } on _NoCommonMac {
         // The server takes AES-CTR only with MACs this client lacks. AES-GCM
         // needs no MAC, so ask again in the library's own order, GCM first.
@@ -251,6 +300,7 @@ class SshConnector {
     _AuthState auth,
     SSHClient? previous,
     List<SSHCipherType>? ciphers,
+    _SessionSetup? session,
   ) async {
     if (cancellation?.isCancelled == true) throw AppException(FailureKind.cancelled, 'Connection cancelled.');
     final watchdog = _Watchdog(target.connectTimeout);
@@ -258,14 +308,28 @@ class SshConnector {
     final guardedUi = _GuardedInteraction(interaction, prompting);
 
     final SSHSocket socket;
+    final proxy = previous == null ? target.proxy : null;
     try {
-      socket = previous == null
-          ? await _socketFactory(target.host, target.port, target.connectTimeout)
-          : await previous.forwardLocal(target.host, target.port).timeout(target.connectTimeout);
+      if (previous != null) {
+        socket = await previous.forwardLocal(target.host, target.port).timeout(target.connectTimeout);
+      } else if (proxy != null) {
+        final password = proxy.credentialId == null ? null : await vault.readPassword(proxy.credentialId!);
+        socket = await _proxyConnector.connect(
+          proxy: proxy,
+          host: target.host,
+          port: target.port,
+          timeout: target.connectTimeout,
+          password: password,
+        );
+      } else {
+        socket = await _socketFactory(target.host, target.port, target.connectTimeout);
+      }
     } on TimeoutException {
       throw AppException(
         FailureKind.timeout,
-        'Timed out connecting to ${target.host}:${target.port}.',
+        proxy == null
+            ? 'Timed out connecting to ${target.host}:${target.port}.'
+            : 'Timed out connecting to ${target.host}:${target.port} through the proxy ${proxy.name}.',
         hint: 'Check the address and port, firewalls, and your network.',
       );
     } on SSHChannelOpenError catch (e) {
@@ -280,6 +344,23 @@ class SshConnector {
     final identities = await _identities(target, guardedUi, auth);
     final trustedTypes = await verifier.trustedKeyTypes(target.host, target.port);
 
+    // Agent forwarding and environment variables belong to the final
+    // target. Requests go out pipelined then, so a refused one leaves the
+    // shell open and is reported (through printDebug) instead of failing.
+    final forwarding = session != null && target.agentForwarding != AgentForwarding.off;
+    final agentHandler = forwarding && _agent.isConfigured
+        ? ForwardedAgentHandler(
+            agent: _agent,
+            mode: target.agentForwarding,
+            interaction: guardedUi,
+            server: target.label,
+          )
+        : null;
+    if (forwarding && agentHandler == null) {
+      session.early.add(const SessionSetupNotice(SessionNoticeKind.agentUnavailable));
+    }
+    final sessionOptions = session != null && (agentHandler != null || target.envVars.isNotEmpty);
+
     late final SSHClient client;
     client = SSHClient(
       socket,
@@ -288,6 +369,9 @@ class SshConnector {
       algorithms: SSHAlgorithms(hostkey: hostKeyPreference(trustedTypes), cipher: ciphers),
       keepAliveInterval: target.keepAlive == null || target.keepAlive == Duration.zero ? null : target.keepAlive,
       identities: identities,
+      agentHandler: agentHandler,
+      pipelineChannelRequests: sessionOptions,
+      printDebug: sessionOptions ? (message) => _onDebug(message, session.notices) : null,
       onVerifyHostKey: (type, fingerprintBytes) async {
         hostKeySeen = true;
         final fingerprint = utf8.decode(fingerprintBytes);
@@ -360,6 +444,17 @@ class SshConnector {
       }
       throw AppException.from(e, action: 'Connecting to ${target.label}');
     }
+  }
+
+  /// Turns the library's report of a refused session request into a notice.
+  /// Nothing else from its debug output is kept, and variable names are not
+  /// logged.
+  static void _onDebug(String? message, StreamController<SessionSetupNotice> notices) {
+    if (message == null) return;
+    final notice = SessionSetupNotice.parse(message);
+    if (notice == null) return;
+    _log.event('Session option refused', {'kind': notice.kind.name});
+    if (!notices.isClosed) notices.add(notice);
   }
 
   /// Host key algorithms to offer, known types first, like OpenSSH's
@@ -439,7 +534,12 @@ class SshConnector {
     if (target.authMethod == AuthMethod.agent || target.tryAgentAndPassword) {
       if (_agent.isConfigured) {
         try {
-          result.addAll(await _agent.identities());
+          result.addAll(
+            await _agent.identities(
+              fingerprint: target.agentKeyFingerprint,
+              aroundSign: (key, sign) => _agentSign(target, ui, key, sign),
+            ),
+          );
         } on AppException catch (e) {
           if (target.authMethod == AuthMethod.agent) rethrow;
           _log.event('SSH agent unavailable for jump hop', {'reason': e.message});
@@ -456,6 +556,30 @@ class SshConnector {
     }
     return result;
   }
+
+  /// An agent signature can wait for the user (a security-key touch, an
+  /// `ssh-add -c` confirmation): that time does not count against the
+  /// connect timeout, and a security key shows "Touch your security key".
+  Future<SSHSignature> _agentSign(
+    SshTarget target,
+    SshInteraction ui,
+    SshAgentKey key,
+    Future<SSHSignature> Function() sign,
+  ) async {
+    if (!key.isSecurityKey) return _paused(ui, sign);
+    final dismiss = ui.securityKeyPresence(
+      SecurityKeyRequest(server: target.label, keyComment: key.comment, fingerprint: key.fingerprint),
+    );
+    try {
+      return await sign();
+    } finally {
+      dismiss();
+    }
+  }
+
+  /// Runs [body] with every clock behind [ui] stopped.
+  static Future<T> _paused<T>(SshInteraction ui, Future<T> Function() body) =>
+      ui is _GuardedInteraction ? ui.guard.run(() => _paused(ui._inner, body)) : body();
 
   /// Builds an identity from the stored public key. The private key is
   /// read and decrypted only when the server has accepted the public key
@@ -646,6 +770,16 @@ class SshConnector {
   }
 }
 
+/// What the final target's session options report: refusals while a shell
+/// is set up, and what was known before any shell opened.
+class _SessionSetup {
+  // Synchronous, so a refusal reported while a shell is being set up
+  // reaches the shell's listener before the shell call returns.
+  // ignore: close_sinks, closed by the connector when the client ends or connecting fails
+  final notices = StreamController<SessionSetupNotice>.broadcast(sync: true);
+  final early = <SessionSetupNotice>{};
+}
+
 class _AuthState {
   _AuthState(this.target, this.isRetry);
   final SshTarget target;
@@ -703,12 +837,25 @@ class _PromptGuard {
   final void Function() _pause;
   final void Function() _resume;
 
+  /// Overlapping pauses (a prompt while a key waits for a touch) resume
+  /// the clock only when the last one ends.
+  int _depth = 0;
+
+  void pause() {
+    if (_depth++ == 0) _pause();
+  }
+
+  void resume() {
+    if (_depth == 0) return;
+    if (--_depth == 0) _resume();
+  }
+
   Future<T> run<T>(Future<T> Function() body) async {
-    _pause();
+    pause();
     try {
       return await body();
     } finally {
-      _resume();
+      resume();
     }
   }
 }
@@ -733,4 +880,24 @@ class _GuardedInteraction implements SshInteraction {
   @override
   Future<SecretAnswer?> requestPassword(PromptTarget target, {bool retry = false}) =>
       guard.run(() => _inner.requestPassword(target, retry: retry));
+
+  @override
+  Future<AgentUseDecision> confirmAgentUse(AgentUseRequest request) => guard.run(() => _inner.confirmAgentUse(request));
+
+  /// The clock stays stopped until the notice is taken away.
+  @override
+  void Function() securityKeyPresence(SecurityKeyRequest request) {
+    guard.pause();
+    final dismissInner = _inner.securityKeyPresence(request);
+    var done = false;
+    return () {
+      if (done) return;
+      done = true;
+      try {
+        dismissInner();
+      } finally {
+        guard.resume();
+      }
+    };
+  }
 }

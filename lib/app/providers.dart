@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/legacy.dart';
 
 import '../core/logging/log_file.dart';
 import '../core/platform/capabilities.dart';
+import '../core/platform/external_tool.dart';
+import '../core/platform/local_process.dart';
 import '../features/activity/activity_recorder.dart';
 import '../features/activity/retention.dart';
 import '../data/database/app_database.dart';
@@ -68,7 +70,17 @@ final logFileProvider = Provider<LogFile?>((ref) => null);
 
 /// What this operating system and computer support. Tests override it to
 /// render other platforms.
-final capabilityRegistryProvider = Provider<CapabilityRegistry>((ref) => CapabilityRegistry());
+final capabilityRegistryProvider = Provider<CapabilityRegistry>(
+  (ref) => CapabilityRegistry(toolPaths: ref.watch(settingsProvider.select((s) => s.toolPaths))),
+);
+
+/// Finds aws, doctl, az and ansible-playbook, honouring the paths saved in
+/// Settings → Integrations.
+final externalToolLocatorProvider = Provider<ExternalToolLocator>(
+  (ref) => ExternalToolLocator(overrides: ref.watch(settingsProvider.select((s) => s.toolPaths))),
+);
+
+final localProcessRunnerProvider = Provider<LocalProcessRunner>((ref) => LocalProcessRunner());
 
 // --------------------------------------------------------------- repositories
 
@@ -114,6 +126,15 @@ final endpointRepositoryProvider = Provider<EndpointRepository>(
 final metricRepositoryProvider = Provider<MetricRepository>(
   (ref) => DriftMetricRepository(ref.watch(databaseProvider)),
 );
+final networkProxyRepositoryProvider = Provider<NetworkProxyRepository>(
+  (ref) => DriftNetworkProxyRepository(ref.watch(databaseProvider)),
+);
+final groupSettingsRepositoryProvider = Provider<GroupSettingsRepository>(
+  (ref) => DriftGroupSettingsRepository(ref.watch(databaseProvider)),
+);
+final commandHistoryStoreProvider = Provider<CommandHistoryStore>(
+  (ref) => DriftCommandHistoryStore(ref.watch(databaseProvider)),
+);
 
 // ---------------------------------------------------------------- live lists
 
@@ -135,6 +156,12 @@ final forwardRulesProvider = StreamProvider<List<PortForwardRule>>(
 final endpointsProvider = StreamProvider<List<Endpoint>>((ref) => ref.watch(endpointRepositoryProvider).watchAll());
 final sftpProfilesProvider = StreamProvider<List<SftpProfile>>(
   (ref) => ref.watch(sftpProfileRepositoryProvider).watchAll(),
+);
+final networkProxiesProvider = StreamProvider<List<NetworkProxy>>(
+  (ref) => ref.watch(networkProxyRepositoryProvider).watchAll(),
+);
+final groupSettingsProvider = StreamProvider<List<GroupDefaults>>(
+  (ref) => ref.watch(groupSettingsRepositoryProvider).watchAll(),
 );
 final snippetsProvider = StreamProvider<List<CommandSnippet>>((ref) => ref.watch(snippetRepositoryProvider).watchAll());
 final terminalProfilesProvider = StreamProvider<List<TerminalProfile>>(
@@ -198,6 +225,8 @@ final credentialVaultProvider = Provider<CredentialVault>(
     keys: ref.watch(sshKeyRepositoryProvider),
     sessionStore: ref.watch(sessionSecretStoreProvider),
     activity: ref.watch(activityRecorderProvider),
+    connections: ref.watch(connectionRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
   ),
 );
 
@@ -237,7 +266,12 @@ final activeConnectionsProvider = StreamProvider<List<SshConnection>>((ref) asyn
 });
 
 final targetResolverProvider = Provider<SshTargetResolver>(
-  (ref) => SshTargetResolver(ref.watch(connectionRepositoryProvider)),
+  (ref) => SshTargetResolver(
+    ref.watch(connectionRepositoryProvider),
+    groups: ref.watch(groupRepositoryProvider),
+    groupSettings: ref.watch(groupSettingsRepositoryProvider),
+    proxies: ref.watch(networkProxyRepositoryProvider),
+  ),
 );
 
 final transferQueueProvider = ChangeNotifierProvider<TransferQueue>((ref) {
@@ -268,6 +302,8 @@ final backupServiceProvider = Provider<BackupService>(
     transaction: ref.watch(databaseProvider).transaction,
     endpoints: ref.watch(endpointRepositoryProvider),
     sftpProfiles: ref.watch(sftpProfileRepositoryProvider),
+    proxies: ref.watch(networkProxyRepositoryProvider),
+    groupSettings: ref.watch(groupSettingsRepositoryProvider),
     activity: ref.watch(activityRecorderProvider),
   ),
 );

@@ -1,7 +1,5 @@
 import 'dart:async';
-import 'dart:convert';
 
-import 'package:dartssh2/dartssh2.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:logging/logging.dart';
@@ -15,6 +13,10 @@ import '../ssh/ssh_connection.dart';
 import '../ssh/ssh_connector.dart';
 import '../ssh/ssh_interaction.dart';
 import '../ssh/ssh_target.dart';
+import 'backends/ssh_shell_backend.dart';
+import 'backends/terminal_backend.dart';
+import 'history/command_capture.dart';
+import 'session_origin.dart';
 
 final _log = Logger('terminal');
 
@@ -59,27 +61,54 @@ class SessionTerminal extends Terminal {
   void reportTitle() => onOutput?.call('\x1b]l\x1b\\');
 }
 
-/// Bridges one xterm [Terminal] to one remote shell channel.
+/// Makes the backend for one connection attempt of a session. [reuse] is an
+/// SSH connection a split pane may share; other backends ignore it.
+typedef TerminalBackendFactory = TerminalBackend Function(SshConnection? reuse);
+
+/// Bridges one xterm [Terminal] to one [TerminalBackend]: an SSH shell, or
+/// a Telnet line or serial port.
 ///
 /// Lives outside the widget tree so tabs, splits and re-layouts never tear
 /// down a session. The widget only renders [terminal] and forwards focus.
 ///
-/// Data path: keyboard → xterm `onOutput` → UTF-8 → SSH channel stdin;
-/// SSH stdout/stderr → chunked UTF-8 decoder (multi-byte sequences split
-/// across packets are reassembled) → `terminal.write`. PTY size follows the
-/// view: xterm `onResize` → `window-change` request.
+/// Data path: keyboard → xterm `onOutput` → backend; backend output →
+/// `terminal.write`. The screen size follows the view: xterm `onResize` →
+/// [TerminalBackend.resize]. The session keeps the screen, the clipboard
+/// rules, sticky keys, reconnecting and the status; each connection attempt
+/// gets a new backend from [newBackend].
 class TerminalSession extends ChangeNotifier {
+  /// A shell on the SSH server [target].
   TerminalSession({
+    required String id,
+    required SshTarget target,
+    required ConnectionManager manager,
+    required SshInteraction interaction,
+    int scrollback = 10000,
+    int autoReconnectAttempts = 0,
+    bool Function()? programsCanSetClipboard,
+  }) : this.withBackend(
+         id: id,
+         origin: SshOrigin(target),
+         newBackend: (reuse) =>
+             SshShellBackend(target: target, manager: manager, interaction: interaction, reuse: reuse),
+         scrollback: scrollback,
+         autoReconnectAttempts: autoReconnectAttempts,
+         programsCanSetClipboard: programsCanSetClipboard,
+       );
+
+  /// A session to [origin] through backends made by [newBackend].
+  TerminalSession.withBackend({
     required this.id,
-    required this.target,
-    required this._manager,
-    required this._interaction,
+    required this.origin,
+    required this.newBackend,
     int scrollback = 10000,
     this.autoReconnectAttempts = 0,
     bool Function()? programsCanSetClipboard,
   }) : terminal = SessionTerminal(maxLines: scrollback),
        controller = TerminalController() {
-    title = target.label;
+    title = origin.label;
+    // Made now, so it hears the shell's first prompt marks.
+    capture = CommandCapture(terminal);
     // Like TerminalView's own handler: only the terminal the user is in.
     terminal.canSetClipboard = () => !_disposed && hasFocus && (programsCanSetClipboard?.call() ?? false);
     terminal.onTitleChange = (t) {
@@ -95,7 +124,7 @@ class TerminalSession extends ChangeNotifier {
       // keyboard resize the view over many frames. Tell the server the final
       // size once instead of making it redraw the screen for each.
       _resizeTimer?.cancel();
-      _resizeTimer = Timer(const Duration(milliseconds: 120), () => _shell?.resizeTerminal(w, h, pw, ph));
+      _resizeTimer = Timer(const Duration(milliseconds: 120), () => _backend?.resize(w, h, pw, ph));
       _size = (w, h);
       // Resizing happens during layout, when widgets may not be rebuilt.
       scheduleMicrotask(() {
@@ -105,20 +134,27 @@ class TerminalSession extends ChangeNotifier {
   }
 
   final String id;
-  final SshTarget target;
+
+  /// Where this session goes. Fixed for its life; reconnecting goes to the
+  /// same place.
+  final SessionOrigin origin;
+
+  /// Makes the backend of each connection attempt.
+  final TerminalBackendFactory newBackend;
   final SessionTerminal terminal;
   final TerminalController controller;
   final int autoReconnectAttempts;
   late final _reconnectPolicy = ReconnectPolicy(maxAttempts: autoReconnectAttempts);
-  final ConnectionManager _manager;
-  final SshInteraction _interaction;
+
+  /// Follows the command line typed at the shell prompt. It records
+  /// nothing until a feature (command history) sets its `onCommand`.
+  late final CommandCapture capture;
 
   late String title;
   String? remoteTitle;
   TerminalStatus status = TerminalStatus.connecting;
   String? statusMessage;
   AppException? error;
-  SshConnection? connection;
   VoidCallback? onBell;
 
   /// Whether a view of this session has the keyboard focus. Set by the view.
@@ -129,8 +165,8 @@ class TerminalSession extends ChangeNotifier {
   final stickyCtrl = ValueNotifier(false);
   final stickyAlt = ValueNotifier(false);
 
-  SSHSession? _shell;
-  final _subscriptions = <StreamSubscription<Object?>>[];
+  TerminalBackend? _backend;
+  StreamSubscription<String>? _output;
   ConnectCancellation? _cancellation;
   (int, int) _size = (80, 24);
   bool _disposed = false;
@@ -142,81 +178,85 @@ class TerminalSession extends ChangeNotifier {
   (int, int) get size => _size;
   String get displayTitle => remoteTitle ?? title;
 
-  /// Connects (or reuses [reuse]) and opens a shell.
+  /// The SSH server of an SSH session; null for Telnet and serial.
+  SshTarget? get target => switch (origin) {
+    SshOrigin(:final target) => target,
+    EndpointOrigin() => null,
+  };
+
+  /// The SSH connection the shell runs on, from the moment the shell holds
+  /// a share of it until it ends. Null for other sessions.
+  SshConnection? get connection => switch (_backend) {
+    final SshShellBackend b => b.connection,
+    _ => null,
+  };
+
+  /// Whether a split pane or a second tab can open next to this session.
+  bool get canSplit => origin.splitStrategy != SplitStrategy.none;
+
+  /// Connects (or reuses [reuse], for an SSH session) and opens the shell.
   Future<void> start({SshConnection? reuse}) async {
     if (_disposed) return;
     _cancelReconnect();
-    _setStatus(TerminalStatus.connecting, 'Connecting to ${target.address}…');
-    terminal.write('\x1b[2m${_stamp()} Connecting to ${target.address}…\x1b[0m\r\n');
+    _setStatus(TerminalStatus.connecting, 'Connecting to ${origin.address}…');
+    terminal.write('\x1b[2m${_stamp()} Connecting to ${origin.address}…\x1b[0m\r\n');
     error = null;
+    // A second start replaces the backend rather than leaving it open.
+    final previous = _backend;
+    if (previous != null) {
+      unawaited(_cancelOutput());
+      unawaited(previous.close());
+    }
+    final backend = newBackend(reuse);
+    assert(backend.encrypted == origin.encrypted, 'the origin tells the UI whether a session is encrypted');
+    _backend = backend;
     try {
-      final conn = reuse != null && reuse.isConnected
-          ? reuse
-          : await _manager.connect(
-              target,
-              _interaction,
-              cancellation: _cancellation = ConnectCancellation(),
-              onProgress: (m) => _setStatus(TerminalStatus.connecting, m),
-            );
-      if (_disposed || _userClosed) {
-        if (conn.users == 0) await conn.close();
-        return;
-      }
-      conn.retain();
-      connection = conn;
-      final cols = terminal.viewWidth > 0 ? terminal.viewWidth : 80;
-      final rows = terminal.viewHeight > 0 ? terminal.viewHeight : 24;
-      final shell = await conn.openShell(columns: cols, rows: rows);
-      if (_disposed || _userClosed) {
-        // Closed while the shell was opening; close() released the connection.
-        shell.close();
-        return;
-      }
-      _shell = shell;
-      _attach(shell, conn);
+      await backend.open(
+        size: () =>
+            (terminal.viewWidth > 0 ? terminal.viewWidth : 80, terminal.viewHeight > 0 ? terminal.viewHeight : 24),
+        cancel: _cancellation = ConnectCancellation(),
+        onProgress: (m) => _setStatus(TerminalStatus.connecting, m),
+        // The session carries on, as ssh(1) does; the refusal is shown.
+        onNotice: (message) => terminal.write('\x1b[33m${_stamp()} $message\x1b[0m\r\n'),
+      );
+      // Closed (or reconnected) while opening; closing let go of it.
+      if (_disposed || _userClosed || !identical(_backend, backend)) return;
+      _attach(backend);
       _reconnectAttempt = 0;
       _setStatus(TerminalStatus.connected, null);
-      if (target.startupCommand.trim().isNotEmpty) {
-        shell.write(Uint8List.fromList(utf8.encode('${target.startupCommand.trim()}\n')));
-      }
+      final startup = origin.startupCommand.trim();
+      if (startup.isNotEmpty) backend.write('$startup\n');
     } on AppException catch (e) {
-      _fail(e);
+      if (_isCurrent(backend)) _fail(e);
     } on Object catch (e) {
-      _fail(AppException.from(e));
+      if (_isCurrent(backend)) _fail(AppException.from(e));
     }
   }
 
-  void _attach(SSHSession shell, SshConnection conn) {
-    final decoder = const Utf8Decoder(allowMalformed: true);
-    _subscriptions
-      ..add(shell.stdout.cast<List<int>>().transform(decoder).listen(terminal.write))
-      ..add(shell.stderr.cast<List<int>>().transform(decoder).listen(terminal.write));
-    shell.done.then((_) => _onShellDone(shell, conn), onError: (Object _) => _onShellDone(shell, conn)).ignore();
+  /// Whether a failure of [backend] is still news: it was not replaced by a
+  /// reconnect. A closed session still reports it (as "Cancelled.").
+  bool _isCurrent(TerminalBackend backend) => _backend == null || identical(_backend, backend);
+
+  void _attach(TerminalBackend backend) {
+    _output = backend.output.listen(terminal.write);
+    backend.done.then((end) => _onBackendDone(backend, end)).ignore();
   }
 
-  Future<void> _onShellDone(SSHSession shell, SshConnection conn) async {
-    if (_shell != shell || _disposed) return;
-    _shell = null;
-    await _cancelSubscriptions();
-    final connectionLost = !conn.isConnected && !conn.closedByUser;
-    final exitCode = shell.exitCode;
-    final signal = shell.exitSignal;
-    connection = null;
-    unawaited(conn.release());
+  Future<void> _onBackendDone(TerminalBackend backend, SessionEnd end) async {
+    if (!identical(_backend, backend) || _disposed) return;
+    _backend = null;
+    await _cancelOutput();
     if (_userClosed) return;
 
-    if (connectionLost) {
-      final failure =
-          await conn.closed.timeout(const Duration(seconds: 1), onTimeout: () => null) ??
-          AppException(FailureKind.disconnected, 'Connection lost.');
-      terminal.write('\r\n\x1b[31m${_stamp()} ${failure.message}\x1b[0m\r\n');
-      error = failure;
-      _setStatus(TerminalStatus.disconnected, failure.message);
-      _scheduleReconnect();
-    } else {
-      final detail = signal != null ? 'killed by signal ${signal.signalName}' : 'exited with code ${exitCode ?? 0}';
-      terminal.write('\r\n\x1b[2m${_stamp()} Session $detail.\x1b[0m\r\n');
-      _setStatus(TerminalStatus.exited, 'Session $detail');
+    switch (end) {
+      case Lost(:final failure):
+        terminal.write('\r\n\x1b[31m${_stamp()} ${failure.message}\x1b[0m\r\n');
+        error = failure;
+        _setStatus(TerminalStatus.disconnected, failure.message);
+        _scheduleReconnect();
+      case Exited(:final detail):
+        terminal.write('\r\n\x1b[2m${_stamp()} Session $detail.\x1b[0m\r\n');
+        _setStatus(TerminalStatus.exited, 'Session $detail');
     }
   }
 
@@ -245,9 +285,9 @@ class TerminalSession extends ChangeNotifier {
     if (_disposed) return;
     error = e;
     // The shell could not be opened on a live connection: give up our share.
-    final conn = connection;
-    connection = null;
-    if (conn != null) unawaited(conn.release());
+    final backend = _backend;
+    _backend = null;
+    if (backend != null) unawaited(backend.close());
     if (e.kind == FailureKind.cancelled) {
       terminal.write('\x1b[2mCancelled.\x1b[0m\r\n');
       _setStatus(TerminalStatus.failed, e.message);
@@ -255,7 +295,7 @@ class TerminalSession extends ChangeNotifier {
     }
     terminal.write('\x1b[31m${_stamp()} ${e.message}\x1b[0m\r\n');
     if (e.hint != null) terminal.write('\x1b[2m${e.hint}\x1b[0m\r\n');
-    _log.warn('Terminal session failed', error: e.message, context: {'host': target.host, 'kind': e.kind.name});
+    _log.warn('Terminal session failed', error: e.message, context: {'host': origin.logHost, 'kind': e.kind.name});
     _setStatus(TerminalStatus.failed, e.message);
     if (e.isRetryable && _reconnectAttempt > 0) _scheduleReconnect();
   }
@@ -309,9 +349,10 @@ class TerminalSession extends ChangeNotifier {
   bool get isReconnecting => _reconnectTimer?.isActive ?? false;
 
   void _sendToRemote(String data) {
-    final shell = _shell;
-    if (shell == null) return;
-    shell.write(Uint8List.fromList(utf8.encode(data)));
+    final backend = _backend;
+    if (backend == null) return;
+    capture.userInput(data);
+    backend.write(data);
   }
 
   /// Sends text as if typed (used by snippets). Uses bracketed paste when
@@ -331,22 +372,18 @@ class TerminalSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Ends the backend: the shell closes and its connection is let go of.
   Future<void> _closeShell() async {
-    final shell = _shell;
-    _shell = null;
-    await _cancelSubscriptions();
-    shell?.close();
-    final conn = connection;
-    connection = null;
-    if (conn != null) await conn.release();
+    final backend = _backend;
+    _backend = null;
+    await _cancelOutput();
+    await backend?.close();
   }
 
-  Future<void> _cancelSubscriptions() async {
-    final subs = List.of(_subscriptions);
-    _subscriptions.clear();
-    for (final s in subs) {
-      await s.cancel();
-    }
+  Future<void> _cancelOutput() async {
+    final cancelled = _output?.cancel();
+    _output = null;
+    await cancelled;
   }
 
   void _setStatus(TerminalStatus s, String? message) {
@@ -412,6 +449,7 @@ class TerminalSession extends ChangeNotifier {
     unawaited(close());
     _disposed = true;
     _resizeTimer?.cancel();
+    capture.dispose();
     controller.dispose();
     stickyCtrl.dispose();
     stickyAlt.dispose();

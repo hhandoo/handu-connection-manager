@@ -26,6 +26,10 @@ part 'app_database.g.dart';
     Endpoints,
     // v3
     SftpConnections,
+    // v4
+    NetworkProxies,
+    ConnectionGroupSettings,
+    CommandHistory,
   ],
 )
 class AppDatabase extends _$AppDatabase {

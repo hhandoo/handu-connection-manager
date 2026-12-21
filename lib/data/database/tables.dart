@@ -49,6 +49,12 @@ class SshKeys extends Table {
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get lastUsedAt => dateTime().nullable()();
 
+  /// An OpenSSH user certificate for the key, one line. Public. Schema v4.
+  TextColumn get certificate => text().nullable()();
+
+  /// A certificate file read at every connection. Schema v4.
+  TextColumn get certificatePath => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
 }
@@ -105,6 +111,23 @@ class Connections extends Table {
   DateTimeColumn get updatedAt => dateTime()();
   DateTimeColumn get lastConnectedAt => dateTime().nullable()();
   IntColumn get connectCount => integer().withDefault(const Constant(0))();
+
+  /// `AgentForwarding` name. Schema v4; 'off' for existing rows.
+  TextColumn get agentForwarding => text().withDefault(const Constant('off'))();
+
+  /// A saved proxy to connect through. Schema v4.
+  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.setNull)();
+
+  /// JSON array of `ConnectionEnvVar`; secret values are stored empty (they
+  /// live in the credential store). Schema v4.
+  TextColumn get envVars => text().withDefault(const Constant('[]'))();
+
+  /// Offer only this agent key (`SHA256:` fingerprint). Schema v4.
+  TextColumn get agentKeyFingerprint => text().nullable()();
+
+  /// JSON array of `InheritableField` names taken from the group. Schema v4;
+  /// empty, so nothing is inherited, for existing rows.
+  TextColumn get inheritedFields => text().withDefault(const Constant('[]'))();
 
   @override
   Set<Column<Object>> get primaryKey => {id};
@@ -352,6 +375,93 @@ class SftpConnections extends Table {
   DateTimeColumn get lastConnectedAt => dateTime().nullable()();
   IntColumn get connectCount => integer().withDefault(const Constant(0))();
 
+  /// A saved proxy to connect through. Schema v4.
+  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.setNull)();
+
+  /// Offer only this agent key (`SHA256:` fingerprint). Schema v4.
+  TextColumn get agentKeyFingerprint => text().nullable()();
+
   @override
   Set<Column<Object>> get primaryKey => {id};
+}
+
+// ------------------------------------------------------------------ schema v4
+
+/// Saved SOCKS5 and HTTP CONNECT proxies. The password, if any, is an
+/// ordinary saved credential.
+@DataClassName('NetworkProxyRow')
+class NetworkProxies extends Table {
+  TextColumn get id => text()();
+  TextColumn get name => text().withLength(min: 1, max: 200)();
+
+  /// `socks5` or `http`.
+  TextColumn get type => text()();
+  TextColumn get host => text().withLength(min: 1, max: 255)();
+  IntColumn get port => integer()();
+  TextColumn get username => text().withDefault(const Constant(''))();
+  TextColumn get credentialId => text().nullable().references(Credentials, #id, onDelete: KeyAction.setNull)();
+  BoolColumn get remoteDns => boolean().withDefault(const Constant(true))();
+  DateTimeColumn get createdAt => dateTime()();
+  DateTimeColumn get updatedAt => dateTime()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {id};
+}
+
+/// Settings a group gives its connections (`GroupDefaults`). One row per
+/// group that sets anything; null columns set nothing. Deleted with the
+/// group.
+@DataClassName('GroupSettingsRow')
+class ConnectionGroupSettings extends Table {
+  TextColumn get groupId => text().references(ConnectionGroups, #id, onDelete: KeyAction.cascade)();
+  TextColumn get username => text().nullable()();
+  IntColumn get port => integer().nullable()();
+  TextColumn get authMethod => text().nullable()();
+  TextColumn get credentialId => text().nullable().references(Credentials, #id, onDelete: KeyAction.setNull)();
+  TextColumn get keyId => text().nullable().references(SshKeys, #id, onDelete: KeyAction.setNull)();
+  TextColumn get jumpHostId => text().nullable().references(Connections, #id, onDelete: KeyAction.setNull)();
+  TextColumn get proxyJump => text().nullable()();
+  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.setNull)();
+  IntColumn get connectTimeoutSeconds => integer().nullable()();
+  IntColumn get keepAliveSeconds => integer().nullable()();
+  BoolColumn get compression => boolean().nullable()();
+  TextColumn get terminalProfileId =>
+      text().nullable().references(TerminalProfiles, #id, onDelete: KeyAction.setNull)();
+  TextColumn get startupCommand => text().nullable()();
+  TextColumn get executionPolicy => text().nullable()();
+  TextColumn get environment => text().nullable()();
+
+  /// `AgentForwarding` name.
+  TextColumn get agentForwarding => text().nullable()();
+
+  /// JSON array of `ConnectionEnvVar`, secret values empty.
+  TextColumn get envVars => text().nullable()();
+
+  @override
+  Set<Column<Object>> get primaryKey => {groupId};
+}
+
+/// Typed commands, one row per distinct command and server, only for
+/// servers where the user turned history on. [sealed] is the command
+/// encrypted with AES-256-GCM; [digest] is a keyed HMAC used to find
+/// repeats, so the table holds nothing that can be looked up or read
+/// without the key in the credential store.
+@DataClassName('CommandHistoryRow')
+@TableIndex(name: 'idx_command_history_connection', columns: {#connectionId, #lastUsedAt})
+class CommandHistory extends Table {
+  @override
+  String get tableName => 'command_history';
+
+  IntColumn get id => integer().autoIncrement()();
+  TextColumn get connectionId => text().references(Connections, #id, onDelete: KeyAction.cascade)();
+  TextColumn get digest => text()();
+  BlobColumn get sealed => blob()();
+  IntColumn get useCount => integer().withDefault(const Constant(1))();
+  DateTimeColumn get firstUsedAt => dateTime()();
+  DateTimeColumn get lastUsedAt => dateTime()();
+
+  @override
+  List<Set<Column<Object>>> get uniqueKeys => [
+    {connectionId, digest},
+  ];
 }

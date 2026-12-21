@@ -65,7 +65,7 @@ enum NavSection {
   sftp('SFTP', [AppDestination.sftpServers, AppDestination.sftp]),
   network('Network', [AppDestination.forwarding, AppDestination.endpoints]),
   security('Security', [AppDestination.credentials, AppDestination.keys, AppDestination.knownHosts]),
-  tools('Tools', [AppDestination.snippets]),
+  automation('Automation', [AppDestination.snippets]),
   infrastructure('Infrastructure', [AppDestination.monitor]),
   operations('Operations', [AppDestination.activity]),
   app(null, [AppDestination.settings]);

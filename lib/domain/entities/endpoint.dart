@@ -56,9 +56,14 @@ class Endpoint {
   int get effectivePort => port ?? descriptor?.defaultPort ?? 0;
   bool get isHttp => protocol == ProtocolRegistry.http.id || protocol == ProtocolRegistry.https.id;
   HttpEndpointOptions get http => HttpEndpointOptions.fromJson(options);
+  TelnetEndpointOptions get telnet => TelnetEndpointOptions.fromJson(options);
+  SerialEndpointOptions get serial => SerialEndpointOptions.fromJson(options);
 
-  /// The full address of an HTTP or HTTPS endpoint.
+  /// The full address of an HTTP or HTTPS endpoint; for other protocols
+  /// `telnet://host:port` or `serial:<port name>`, for display.
   Uri get uri {
+    if (protocol == ProtocolRegistry.serial.id) return Uri(scheme: 'serial', path: host);
+    if (!isHttp) return Uri(scheme: protocol, host: host, port: port);
     final h = host.contains(':') ? '[$host]' : host;
     final p = port == null ? '' : ':$port';
     final path = http.path.startsWith('/') ? http.path : '/${http.path}';
@@ -160,6 +165,138 @@ class HttpEndpointOptions {
     path: path ?? this.path,
     pinnedCertificate: pinnedCertificate != null ? pinnedCertificate() : this.pinnedCertificate,
   );
+}
+
+T _option<T extends Enum>(List<T> values, Object? v, T fallback) =>
+    values.firstWhere((e) => e.name == v, orElse: () => fallback);
+
+/// What the Enter key sends on a Telnet or serial line.
+enum EnterKey {
+  cr('CR'),
+  lf('LF'),
+  crlf('CR LF');
+
+  const EnterKey(this.label);
+  final String label;
+}
+
+/// Whether typed characters are shown locally as well as sent.
+enum LocalEcho {
+  /// As the other end negotiates (Telnet ECHO); off on a serial line.
+  auto('Automatic'),
+  on('On'),
+  off('Off');
+
+  const LocalEcho(this.label);
+  final String label;
+}
+
+/// Settings of a Telnet endpoint. Telnet endpoints never store a password
+/// and never log in by themselves.
+class TelnetEndpointOptions {
+  const TelnetEndpointOptions({
+    this.encoding = 'utf-8',
+    this.enterKey = EnterKey.crlf,
+    this.localEcho = LocalEcho.auto,
+  });
+
+  /// The character sets a Telnet session can use.
+  static const encodings = ['utf-8', 'iso-8859-1', 'us-ascii'];
+
+  final String encoding;
+  final EnterKey enterKey;
+  final LocalEcho localEcho;
+
+  static TelnetEndpointOptions fromJson(Map<String, Object?> j) => TelnetEndpointOptions(
+    encoding: encodings.contains(j['encoding']) ? j['encoding']! as String : 'utf-8',
+    enterKey: _option(EnterKey.values, j['enterKey'], EnterKey.crlf),
+    localEcho: _option(LocalEcho.values, j['localEcho'], LocalEcho.auto),
+  );
+
+  Map<String, Object?> toJson() => {'encoding': encoding, 'enterKey': enterKey.name, 'localEcho': localEcho.name};
+}
+
+enum SerialParity { none, odd, even, mark, space }
+
+enum SerialStopBits {
+  one('1'),
+  onePointFive('1.5'),
+  two('2');
+
+  const SerialStopBits(this.label);
+  final String label;
+}
+
+enum SerialFlowControl {
+  none('None'),
+  xonXoff('XON/XOFF (software)'),
+  rtsCts('RTS/CTS (hardware)');
+
+  const SerialFlowControl(this.label);
+  final String label;
+}
+
+/// Line settings of a serial endpoint. The port name (COM3, /dev/ttyUSB0)
+/// is the endpoint's host.
+class SerialEndpointOptions {
+  const SerialEndpointOptions({
+    this.baudRate = 9600,
+    this.dataBits = 8,
+    this.parity = SerialParity.none,
+    this.stopBits = SerialStopBits.one,
+    this.flowControl = SerialFlowControl.none,
+    this.dtr = true,
+    this.rts = true,
+    this.enterKey = EnterKey.cr,
+    this.localEcho = LocalEcho.off,
+  });
+
+  /// Rates offered in the editor; others between [minBaudRate] and
+  /// [maxBaudRate] can be typed.
+  static const commonBaudRates = [1200, 2400, 4800, 9600, 19200, 38400, 57600, 115200, 230400, 460800, 921600];
+  static const minBaudRate = 50;
+  static const maxBaudRate = 4000000;
+
+  final int baudRate;
+
+  /// 5 to 8.
+  final int dataBits;
+  final SerialParity parity;
+  final SerialStopBits stopBits;
+  final SerialFlowControl flowControl;
+
+  /// Whether DTR and RTS are raised when the port opens.
+  final bool dtr;
+  final bool rts;
+  final EnterKey enterKey;
+  final LocalEcho localEcho;
+
+  /// `9600 8N1`.
+  String get summary => '$baudRate $dataBits${parity.name[0].toUpperCase()}${stopBits.label}';
+
+  static SerialEndpointOptions fromJson(Map<String, Object?> j) => SerialEndpointOptions(
+    baudRate: ((j['baudRate'] as num?)?.toInt() ?? 9600).clamp(minBaudRate, maxBaudRate),
+    dataBits: ((j['dataBits'] as num?)?.toInt() ?? 8).clamp(5, 8),
+    parity: _option(SerialParity.values, j['parity'], SerialParity.none),
+    stopBits: _option(SerialStopBits.values, j['stopBits'], SerialStopBits.one),
+    flowControl: _option(SerialFlowControl.values, j['flowControl'], SerialFlowControl.none),
+    dtr: (j['dtr'] as bool?) ?? true,
+    rts: (j['rts'] as bool?) ?? true,
+    enterKey: _option(EnterKey.values, j['enterKey'], EnterKey.cr),
+    localEcho: _option(LocalEcho.values, j['localEcho'], LocalEcho.off),
+  );
+
+  Map<String, Object?> toJson() => {
+    'baudRate': baudRate,
+    'dataBits': dataBits,
+    'parity': parity.name,
+    'stopBits': stopBits.name,
+    'flowControl': flowControl.name,
+    'dtr': dtr,
+    'rts': rts,
+    'enterKey': enterKey.name,
+    'localEcho': localEcho.name,
+  };
 }
 
 /// An HTTP or HTTPS address as typed by the user, split into the parts an

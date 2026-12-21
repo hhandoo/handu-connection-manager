@@ -186,7 +186,7 @@ class _KeyCard extends ConsumerWidget {
                           label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
                           color: StatusColors.staging,
                         ),
-                      Pill(label: k.source.name),
+                      Pill(label: k.source.label),
                     ],
                   ),
                 ),

@@ -52,7 +52,7 @@ Future<void> runSnippetInActiveTerminal(
       message:
           '${reasons.isEmpty ? '' : 'Detected: ${reasons.join(', ')}.\n\n'}'
           '${runsLines ? 'Each line may run as a command in the remote shell.\n\n' : ''}'
-          'Target: ${session.target.address}\n\n$command',
+          'Target: ${session.origin.address}\n\n$command',
       confirmLabel: verb,
       destructive: reasons.isNotEmpty,
     );

@@ -1,11 +1,11 @@
 import 'dart:async';
-import 'dart:convert';
-import 'dart:typed_data';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/security/redaction.dart';
 import '../../core/utilities/cancellation.dart';
 import '../../core/utilities/format.dart';
+
+export '../../core/utilities/output_buffer.dart';
 
 /// Who a command runs as.
 enum Elevation {
@@ -118,30 +118,6 @@ abstract interface class CommandRunner {
   /// Starts a long-running command (`journalctl -f`, `docker logs -f`) and
   /// streams its output. Stopping it hangs it up on the server.
   Future<RunningCommand> stream(String command, {Elevation elevation = Elevation.none});
-}
-
-/// Collects bytes up to a limit, discarding the rest.
-class OutputBuffer {
-  OutputBuffer(this.limit);
-  final int limit;
-  final _builder = BytesBuilder(copy: false);
-  bool truncated = false;
-
-  void add(List<int> chunk) {
-    final room = limit - _builder.length;
-    if (room <= 0) {
-      truncated = true;
-      return;
-    }
-    if (chunk.length > room) {
-      _builder.add(Uint8List.sublistView(Uint8List.fromList(chunk), 0, room));
-      truncated = true;
-    } else {
-      _builder.add(chunk);
-    }
-  }
-
-  String text() => const Utf8Decoder(allowMalformed: true).convert(_builder.toBytes());
 }
 
 /// Redacts what a command printed before it is logged or shown in history.

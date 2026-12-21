@@ -31,13 +31,21 @@ overrides. Tests do the same with an in-memory database and secret store
 | `SshInteraction` | The questions the SSH layer may ask; dialogs in the app, scripted answers in tests |
 | `SshConnection` | One live connection, reference counted with `retain()` / `release()` |
 | `ConnectionManager` | Registry of live connections |
-| `TerminalSession` | One shell and its terminal buffer; lives outside the widget tree |
+| `TerminalSession` | One terminal and its buffer; lives outside the widget tree. Keeps the screen, clipboard rules, sticky keys, reconnecting and status |
+| `TerminalBackend` | What a terminal talks to: `SshShellBackend` today, Telnet and serial backends later. One per connection attempt |
+| `SessionOrigin` | Where a session goes (`SshOrigin`, `EndpointOrigin`): its label, status-bar text, how it splits and how the layout saves it |
+| `CommandCapture` | Reads the command line typed at a shell prompt back from the screen (OSC 133 marks when the shell sends them). Records nothing unless a feature listens, and never a password, a full-screen program's input, a line starting with a space or one that looks like it holds a secret |
 | `TransferQueue`, `ForwardingService` | Long-running work on top of a connection |
 
 **Connections are shared.** Split panes, SFTP and forwards reuse a live
 connection. Each user calls `retain()`, and the connection closes when the last
 one calls `release()`. Nothing else may close it, which is why a
 `ConnectCancellation` is disarmed as soon as connecting succeeds.
+
+**Split panes follow the origin.** An SSH pane splits onto the same connection,
+a Telnet pane opens a second line, and a serial port does not split. A saved
+pane records its kind (`ssh` or `endpoint`); a layout saved before kinds existed
+reads as SSH.
 
 **Terminals survive navigation.** The workspace stays mounted behind the other
 pages, so moving around the app never interrupts a session.

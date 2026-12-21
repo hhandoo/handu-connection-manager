@@ -6,6 +6,7 @@ import 'package:logging/logging.dart';
 
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import 'session_setup_notice.dart';
 import 'ssh_target.dart';
 
 final _log = Logger('ssh.connection');
@@ -26,7 +27,10 @@ class SshConnection {
     required this.jumpClients,
     required this.handshakeLatency,
     this.historyId,
-  }) {
+    Stream<SessionSetupNotice>? notices,
+    this.setupNotices = const [],
+    this._environment,
+  }) : notices = notices ?? const Stream.empty() {
     client.done.then((_) => _onClosed(null), onError: (Object e) => _onClosed(e));
     _pingTimer = Timer.periodic(const Duration(seconds: 15), (_) => _measureLatency());
     unawaited(_measureLatency());
@@ -39,6 +43,19 @@ class SshConnection {
   final Duration handshakeLatency;
   final String? historyId;
   final DateTime connectedAt = DateTime.now();
+
+  /// Session options the server refused (environment variables, agent
+  /// forwarding, a terminal) while a shell was being set up. Only a
+  /// connection with session options reports them.
+  final Stream<SessionSetupNotice> notices;
+
+  /// Known before any shell opened (agent forwarding asked for, but no
+  /// agent here); every shell reports them.
+  final List<SessionSetupNotice> setupNotices;
+
+  /// Reads the target's environment variables, secret values included, when
+  /// a shell opens. Null when the target sets none.
+  final Future<Map<String, String>> Function()? _environment;
 
   final _stateController = StreamController<SshConnectionState>.broadcast();
   final _latencyController = StreamController<Duration?>.broadcast();
@@ -74,14 +91,31 @@ class SshConnection {
     if (_users == 0) await close();
   }
 
-  Future<SSHSession> openShell({required int columns, required int rows, String term = 'xterm-256color'}) async {
+  /// Opens an interactive shell. The target's environment variables are
+  /// sent with it (and only with shells: never with the app's own
+  /// commands). [onNotice] hears what the server refused while the shell
+  /// was being set up.
+  Future<SSHSession> openShell({
+    required int columns,
+    required int rows,
+    String term = 'xterm-256color',
+    void Function(SessionSetupNotice notice)? onNotice,
+  }) async {
     _ensureOpen();
+    setupNotices.forEach(onNotice ?? (_) {});
+    final subscription = onNotice == null ? null : notices.listen(onNotice);
     try {
+      final environment = await _environment?.call();
       return await client.shell(
         pty: SSHPtyConfig(type: term, width: columns, height: rows),
+        environment: environment == null || environment.isEmpty ? null : environment,
       );
+    } on AppException {
+      rethrow;
     } on Object catch (e) {
       throw AppException.from(e, action: 'Opening a shell');
+    } finally {
+      await subscription?.cancel();
     }
   }
 

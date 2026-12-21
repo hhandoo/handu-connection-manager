@@ -40,21 +40,28 @@ void main() {
     });
 
     test('folded sections are kept in the settings and survive unknown values', () {
-      const s = AppSettings(collapsedNavSections: {'tools', 'security'});
+      const s = AppSettings(collapsedNavSections: {'automation', 'security'});
       final json = s.toJson();
-      expect(json['collapsedNavSections'], ['security', 'tools']);
+      expect(json['collapsedNavSections'], ['automation', 'security']);
       expect(AppSettings.fromJson(jsonDecode(jsonEncode(json)) as Map<String, Object?>).collapsedNavSections, {
         'security',
-        'tools',
+        'automation',
       });
       // Settings written by an older version have no such key.
       expect(AppSettings.fromJson(const {}).collapsedNavSections, isEmpty);
       expect(AppSettings.fromJson(const {'collapsedNavSections': 'tools'}).collapsedNavSections, isEmpty);
       expect(
         AppSettings.fromJson(const {
-          'collapsedNavSections': ['tools', 3, null],
+          'collapsedNavSections': ['security', 3, null],
         }).collapsedNavSections,
-        {'tools'},
+        {'security'},
+      );
+      // 0.4.0 renamed "Tools" to "Automation"; a folded Tools section stays folded.
+      expect(
+        AppSettings.fromJson(const {
+          'collapsedNavSections': ['tools'],
+        }).collapsedNavSections,
+        {'automation'},
       );
     });
   });
@@ -126,12 +133,12 @@ void main() {
     final env = await pumpApp(
       tester,
       size: const Size(400, 820),
-      settings: const AppSettings(collapsedNavSections: {'tools'}),
+      settings: const AppSettings(collapsedNavSections: {'automation'}),
     );
     await tester.tap(find.descendant(of: find.byType(PhoneTopBar), matching: find.byIcon(LucideIcons.menu)));
     await settle(tester);
     expect(inSidebar(find.text('Snippets')), findsNothing);
-    await tester.tap(inSidebar(find.text('TOOLS')));
+    await tester.tap(inSidebar(find.text('AUTOMATION')));
     await settle(tester);
     expect(inSidebar(find.text('Snippets')), findsOneWidget);
     expect((await stored(tester, env)).collapsedNavSections, isEmpty);

@@ -18,6 +18,16 @@ enum StartupBehavior {
 
 enum SidebarDensity { comfortable, compact }
 
+/// When the terminal offers completions from history and snippets.
+enum AutocompleteMode {
+  off('Off'),
+  onDemand('When I ask (Ctrl+Space)'),
+  whileTyping('While I type');
+
+  const AutocompleteMode(this.label);
+  final String label;
+}
+
 enum BellMode {
   none('Off'),
   visual('Visual flash'),
@@ -93,7 +103,27 @@ class AppSettings {
     this.checkForUpdates = true,
     this.lastUpdateCheckMs = 0,
     this.skippedUpdateVersion = '',
+    this.appLockBiometric = false,
+    this.appLockBiometricDeviceCredential = false,
+    this.commandHistoryEnabled = false,
+    this.commandHistoryMaxPerServer = 1000,
+    this.commandHistoryMaxDays = 90,
+    this.commandHistoryIgnorePatterns = const [],
+    this.autocompleteMode = AutocompleteMode.onDemand,
+    this.launchLinksCommandLine = true,
+    this.launchLinksUrls = false,
+    this.toolPaths = const {},
   });
+
+  /// Limits of [commandHistoryMaxPerServer].
+  static const commandHistoryMinPerServer = 100;
+  static const commandHistoryMaxPerServerLimit = 10000;
+
+  /// The most entries [commandHistoryIgnorePatterns] and [toolPaths] keep.
+  static const maxIgnorePatterns = 64;
+  static const maxToolPaths = 16;
+
+  static final _toolName = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
 
   /// The most servers the monitor watches at once: each costs a poll every
   /// [monitorIntervalSeconds] while the monitor is open.
@@ -195,6 +225,43 @@ class AppSettings {
   /// A version the user chose to skip: it is not announced again.
   final String skippedUpdateVersion;
 
+  /// Mirrors whether fingerprint, face or Windows Hello may unlock the app
+  /// lock. The setting that counts is the credential-store record
+  /// `app.lock.biometric`: this alone never turns biometrics on. The
+  /// passphrase is still needed once after every start.
+  final bool appLockBiometric;
+
+  /// Android and macOS: also accept the device PIN or password at the
+  /// biometric prompt.
+  final bool appLockBiometricDeviceCredential;
+
+  /// Typed commands may be remembered (encrypted) on servers where the user
+  /// turned it on too. Off by default.
+  final bool commandHistoryEnabled;
+
+  /// How many commands each server keeps; older ones are deleted.
+  final int commandHistoryMaxPerServer;
+
+  /// Commands not used for this many days are deleted.
+  final int commandHistoryMaxDays;
+
+  /// Commands matching any of these patterns (`*` matches anything) are
+  /// never remembered.
+  final List<String> commandHistoryIgnorePatterns;
+  final AutocompleteMode autocompleteMode;
+
+  /// `handulink --open <id>` opens a saved connection (after the user
+  /// confirms).
+  final bool launchLinksCommandLine;
+
+  /// `handulink://open/...` links open saved connections. Off by default:
+  /// any web page could show such a link.
+  final bool launchLinksUrls;
+
+  /// Full paths of external programs (aws, doctl, az, ansible-playbook...)
+  /// where searching the PATH does not find them, by tool name.
+  final Map<String, String> toolPaths;
+
   AppSettings copyWith({
     ThemePreference? themePreference,
     AccentColor? accent,
@@ -236,6 +303,16 @@ class AppSettings {
     bool? checkForUpdates,
     int? lastUpdateCheckMs,
     String? skippedUpdateVersion,
+    bool? appLockBiometric,
+    bool? appLockBiometricDeviceCredential,
+    bool? commandHistoryEnabled,
+    int? commandHistoryMaxPerServer,
+    int? commandHistoryMaxDays,
+    List<String>? commandHistoryIgnorePatterns,
+    AutocompleteMode? autocompleteMode,
+    bool? launchLinksCommandLine,
+    bool? launchLinksUrls,
+    Map<String, String>? toolPaths,
   }) => AppSettings(
     themePreference: themePreference ?? this.themePreference,
     accent: accent ?? this.accent,
@@ -277,6 +354,16 @@ class AppSettings {
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     lastUpdateCheckMs: lastUpdateCheckMs ?? this.lastUpdateCheckMs,
     skippedUpdateVersion: skippedUpdateVersion ?? this.skippedUpdateVersion,
+    appLockBiometric: appLockBiometric ?? this.appLockBiometric,
+    appLockBiometricDeviceCredential: appLockBiometricDeviceCredential ?? this.appLockBiometricDeviceCredential,
+    commandHistoryEnabled: commandHistoryEnabled ?? this.commandHistoryEnabled,
+    commandHistoryMaxPerServer: commandHistoryMaxPerServer ?? this.commandHistoryMaxPerServer,
+    commandHistoryMaxDays: commandHistoryMaxDays ?? this.commandHistoryMaxDays,
+    commandHistoryIgnorePatterns: commandHistoryIgnorePatterns ?? this.commandHistoryIgnorePatterns,
+    autocompleteMode: autocompleteMode ?? this.autocompleteMode,
+    launchLinksCommandLine: launchLinksCommandLine ?? this.launchLinksCommandLine,
+    launchLinksUrls: launchLinksUrls ?? this.launchLinksUrls,
+    toolPaths: toolPaths ?? this.toolPaths,
   );
 
   Map<String, Object?> toJson() => {
@@ -322,6 +409,16 @@ class AppSettings {
     'checkForUpdates': checkForUpdates,
     'lastUpdateCheckMs': lastUpdateCheckMs,
     'skippedUpdateVersion': skippedUpdateVersion,
+    'appLockBiometric': appLockBiometric,
+    'appLockBiometricDeviceCredential': appLockBiometricDeviceCredential,
+    'commandHistoryEnabled': commandHistoryEnabled,
+    'commandHistoryMaxPerServer': commandHistoryMaxPerServer,
+    'commandHistoryMaxDays': commandHistoryMaxDays,
+    'commandHistoryIgnorePatterns': commandHistoryIgnorePatterns,
+    'autocompleteMode': autocompleteMode.name,
+    'launchLinksCommandLine': launchLinksCommandLine,
+    'launchLinksUrls': launchLinksUrls,
+    'toolPaths': toolPaths,
   };
 
   static AppSettings fromJson(Map<String, Object?> j) {
@@ -335,7 +432,8 @@ class AppSettings {
       sidebarDensity: _enum(SidebarDensity.values, j['sidebarDensity'], d.sidebarDensity),
       systemTitleBar: b('systemTitleBar', d.systemTitleBar),
       collapsedNavSections: switch (j['collapsedNavSections']) {
-        final List<Object?> names => names.whereType<String>().toSet(),
+        // 0.4.0 renamed the sidebar's "Tools" section to "Automation".
+        final List<Object?> names => names.whereType<String>().map((n) => n == 'tools' ? 'automation' : n).toSet(),
         _ => d.collapsedNavSections,
       },
       startupBehavior: _enum(StartupBehavior.values, j['startupBehavior'], d.startupBehavior),
@@ -378,6 +476,31 @@ class AppSettings {
       checkForUpdates: b('checkForUpdates', d.checkForUpdates),
       lastUpdateCheckMs: i('lastUpdateCheckMs', d.lastUpdateCheckMs),
       skippedUpdateVersion: (j['skippedUpdateVersion'] as String?) ?? d.skippedUpdateVersion,
+      appLockBiometric: b('appLockBiometric', d.appLockBiometric),
+      appLockBiometricDeviceCredential: b('appLockBiometricDeviceCredential', d.appLockBiometricDeviceCredential),
+      commandHistoryEnabled: b('commandHistoryEnabled', d.commandHistoryEnabled),
+      commandHistoryMaxPerServer: i(
+        'commandHistoryMaxPerServer',
+        d.commandHistoryMaxPerServer,
+      ).clamp(commandHistoryMinPerServer, commandHistoryMaxPerServerLimit),
+      commandHistoryMaxDays: i('commandHistoryMaxDays', d.commandHistoryMaxDays).clamp(1, 3650),
+      commandHistoryIgnorePatterns: switch (j['commandHistoryIgnorePatterns']) {
+        final List<Object?> patterns =>
+          patterns.whereType<String>().where((p) => p.trim().isNotEmpty).take(maxIgnorePatterns).toList(),
+        _ => d.commandHistoryIgnorePatterns,
+      },
+      autocompleteMode: _enum(AutocompleteMode.values, j['autocompleteMode'], d.autocompleteMode),
+      launchLinksCommandLine: b('launchLinksCommandLine', d.launchLinksCommandLine),
+      launchLinksUrls: b('launchLinksUrls', d.launchLinksUrls),
+      toolPaths: switch (j['toolPaths']) {
+        final Map<String, Object?> paths => Map.fromEntries(
+          paths.entries
+              .where((e) => _toolName.hasMatch(e.key) && e.value is String && (e.value! as String).trim().isNotEmpty)
+              .take(maxToolPaths)
+              .map((e) => MapEntry(e.key, (e.value! as String).trim())),
+        ),
+        _ => d.toolPaths,
+      },
     );
   }
 

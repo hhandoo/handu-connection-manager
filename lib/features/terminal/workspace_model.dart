@@ -11,6 +11,19 @@ enum SplitAxis {
   vertical,
 }
 
+/// What a pane shows. Saved in the layout; a pane saved before kinds
+/// existed has none and is an SSH shell.
+enum PaneKind {
+  /// A shell on a saved SSH connection ([PaneLeaf.profileId]).
+  ssh,
+
+  /// A Telnet line or serial port saved as an endpoint
+  /// ([PaneLeaf.endpointId]).
+  endpoint;
+
+  static PaneKind fromJson(Object? json) => values.firstWhere((k) => k.name == json, orElse: () => ssh);
+}
+
 sealed class PaneNode {
   const PaneNode(this.id);
   final String id;
@@ -24,7 +37,15 @@ sealed class PaneNode {
         final id = json['id'];
         final session = json['session'];
         if (id is! String || session is! String) return null;
-        return PaneLeaf(id, session, profileId: json['profileId'] as String?);
+        final profileId = json['profileId'];
+        final endpointId = json['endpointId'];
+        return PaneLeaf(
+          id,
+          session,
+          profileId: profileId is String ? profileId : null,
+          kind: PaneKind.fromJson(json['kind']),
+          endpointId: endpointId is String ? endpointId : null,
+        );
       case 'split':
         final a = fromJson(json['first']);
         final b = fromJson(json['second']);
@@ -43,14 +64,27 @@ sealed class PaneNode {
 }
 
 class PaneLeaf extends PaneNode {
-  const PaneLeaf(super.id, this.sessionId, {this.profileId});
+  const PaneLeaf(super.id, this.sessionId, {this.profileId, this.kind = PaneKind.ssh, this.endpointId});
   final String sessionId;
 
   /// Saved profile shown in this pane, used to restore the layout.
   final String? profileId;
 
+  final PaneKind kind;
+
+  /// Saved endpoint shown in this pane when [kind] is [PaneKind.endpoint].
+  final String? endpointId;
+
+  /// An SSH pane is written as before, so an older version reads the layout.
   @override
-  Map<String, Object?> toJson() => {'type': 'leaf', 'id': id, 'session': sessionId, 'profileId': profileId};
+  Map<String, Object?> toJson() => {
+    'type': 'leaf',
+    'id': id,
+    'session': sessionId,
+    'profileId': profileId,
+    if (kind != PaneKind.ssh) 'kind': kind.name,
+    if (endpointId != null) 'endpointId': endpointId,
+  };
 }
 
 class PaneSplit extends PaneNode {

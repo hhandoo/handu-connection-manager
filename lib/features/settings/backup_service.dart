@@ -11,11 +11,15 @@ import 'package:uuid/uuid.dart';
 import '../../app/configuration/app_identity.dart';
 import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
+import '../../core/platform/platform_info.dart';
+import '../../core/security/validators.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
 import '../../domain/protocols/protocol.dart';
+import '../../domain/services/connection_settings_resolver.dart';
 import '../../domain/services/known_hosts.dart';
+import '../../domain/services/ssh_certificate.dart';
 import '../../domain/services/ssh_key_codec.dart';
 import '../activity/activity_recorder.dart';
 import '../credentials/credential_vault.dart';
@@ -44,6 +48,8 @@ class ImportSummary {
   int terminalProfiles = 0;
   int endpoints = 0;
   int sftpServers = 0;
+  int proxies = 0;
+  int groupSettings = 0;
 
   /// Records left as they were because one with the same id is saved here.
   int kept = 0;
@@ -57,7 +63,9 @@ class ImportSummary {
       '$connections connections, $groups groups, $credentials credentials, $keys keys, '
       '$snippets snippets, $forwards forwards, $knownHosts known hosts'
       '${endpoints > 0 ? ', $endpoints endpoints' : ''}'
-      '${sftpServers > 0 ? ', $sftpServers SFTP servers' : ''}';
+      '${sftpServers > 0 ? ', $sftpServers SFTP servers' : ''}'
+      '${proxies > 0 ? ', $proxies proxies' : ''}'
+      '${groupSettings > 0 ? ', $groupSettings group settings' : ''}';
 }
 
 /// The kinds of record an export holds, apart from known hosts, in the order
@@ -66,6 +74,7 @@ enum ImportKind {
   connections('connections'),
   sftpServers('SFTP servers'),
   endpoints('endpoints'),
+  proxies('proxies'),
   groups('groups'),
   snippets('snippets'),
   forwards('forwarding rules'),
@@ -122,6 +131,8 @@ typedef _FileKey = ({
   SshKeySource source,
   String pem,
   String? passphrase,
+  String? certificate,
+  String? certificatePath,
 });
 
 /// An export file's records, parsed; parents come before their groups.
@@ -138,6 +149,9 @@ class _ExportFile {
     required this.endpoints,
     required this.sftpServers,
     required this.unreadableSftpServers,
+    required this.proxies,
+    required this.groupSettings,
+    required this.envSecrets,
   });
 
   final List<ConnectionGroup> groups;
@@ -151,6 +165,12 @@ class _ExportFile {
   final List<Endpoint> endpoints;
   final List<SftpProfile> sftpServers;
   final int unreadableSftpServers;
+  final List<NetworkProxy> proxies;
+  final List<GroupDefaults> groupSettings;
+
+  /// Secret environment values, by their credential-store name
+  /// (`connection.<id>.env.<varId>`, `group.<id>.env.<varId>`).
+  final Map<String, String> envSecrets;
 }
 
 /// Portable export/import of the user's configuration.
@@ -175,8 +195,16 @@ class BackupService {
     required this.transaction,
     this.endpoints,
     this.sftpProfiles,
+    this.proxies,
+    this.groupSettings,
     this.activity,
   });
+
+  /// Saved proxies. Exports from before 0.4 have none.
+  final NetworkProxyRepository? proxies;
+
+  /// Group settings. Exports from before 0.4 have none.
+  final GroupSettingsRepository? groupSettings;
 
   /// Saved SFTP servers. Exports from before 0.3 simply have none.
   final SftpProfileRepository? sftpProfiles;
@@ -208,6 +236,32 @@ class BackupService {
   static const _plainFormats = {plainFormat, 'handu-connection-manager-export'};
   static const _encryptedFormats = {encryptedFormat, 'handu-connection-manager-encrypted'};
 
+  /// Connections as they are used: every inherited field holds the value
+  /// its group gives it, so a build without group settings, or an import
+  /// that does not bring the groups' settings along, keeps working values.
+  /// The `inheritedFields` list stays, for imports that do.
+  ///
+  /// Environment variables stay as stored: a group's secret values belong to
+  /// the group and are exported with it, not copied into each connection.
+  static List<ConnectionProfile> _flattened(
+    List<ConnectionProfile> stored,
+    List<ConnectionGroup> groups,
+    List<GroupDefaults> defaults,
+  ) {
+    if (defaults.isEmpty) return stored;
+    const resolver = ConnectionSettingsResolver();
+    final byId = {for (final g in groups) g.id: g};
+    final settingsById = {for (final d in defaults) d.groupId: d};
+    return [
+      for (final c in stored)
+        c.inheritedFields.isEmpty
+            ? c
+            : resolver
+                  .resolve(c, groups: byId, defaults: settingsById)
+                  .copyWith(envVars: c.envVars, inheritedFields: c.inheritedFields),
+    ];
+  }
+
   Future<String> export(ExportOptions options) async {
     final hasPass = options.passphrase != null && options.passphrase!.isNotEmpty;
     if (options.includeSecrets && !hasPass) {
@@ -227,15 +281,20 @@ class BackupService {
     }
     final creds = await credentials.getAll();
     final keyList = await keys.getAll();
+    final settingsList = await groupSettings?.getAll() ?? const <GroupDefaults>[];
+    final groupList = await groups.getAll();
+    final connectionList = _flattened(await connections.getAll(), groupList, settingsList);
     final data = <String, Object?>{
-      'connections': (await connections.getAll()).map((e) => e.toJson()).toList(),
-      'groups': (await groups.getAll()).map((e) => e.toJson()).toList(),
+      'connections': connectionList.map((e) => e.toJson()).toList(),
+      'groups': groupList.map((e) => e.toJson()).toList(),
       'snippets': (await snippets.getAll()).map((e) => e.toJson()).toList(),
       'forwards': (await forwards.getAll()).map((e) => e.toJson()).toList(),
       'knownHosts': (await knownHosts.getAll()).map((e) => e.toJson()).toList(),
       'terminalProfiles': (await terminalProfiles.getAll()).map((e) => e.toJson()).toList(),
       'endpoints': (await endpoints?.getAll() ?? const <Endpoint>[]).map((e) => e.toJson()).toList(),
       'sftpServers': (await sftpProfiles?.getAll() ?? const <SftpProfile>[]).map((e) => e.toJson()).toList(),
+      'networkProxies': (await proxies?.getAll() ?? const <NetworkProxy>[]).map((e) => e.toJson()).toList(),
+      'groupSettings': settingsList.map((e) => e.toJson()).toList(),
       'credentials': creds.map((e) => e.toJson()).toList(),
       'keys': keyList.map((e) => e.toJson()).toList(),
     };
@@ -250,6 +309,22 @@ class BackupService {
         if (k.passphraseRef != null) {
           secretMap['keypass:${k.id}'] = await secrets.read(CredentialVault.passphraseRef(k.id));
         }
+      }
+      // Secret environment values, under the names they are stored by.
+      Future<void> envSecrets(SecretScope scope, List<ConnectionEnvVar> vars) async {
+        for (final v in vars) {
+          if (!v.secret || !ConnectionEnvVar.isValidId(v.id)) continue;
+          final ref = scope.envRef(v.id);
+          final value = await secrets.read(ref);
+          if (value != null) secretMap['env:$ref'] = value;
+        }
+      }
+
+      for (final c in connectionList) {
+        if (_usableId(c.id)) await envSecrets(SecretScope.connection(c.id), c.envVars);
+      }
+      for (final d in settingsList) {
+        if (_usableId(d.groupId)) await envSecrets(SecretScope.group(d.groupId), d.envVars ?? const []);
       }
       data['secrets'] = secretMap;
     }
@@ -447,6 +522,7 @@ class BackupService {
         ImportKind.connections: await ids(connections.getAll(), (ConnectionProfile e) => e.id),
         ImportKind.sftpServers: await ids(sftpProfiles?.getAll(), (SftpProfile e) => e.id),
         ImportKind.endpoints: await ids(endpoints?.getAll(), (Endpoint e) => e.id),
+        ImportKind.proxies: await ids(proxies?.getAll(), (NetworkProxy e) => e.id),
         ImportKind.groups: await ids(groups.getAll(), (ConnectionGroup e) => e.id),
         ImportKind.snippets: await ids(snippets.getAll(), (CommandSnippet e) => e.id),
         ImportKind.forwards: await ids(forwards.getAll(), (PortForwardRule e) => e.id),
@@ -463,6 +539,10 @@ class BackupService {
         ImportKind.endpoints: [
           if (endpoints != null)
             for (final e in file.endpoints) e.id,
+        ],
+        ImportKind.proxies: [
+          if (proxies != null)
+            for (final e in file.proxies) e.id,
         ],
         ImportKind.groups: [for (final e in file.groups) e.id],
         ImportKind.snippets: [for (final e in file.snippets) e.id],
@@ -503,9 +583,11 @@ class BackupService {
   }) async {
     // All or nothing: a damaged entry must not leave half an import behind.
     // Secrets live outside the database, so overwritten values are put back.
+    final stale = <String>{};
     final replaced = <String, String?>{};
     Future<void> writeSecret(String ref, String value) async {
       if (!replaced.containsKey(ref)) replaced[ref] = await secrets.read(ref);
+      stale.remove(ref);
       await secrets.write(ref, value);
     }
 
@@ -514,11 +596,21 @@ class BackupService {
         () => _apply(
           preview._file,
           writeSecret,
+          stale.add,
           replace: replaceExisting,
           withKnownHosts: importKnownHosts,
           withStartupCommands: keepStartupCommands,
         ),
       );
+      // Secrets of overwritten records that nothing names any more go only
+      // once the import has been saved, so a failed one loses nothing.
+      for (final ref in stale) {
+        try {
+          await secrets.delete(ref);
+        } on Object catch (e) {
+          _log.warn('Could not delete a secret the import replaced', error: e is AppException ? e.message : e);
+        }
+      }
       await activity?.record(
         ActivityCategory.configuration,
         'import',
@@ -623,8 +715,22 @@ class BackupService {
         source: SshKeySource.parse(k['source'] as String?),
         pem: pem.trim(),
         passphrase: secretMap['keypass:$id'] as String?,
+        certificate: k['certificate'] as String?,
+        certificatePath: k['certificatePath'] as String?,
       ));
     }
+    final proxyList = <NetworkProxy>[];
+    for (final raw in list('networkProxies')) {
+      if (raw['id'] is String) proxyList.add(NetworkProxy.fromJson(raw));
+    }
+    final settings = <GroupDefaults>[];
+    for (final raw in list('groupSettings')) {
+      if (raw['groupId'] is String) settings.add(GroupDefaults.fromJson(raw));
+    }
+    final envSecrets = <String, String>{
+      for (final MapEntry(:key, :value) in secretMap.entries)
+        if (key.startsWith('env:') && value is String && _envRef.hasMatch(key.substring(4))) key.substring(4): value,
+    };
     final sftp = <SftpProfile>[];
     var unreadableSftp = 0;
     for (final raw in list('sftpServers')) {
@@ -646,8 +752,25 @@ class BackupService {
       endpoints: list('endpoints').map(Endpoint.fromJson).toList(),
       sftpServers: sftp,
       unreadableSftpServers: unreadableSftp,
+      proxies: proxyList,
+      groupSettings: settings,
+      envSecrets: envSecrets,
     );
   }
+
+  /// The names secret environment values are stored by; nothing else in a
+  /// file's secrets is ever written as one.
+  static final _envRef = RegExp(r'^(connection|group)\.[A-Za-z0-9_-]{1,128}\.env\.[A-Za-z0-9_-]{1,64}$');
+
+  /// Whether a record id can name secrets (see [SecretScope]).
+  static bool _usableId(String id) => RegExp(r'^[A-Za-z0-9_-]{1,128}$').hasMatch(id);
+
+  /// Whether certificate paths are Windows paths. Tests set it.
+  static bool? debugWindowsPaths;
+  static bool get _windows => debugWindowsPaths ?? PlatformInfo.isWindows;
+
+  /// The most characters an imported certificate line may have.
+  static const maxCertificateLength = 16 * 1024;
 
   /// How deep each group sits (0 at the top), worked out once per group.
   /// A parent that is not in the file counts as the top.
@@ -690,7 +813,8 @@ class BackupService {
 
   Future<ImportSummary> _apply(
     _ExportFile file,
-    Future<void> Function(String ref, String value) writeSecret, {
+    Future<void> Function(String ref, String value) writeSecret,
+    void Function(String ref) forgetSecret, {
     required bool replace,
     required bool withKnownHosts,
     required bool withStartupCommands,
@@ -710,8 +834,10 @@ class BackupService {
 
     final localGroups = {for (final g in await groups.getAll()) g.id};
     final fileGroups = {for (final g in file.groups) g.id};
+    final writtenGroups = <String>{};
     for (final g in file.groups) {
       if (keep(localGroups.contains(g.id))) continue;
+      writtenGroups.add(g.id);
       final parent = g.parentId;
       final orphan = parent != null && !fileGroups.contains(parent) && !localGroups.contains(parent);
       await groups.upsert(orphan ? g.copyWith(parentId: () => null) : g);
@@ -783,6 +909,34 @@ class BackupService {
         passRef = CredentialVault.passphraseRef(k.id);
         await writeSecret(passRef, k.passphrase!);
       }
+      var certificate = k.certificate?.trim();
+      if (certificate != null && (certificate.isEmpty || certificate.length > maxCertificateLength)) {
+        if (certificate.isNotEmpty) summary.warnings.add('"${k.label}": its certificate is too long; not imported.');
+        certificate = null;
+      }
+      // Only a user certificate for this very key is kept.
+      if (certificate != null) {
+        try {
+          final cert = SshCertificate.parse(certificate);
+          if (cert.kind != SshCertificateKind.user || cert.publicKeyFingerprint != info.fingerprint) {
+            throw const FormatException('Not for this key.');
+          }
+        } on FormatException {
+          summary.warnings.add('"${k.label}": its certificate is not a user certificate for this key; not imported.');
+          certificate = null;
+        }
+      }
+      // The file is read at every connection: only a full path to a file on
+      // this computer is kept, never a network share.
+      var certificatePath = k.certificatePath?.trim();
+      if (certificatePath != null && certificatePath.isNotEmpty) {
+        if (Validators.certificatePath(certificatePath, windows: _windows) != null) {
+          summary.warnings.add(
+            '"${k.label}": its certificate file path was not imported. Choose the certificate file again.',
+          );
+          certificatePath = null;
+        }
+      }
       final now = DateTime.now();
       await keys.upsert(
         SshKeyMetadata(
@@ -798,6 +952,8 @@ class BackupService {
           source: k.source,
           createdAt: local?.createdAt ?? now,
           updatedAt: now,
+          certificate: certificate,
+          certificatePath: certificatePath == null || certificatePath.isEmpty ? null : certificatePath,
         ),
       );
       provenKeys.add(k.id);
@@ -824,11 +980,110 @@ class BackupService {
         ? '$name: you kept your own SSH key, so it is not linked; select a key before connecting.'
         : '$name: its SSH key was not included; select a key before connecting.';
 
+    // Proxies: a saved password stays linked only as for a connection.
+    final proxyRepository = proxies;
+    final localProxies = {for (final x in await proxyRepository?.getAll() ?? const <NetworkProxy>[]) x.id: x};
+    if (proxyRepository != null) {
+      for (final x in file.proxies) {
+        if (x.host.trim().isEmpty || x.name.trim().isEmpty) {
+          summary.warnings.add('A proxy in the file has no name or host; skipped.');
+          continue;
+        }
+        final local = localProxies[x.id];
+        if (keep(local != null)) continue;
+        final sameTarget =
+            local != null && _sameTarget(local.host, local.port, local.username, x.host, x.port, x.username);
+        var fixed = x;
+        final cred = x.credentialId;
+        if (cred != null &&
+            !(allCreds.contains(cred) &&
+                mayUse(cred, provenCreds, sameTarget: sameTarget, localLink: local?.credentialId))) {
+          fixed = fixed.copyWith(credentialId: () => null);
+          summary.warnings.add(passwordWarning('Proxy "${x.name}"', cred));
+        }
+        await proxyRepository.upsert(fixed);
+        summary.proxies++;
+      }
+    }
+    final allProxies = {for (final x in await proxyRepository?.getAll() ?? const <NetworkProxy>[]) x.id};
+
+    /// The environment variables to save for a record from the file. Secret
+    /// values come only from the file; one saved here stays linked only when
+    /// [keepLocal] (the same server), otherwise the variable gets a new id so
+    /// that it names no saved secret and is asked for again.
+    Future<List<ConnectionEnvVar>> importEnv(
+      SecretScope scope,
+      List<ConnectionEnvVar> vars,
+      String owner, {
+      required List<ConnectionEnvVar> local,
+      required bool keepLocal,
+    }) async {
+      final out = <ConnectionEnvVar>[];
+      final names = <String>{};
+      final localSecrets = {
+        for (final v in local)
+          if (v.secret) v.id,
+      };
+      for (final v in vars) {
+        final problem = v.validate();
+        if (problem != null || !names.add(v.name) || out.length >= ConnectionEnvVar.maxCount) {
+          summary.warnings.add('$owner: skipped the environment variable ${problem ?? '"${v.name}"'}');
+          continue;
+        }
+        if (!v.secret) {
+          out.add(v);
+          continue;
+        }
+        final ref = scope.envRef(v.id);
+        final value = file.envSecrets[ref];
+        if (value != null && value.isNotEmpty) {
+          await writeSecret(ref, value);
+          out.add(v.copyWith(value: ''));
+        } else if (keepLocal && localSecrets.contains(v.id)) {
+          out.add(v.copyWith(value: ''));
+        } else {
+          out.add(ConnectionEnvVar(id: _uuid.v4(), name: v.name, secret: true));
+          summary.warnings.add('$owner: the value of ${v.name} was not included; enter it again.');
+        }
+      }
+      // The record is overwritten: secrets of its variables that are gone
+      // would otherwise stay in the store, named by nothing.
+      final kept = {
+        for (final v in out)
+          if (v.secret) v.id,
+      };
+      for (final id in localSecrets) {
+        if (!kept.contains(id) && ConnectionEnvVar.isValidId(id)) forgetSecret(scope.envRef(id));
+      }
+      return out;
+    }
+
+    // A record that names a proxy this import cannot provide is skipped, not
+    // saved without it: it would then connect directly, which is what the
+    // proxy is there to prevent. The same goes for group settings, and for
+    // connections that would inherit their proxy from such a group.
+    final proxyMissingGroups = {
+      for (final d in file.groupSettings)
+        if (d.proxyId != null && !allProxies.contains(d.proxyId) && writtenGroups.contains(d.groupId)) d.groupId,
+    };
+    final groupTree = GroupTree(await groups.getAll());
+    String proxyMissing(String owner) =>
+        '$owner: skipped, its proxy was not in the file. Import the proxy too, or add the record again by hand.';
+
     final localConnections = {for (final c in await connections.getAll()) c.id: c};
     final written = <String>{};
     // First pass without jump hosts (they may reference later rows).
     for (final p in file.connections) {
       final local = localConnections[p.id];
+      final ownProxyMissing = p.proxyId != null && !allProxies.contains(p.proxyId);
+      final inheritsMissingProxy =
+          p.groupId != null &&
+          p.inheritedFields.contains(InheritableField.proxy) &&
+          groupTree.ancestors(p.groupId!).any((g) => proxyMissingGroups.contains(g.id));
+      if ((ownProxyMissing || inheritsMissingProxy) && (local == null || replace)) {
+        summary.warnings.add(proxyMissing('"${p.name}"'));
+        continue;
+      }
       if (keep(local != null)) continue;
       final sameTarget =
           local != null && _sameTarget(local.host, local.port, local.username, p.host, p.port, p.username);
@@ -883,6 +1138,34 @@ class BackupService {
           }
         }
       }
+      // An import never lets a server use the keys in your agent more than
+      // the connection saved here already did.
+      final forwarding = local?.agentForwarding ?? AgentForwarding.off;
+      if (p.agentForwarding.allowsMoreThan(forwarding)) {
+        fixed = fixed.copyWith(agentForwarding: forwarding);
+        summary.warnings.add(
+          '"${p.name}": agent forwarding stays "${forwarding.label}"; the file had "${p.agentForwarding.label}". '
+          'Change it in the connection if you meant to.',
+        );
+      }
+      if (_usableId(p.id)) {
+        fixed = fixed.copyWith(
+          envVars: await importEnv(
+            SecretScope.connection(p.id),
+            p.envVars,
+            '"${p.name}"',
+            local: local?.envVars ?? const [],
+            keepLocal: sameTarget,
+          ),
+        );
+      } else {
+        fixed = fixed.copyWith(
+          envVars: [
+            for (final v in p.envVars)
+              if (!v.secret) v,
+          ],
+        );
+      }
       await connections.upsert(fixed);
       written.add(p.id);
       summary.connections++;
@@ -891,6 +1174,37 @@ class BackupService {
       if (!written.contains(p.jumpHostId) && !localConnections.containsKey(p.jumpHostId)) continue;
       final current = await connections.getById(p.id);
       if (current != null) await connections.upsert(current.copyWith(jumpHostId: () => p.jumpHostId));
+    }
+
+    final settingsWritten = await _importGroupSettings(
+      file,
+      summary,
+      groupsWritten: writtenGroups,
+      keep: keep,
+      importEnv: importEnv,
+      provenCreds: provenCreds,
+      provenKeys: provenKeys,
+      allProxies: allProxies,
+      withStartupCommands: withStartupCommands,
+      replace: replace,
+    );
+
+    // A connection from the file takes settings from its groups only when
+    // every group above it that has settings got them from this file too, so
+    // a file cannot make its servers use a password, key or secret saved
+    // here. Otherwise it keeps the values it was exported with.
+    final settingsHere = {for (final d in await groupSettings?.getAll() ?? const <GroupDefaults>[]) d.groupId};
+    final tree = GroupTree(await groups.getAll());
+    for (final p in file.connections.where((p) => p.inheritedFields.isNotEmpty && written.contains(p.id))) {
+      final chain = p.groupId == null ? const <ConnectionGroup>[] : tree.ancestors(p.groupId!);
+      final withSettings = chain.where((g) => settingsHere.contains(g.id)).toList();
+      final inherits = withSettings.isNotEmpty && withSettings.every((g) => settingsWritten.contains(g.id));
+      if (inherits) continue;
+      final current = await connections.getById(p.id);
+      if (current != null) await connections.upsert(current.copyWith(inheritedFields: const {}));
+      summary.warnings.add(
+        '"${p.name}": uses the values it was exported with, not its group\'s settings, which were not imported.',
+      );
     }
 
     // Forwarding rules pass the editor's checks, listen on this machine only
@@ -1023,6 +1337,10 @@ class BackupService {
           continue;
         }
         final local = localSftp[e.id];
+        if (e.proxyId != null && !allProxies.contains(e.proxyId) && (local == null || replace)) {
+          summary.warnings.add(proxyMissing('SFTP "${e.name}"'));
+          continue;
+        }
         if (keep(local != null)) continue;
         final sameTarget =
             local != null && _sameTarget(local.host, local.port, local.username, e.host, e.port, e.username);
@@ -1061,6 +1379,111 @@ class BackupService {
     }
     _log.event('Import completed', {'summary': summary.toString(), 'kept': summary.kept, 'replaced': summary.replaced});
     return summary;
+  }
+
+  /// Imports the settings of the groups this import wrote (a group kept as
+  /// it was keeps its settings too), under the same rules as connections:
+  /// secrets only when the file holds them, never more agent forwarding or a
+  /// looser policy than saved here, startup commands only with consent.
+  /// Returns the ids of the groups whose settings were written.
+  Future<Set<String>> _importGroupSettings(
+    _ExportFile file,
+    ImportSummary summary, {
+    required Set<String> groupsWritten,
+    required bool Function(bool exists) keep,
+    required Future<List<ConnectionEnvVar>> Function(
+      SecretScope scope,
+      List<ConnectionEnvVar> vars,
+      String owner, {
+      required List<ConnectionEnvVar> local,
+      required bool keepLocal,
+    })
+    importEnv,
+    required Set<String> provenCreds,
+    required Set<String> provenKeys,
+    required Set<String> allProxies,
+    required bool withStartupCommands,
+    required bool replace,
+  }) async {
+    final repository = groupSettings;
+    final written = <String>{};
+    if (repository == null) return written;
+    final groupNames = {for (final g in await groups.getAll()) g.id: g.name};
+    final local = {for (final d in await repository.getAll()) d.groupId: d};
+    final profiles = (await terminalProfiles.getAll()).map((p) => p.id).toSet();
+    for (final d in file.groupSettings) {
+      final name = groupNames[d.groupId];
+      if (name == null || !groupsWritten.contains(d.groupId) || !_usableId(d.groupId)) continue;
+      final mine = local[d.groupId];
+      final owner = 'Group "$name"';
+      // Saved without its proxy, the group's servers would connect directly.
+      if (d.proxyId != null && !allProxies.contains(d.proxyId) && (mine == null || replace)) {
+        summary.warnings.add(
+          '$owner: its settings were skipped, its proxy was not in the file. Set them again in the group.',
+        );
+        continue;
+      }
+      if (keep(mine != null)) continue;
+      var fixed = d;
+      // A group's password or key goes to every server that inherits it, so
+      // only one the file itself holds, or the one already set here, is kept.
+      final cred = d.credentialId;
+      if (cred != null && !provenCreds.contains(cred) && mine?.credentialId != cred) {
+        fixed = fixed.copyWith(credentialId: () => null);
+        summary.warnings.add('$owner: its saved password was not included; set one in the group.');
+      }
+      final key = d.keyId;
+      if (key != null && !provenKeys.contains(key) && mine?.keyId != key) {
+        fixed = fixed.copyWith(keyId: () => null);
+        summary.warnings.add('$owner: its SSH key was not included; select one in the group.');
+      }
+      if (d.terminalProfileId != null && !profiles.contains(d.terminalProfileId)) {
+        fixed = fixed.copyWith(terminalProfileId: () => null);
+      }
+      if (d.jumpHostId != null && await connections.getById(d.jumpHostId!) == null) {
+        fixed = fixed.copyWith(jumpHostId: () => null);
+      }
+      final forwarding = mine?.agentForwarding ?? AgentForwarding.off;
+      if (d.agentForwarding != null && d.agentForwarding!.allowsMoreThan(forwarding)) {
+        fixed = fixed.copyWith(agentForwarding: () => mine?.agentForwarding);
+        summary.warnings.add(
+          '$owner: agent forwarding stays "${forwarding.label}"; the file had "${d.agentForwarding!.label}".',
+        );
+      }
+      final policy = mine?.executionPolicy;
+      if (policy != null && policy.isStricterThan(d.executionPolicy ?? ExecutionPolicy.standard)) {
+        fixed = fixed.copyWith(executionPolicy: () => policy);
+        summary.warnings.add('$owner: kept "${policy.label}" for commands from the app; the file allowed more.');
+      }
+      final command = d.startupCommand ?? '';
+      if (command.trim().isNotEmpty && command != mine?.startupCommand) {
+        if (mine != null) {
+          fixed = fixed.copyWith(startupCommand: () => mine.startupCommand);
+          summary.warnings.add('$owner: kept your startup command; the file had another.');
+        } else if (!withStartupCommands) {
+          fixed = fixed.copyWith(startupCommand: () => null);
+          summary.warnings.add('$owner: its startup command was not imported. Add it in the group if you want it.');
+        } else {
+          fixed = fixed.copyWith(startupCommand: () => startupCommandLine(command));
+        }
+      }
+      if (d.envVars case final vars?) {
+        final imported = await importEnv(
+          SecretScope.group(d.groupId),
+          vars,
+          owner,
+          local: mine?.envVars ?? const [],
+          keepLocal: false,
+        );
+        fixed = fixed.copyWith(envVars: () => imported);
+      }
+      // Settings left with nothing set are not kept (save removes them).
+      await repository.save(fixed);
+      if (fixed.isEmpty) continue;
+      written.add(d.groupId);
+      summary.groupSettings++;
+    }
+    return written;
   }
 
   /// Adds known hosts from a file under new ids. Patterns that could match

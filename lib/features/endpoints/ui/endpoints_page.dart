@@ -5,6 +5,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/protocols/check_result.dart';
+import '../../../domain/protocols/protocol.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
@@ -165,11 +166,12 @@ class _EndpointCard extends ConsumerWidget {
                   tooltip: 'Check "${e.name}"',
                   onPressed: running ? null : () => guarded(context, () => checkEndpoint(ref, e)),
                 ),
-                IconAction(
-                  icon: LucideIcons.externalLink,
-                  tooltip: 'Open "${e.name}" in the browser',
-                  onPressed: () => openEndpoint(context, ref, e),
-                ),
+                if (e.descriptor?.supports(ProtocolFeature.openExternally) ?? false)
+                  IconAction(
+                    icon: LucideIcons.externalLink,
+                    tooltip: 'Open "${e.name}" in the browser',
+                    onPressed: () => openEndpoint(context, ref, e),
+                  ),
                 MenuIconButton(items: () => endpointMenu(context, ref, e)),
               ],
             ),

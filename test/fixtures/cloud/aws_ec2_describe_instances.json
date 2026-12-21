@@ -1,0 +1,34 @@
+{
+    "Reservations": [
+        {
+            "ReservationId": "r-0123456789abcdef0",
+            "Instances": [
+                {
+                    "InstanceId": "i-0a1b2c3d4e5f60001",
+                    "InstanceType": "t3.small",
+                    "KeyName": "deploy",
+                    "PrivateIpAddress": "10.0.1.15",
+                    "PrivateDnsName": "ip-10-0-1-15.eu-west-1.compute.internal",
+                    "PublicIpAddress": "203.0.113.10",
+                    "PublicDnsName": "ec2-203-0-113-10.eu-west-1.compute.amazonaws.com",
+                    "Placement": {"AvailabilityZone": "eu-west-1a"},
+                    "State": {"Code": 16, "Name": "running"},
+                    "Tags": [
+                        {"Key": "Name", "Value": "web-1"},
+                        {"Key": "env", "Value": "prod"}
+                    ]
+                },
+                {
+                    "InstanceId": "i-0a1b2c3d4e5f60002",
+                    "InstanceType": "t3.micro",
+                    "PrivateIpAddress": "10.0.2.20",
+                    "PrivateDnsName": "ip-10-0-2-20.eu-west-1.compute.internal",
+                    "PublicDnsName": "",
+                    "Placement": {"AvailabilityZone": "eu-west-1b"},
+                    "State": {"Code": 80, "Name": "stopped"},
+                    "Tags": [{"Key": "Name", "Value": "worker-1"}]
+                }
+            ]
+        }
+    ]
+}
