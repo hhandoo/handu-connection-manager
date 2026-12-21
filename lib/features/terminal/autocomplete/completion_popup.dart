@@ -130,7 +130,9 @@ class CompletionPopup extends StatelessWidget {
   Offset? _place(BuildContext context, BoxConstraints constraints) {
     final view = viewKey.currentState;
     final stack = context.findRenderObject();
-    if (view == null || stack is! RenderBox || !stack.hasSize) return null;
+    // Laid out together with this list: its size is not known yet, but its
+    // position is (it fills the pane).
+    if (view == null || stack is! RenderBox) return null;
     final render = view.renderTerminal;
     if (!render.attached) return null;
     final cursor = stack.globalToLocal(render.localToGlobal(render.cursorOffset));
