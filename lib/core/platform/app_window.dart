@@ -68,6 +68,9 @@ class AppWindow {
         on ? TitleBarStyle.hidden : TitleBarStyle.normal,
         windowButtonVisibility: !on,
       );
+      // On Linux the hidden style only hides GTK's header bar: drop the frame
+      // GTK drew around it too, as the window started (my_application.cc).
+      if (on && PlatformInfo.isLinux) await windowManager.setAsFrameless();
       customFrame.value = on;
     } on Object catch (e) {
       _log.warn('Could not change the title bar', error: e);

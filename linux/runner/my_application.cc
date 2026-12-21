@@ -32,16 +32,26 @@ static void my_application_activate(GApplication* application) {
       GTK_WINDOW(gtk_application_window_new(GTK_APPLICATION(application)));
   gtk_window_set_default_size(window, 1280, 720);
 
-  // If you want to use a header bar, uncomment the following lines.
-  // Header bars are commonly used in GNOME based desktop environments and
-  // allow additional widgets to be added to the title bar.
-  // See https://docs.gtk.org/gtk3/class.HeaderBar.html
-  // GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
-  // gtk_widget_show(GTK_WIDGET(header_bar));
-  // gtk_header_bar_set_show_close_button(header_bar, TRUE);
-  // gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
-
   gtk_window_set_title(window, "handuLINK");
+
+  // A header bar makes GTK draw the window frame itself (client-side
+  // decorations) on every desktop. Without one, KDE Plasma and other window
+  // managers that decorate windows themselves keep their own title bar even
+  // after the app asks for none, and the app's title bar shows below it.
+  // The app hides this header bar when it draws its own title bar
+  // (window_manager's hidden title bar style), and shows it when the user
+  // picks the system title bar in Settings.
+  GtkHeaderBar* header_bar = GTK_HEADER_BAR(gtk_header_bar_new());
+  gtk_header_bar_set_title(header_bar, "handuLINK");
+  gtk_header_bar_set_show_close_button(header_bar, TRUE);
+  gtk_widget_show(GTK_WIDGET(header_bar));
+  gtk_window_set_titlebar(window, GTK_WIDGET(header_bar));
+
+  // Start without a frame: the app draws its own title bar and resize edges
+  // (window_manager shows the header bar and the frame again when the user
+  // picks the system title bar). The header bar above still tells GTK that
+  // the app, not the desktop, decorates this window.
+  gtk_window_set_decorated(window, FALSE);
 
   g_autoptr(FlDartProject) project = fl_dart_project_new();
   fl_dart_project_set_dart_entrypoint_arguments(
