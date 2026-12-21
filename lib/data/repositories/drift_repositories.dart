@@ -1188,23 +1188,44 @@ class DriftCommandHistoryStore implements CommandHistoryStore {
     return (await query.getSingle()).read(n) ?? 0;
   }
 
+  /// Runs [delete] with SQLite's secure_delete on, so the deleted rows'
+  /// bytes are overwritten with zeros in the database file rather than left
+  /// in free pages, then checkpoints the write-ahead log so the old pages do
+  /// not linger there either. This cannot reach copies outside SQLite's
+  /// control (file system snapshots, flash wear levelling, backups made
+  /// before), which is why "Clear all" also deletes the key.
+  Future<int> _secure(Future<int> Function() delete) async {
+    final before = await _db.customSelect('PRAGMA secure_delete').getSingleOrNull();
+    final previous = (before?.data.values.firstOrNull as int?) ?? 0;
+    await _db.customSelect('PRAGMA secure_delete = 1').get();
+    try {
+      final n = await delete();
+      if (n > 0) await _db.customSelect('PRAGMA wal_checkpoint(TRUNCATE)').get();
+      return n;
+    } finally {
+      if (previous != 1) await _db.customSelect('PRAGMA secure_delete = $previous').get();
+    }
+  }
+
   @override
-  Future<int> trimTo(String connectionId, int keep) => _db.customUpdate(
-    'DELETE FROM command_history WHERE connection_id = ?1 AND id NOT IN '
-    '(SELECT id FROM command_history WHERE connection_id = ?1 ORDER BY last_used_at DESC, id DESC LIMIT ?2)',
-    variables: [Variable<String>(connectionId), Variable<int>(keep < 0 ? 0 : keep)],
-    updates: {_db.commandHistory},
-    updateKind: UpdateKind.delete,
+  Future<int> trimTo(String connectionId, int keep) => _secure(
+    () => _db.customUpdate(
+      'DELETE FROM command_history WHERE connection_id = ?1 AND id NOT IN '
+      '(SELECT id FROM command_history WHERE connection_id = ?1 ORDER BY last_used_at DESC, id DESC LIMIT ?2)',
+      variables: [Variable<String>(connectionId), Variable<int>(keep < 0 ? 0 : keep)],
+      updates: {_db.commandHistory},
+      updateKind: UpdateKind.delete,
+    ),
   );
 
   @override
   Future<int> deleteBefore(DateTime cutoff) =>
-      (_db.delete(_db.commandHistory)..where((t) => t.lastUsedAt.isSmallerThanValue(cutoff))).go();
+      _secure(() => (_db.delete(_db.commandHistory)..where((t) => t.lastUsedAt.isSmallerThanValue(cutoff))).go());
 
   @override
   Future<int> deleteForConnection(String connectionId) =>
-      (_db.delete(_db.commandHistory)..where((t) => t.connectionId.equals(connectionId))).go();
+      _secure(() => (_db.delete(_db.commandHistory)..where((t) => t.connectionId.equals(connectionId))).go());
 
   @override
-  Future<int> deleteAll() => _db.delete(_db.commandHistory).go();
+  Future<int> deleteAll() => _secure(() => _db.delete(_db.commandHistory).go());
 }

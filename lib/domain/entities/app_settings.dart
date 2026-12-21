@@ -109,6 +109,7 @@ class AppSettings {
     this.commandHistoryMaxPerServer = 1000,
     this.commandHistoryMaxDays = 90,
     this.commandHistoryIgnorePatterns = const [],
+    this.commandHistoryServers = const [],
     this.autocompleteMode = AutocompleteMode.onDemand,
     this.launchLinksCommandLine = true,
     this.launchLinksUrls = false,
@@ -121,6 +122,9 @@ class AppSettings {
 
   /// The most entries [commandHistoryIgnorePatterns] and [toolPaths] keep.
   static const maxIgnorePatterns = 64;
+
+  /// The most servers [commandHistoryServers] keeps.
+  static const maxCommandHistoryServers = 5000;
   static const maxToolPaths = 16;
 
   static final _toolName = RegExp(r'^[a-z0-9][a-z0-9_-]{0,31}$');
@@ -248,6 +252,11 @@ class AppSettings {
   /// Commands matching any of these patterns (`*` matches anything) are
   /// never remembered.
   final List<String> commandHistoryIgnorePatterns;
+
+  /// Ids of the saved SSH connections where the user turned on "Remember
+  /// commands on this server". Nothing is recorded on any other server, nor
+  /// on any server while [commandHistoryEnabled] is off.
+  final List<String> commandHistoryServers;
   final AutocompleteMode autocompleteMode;
 
   /// `handulink --open <id>` opens a saved connection (after the user
@@ -309,6 +318,7 @@ class AppSettings {
     int? commandHistoryMaxPerServer,
     int? commandHistoryMaxDays,
     List<String>? commandHistoryIgnorePatterns,
+    List<String>? commandHistoryServers,
     AutocompleteMode? autocompleteMode,
     bool? launchLinksCommandLine,
     bool? launchLinksUrls,
@@ -360,6 +370,7 @@ class AppSettings {
     commandHistoryMaxPerServer: commandHistoryMaxPerServer ?? this.commandHistoryMaxPerServer,
     commandHistoryMaxDays: commandHistoryMaxDays ?? this.commandHistoryMaxDays,
     commandHistoryIgnorePatterns: commandHistoryIgnorePatterns ?? this.commandHistoryIgnorePatterns,
+    commandHistoryServers: commandHistoryServers ?? this.commandHistoryServers,
     autocompleteMode: autocompleteMode ?? this.autocompleteMode,
     launchLinksCommandLine: launchLinksCommandLine ?? this.launchLinksCommandLine,
     launchLinksUrls: launchLinksUrls ?? this.launchLinksUrls,
@@ -415,6 +426,7 @@ class AppSettings {
     'commandHistoryMaxPerServer': commandHistoryMaxPerServer,
     'commandHistoryMaxDays': commandHistoryMaxDays,
     'commandHistoryIgnorePatterns': commandHistoryIgnorePatterns,
+    'commandHistoryServers': commandHistoryServers,
     'autocompleteMode': autocompleteMode.name,
     'launchLinksCommandLine': launchLinksCommandLine,
     'launchLinksUrls': launchLinksUrls,
@@ -488,6 +500,11 @@ class AppSettings {
         final List<Object?> patterns =>
           patterns.whereType<String>().where((p) => p.trim().isNotEmpty).take(maxIgnorePatterns).toList(),
         _ => d.commandHistoryIgnorePatterns,
+      },
+      commandHistoryServers: switch (j['commandHistoryServers']) {
+        final List<Object?> ids =>
+          ids.whereType<String>().where((id) => id.isNotEmpty).toSet().take(maxCommandHistoryServers).toList(),
+        _ => d.commandHistoryServers,
       },
       autocompleteMode: _enum(AutocompleteMode.values, j['autocompleteMode'], d.autocompleteMode),
       launchLinksCommandLine: b('launchLinksCommandLine', d.launchLinksCommandLine),

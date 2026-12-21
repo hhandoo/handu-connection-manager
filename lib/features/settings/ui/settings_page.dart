@@ -29,6 +29,7 @@ import '../../connections/ui/import_dialogs.dart';
 import '../../updates/update_ui.dart';
 import '../app_lock.dart';
 import '../biometric_unlock.dart';
+import '../../terminal/history/ui/history_settings.dart';
 import 'diagnostics_section.dart';
 import 'integrations_section.dart';
 import 'network_section.dart';
@@ -672,6 +673,8 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
             ],
           ),
         ),
+        const SizedBox(height: Space.md),
+        const TerminalProductivitySettings(),
       ],
     );
   }

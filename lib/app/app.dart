@@ -16,6 +16,7 @@ import '../core/platform/app_window.dart';
 import '../shared/shell/window_frame.dart';
 import '../features/ssh/ssh_connection.dart';
 import '../features/terminal/background_sessions.dart';
+import '../features/terminal/history/history_providers.dart';
 import '../features/terminal/workspace_controller.dart';
 import 'configuration/app_identity.dart';
 import 'providers.dart';
@@ -43,6 +44,8 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
     super.initState();
     ref.read(backgroundSessionsProvider);
     ref.read(retentionServiceProvider).start();
+    // Typed command history keeps to its retention settings.
+    unawaited(pruneCommandHistoryAtStart(ref));
     // The first check waits a minute after start, and runs only when the
     // setting is on (Settings → About → Updates).
     ref.read(updateProvider.notifier).start();

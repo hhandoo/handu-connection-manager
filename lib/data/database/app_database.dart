@@ -1,4 +1,5 @@
 import 'package:drift/drift.dart';
+import 'package:sqlite3/sqlite3.dart' as sqlite;
 
 import '../../core/security/private_files.dart';
 import '../migrations/migrations.dart';
@@ -66,8 +67,21 @@ class AppDatabase extends _$AppDatabase {
 
   /// Writes a consistent copy of the database to [path] (SQLite VACUUM INTO),
   /// readable by the user alone on Linux and macOS.
+  ///
+  /// Typed command history never goes into a backup: it is deleted from the
+  /// copy, which is then rebuilt so no page of it is left behind.
   Future<void> backupTo(String path) async {
     await customStatement('VACUUM INTO ?', [path]);
     await PrivateFiles.restrict([path]);
+    final copy = sqlite.sqlite3.open(path);
+    try {
+      final hasHistory = copy.select("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'command_history'");
+      if (hasHistory.isNotEmpty) {
+        copy.execute('DELETE FROM command_history');
+        copy.execute('VACUUM');
+      }
+    } finally {
+      copy.close();
+    }
   }
 }

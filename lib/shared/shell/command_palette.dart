@@ -11,6 +11,7 @@ import '../../app/theme/app_theme.dart';
 import '../../features/endpoints/ui/endpoint_actions.dart'
     show openEndpointInTerminal, opensInTerminal, terminalBlockedReason;
 import '../../features/settings/ui/settings_page.dart' show SettingsSection;
+import '../../features/snippets/multi_run/multi_run_dialog.dart';
 import '../../features/snippets/snippet_runner.dart';
 import '../../features/terminal/workspace_controller.dart';
 import '../dialogs/app_dialogs.dart';
@@ -123,6 +124,15 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         category: 'Snippet',
         keywords: '${s.folder} ${s.tags.join(' ')} snippet run',
         run: () => runSnippetInActiveTerminal(context, ref, s),
+      ),
+    for (final s in snippets)
+      PaletteEntry(
+        title: 'Run on several servers: ${s.name}',
+        subtitle: s.command.split('\n').first,
+        icon: LucideIcons.serverCog,
+        category: 'Snippet',
+        keywords: '${s.folder} ${s.tags.join(' ')} snippet multi run servers group broadcast',
+        run: () => runSnippetOnServers(context, ref, s),
       ),
   ];
 

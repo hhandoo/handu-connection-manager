@@ -11,6 +11,8 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
+import '../../snippets/multi_run/multi_run_dialog.dart';
+import '../history/ui/history_indicator.dart';
 import '../terminal_clipboard.dart';
 import '../terminal_session.dart';
 import '../workspace_controller.dart';
@@ -91,6 +93,8 @@ class TerminalToolbar extends ConsumerWidget {
             ).xSmall().muted(),
           ),
           const Spacer(),
+          HistoryIndicator(session: s),
+          divider(),
           action(
             LucideIcons.copy,
             tip('Copy', clip(TerminalClipboardAction.copy)),
@@ -156,6 +160,11 @@ class TerminalToolbar extends ConsumerWidget {
               tip('Full screen', keymap.labelFor(AppCommand.toggleFullscreen)),
               () => dispatcher.run(AppCommand.toggleFullscreen),
             ),
+          action(
+            LucideIcons.serverCog,
+            'Run a snippet on several servers',
+            () => unawaited(pickSnippetAndRunOnServers(context, ref)),
+          ),
           action(LucideIcons.settings2, 'Terminal settings', () => context.go('/settings?section=terminal')),
         ],
       ),
