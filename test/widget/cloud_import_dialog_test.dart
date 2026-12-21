@@ -37,7 +37,12 @@ void main() {
   }
 
   Override locator() => externalToolLocatorProvider.overrideWithValue(
-    ExternalToolLocator(os: HostOs.linux, environment: {'PATH': '${cli.dir.path}:/usr/bin:/bin'}),
+    ExternalToolLocator(
+      os: HostOs.linux,
+      environment: {'PATH': '${cli.dir.path}:/usr/bin:/bin'},
+      // Only the fake tools: a CI runner may have the real ones installed.
+      fileExists: (path) => fakeOnly(cli.dir.path, path),
+    ),
   );
 
   testApp('Settings → Integrations: sign-in shown, servers previewed and imported', (tester) async {

@@ -301,6 +301,10 @@ class _PosixLink implements SerialLink {
       );
     }
     _fromReader?.close();
+    // Give up exclusive use (TIOCNXCL) before closing: a device whose tty
+    // outlives this descriptor (a pty, or one another program also holds)
+    // would otherwise refuse every later open by a normal user.
+    _libc.ioctlNoArg(_fd, _libc.tiocnxcl);
     _libc.close(_fd);
     if (!_input.isClosed) unawaited(_input.close());
   }
@@ -439,6 +443,7 @@ class _Libc {
   int get eagain => _linux ? 11 : 35;
   int get tcioflush => _linux ? 2 : 3;
   int get tiocexcl => _linux ? 0x540C : 0x2000740D;
+  int get tiocnxcl => _linux ? 0x540D : 0x2000740E;
   int get tiocmbis => _linux ? 0x5416 : 0x8004746C;
   int get tiocmbic => _linux ? 0x5417 : 0x8004746B;
   int get tiocsbrk => _linux ? 0x5427 : 0x2000747B;
