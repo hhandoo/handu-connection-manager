@@ -117,6 +117,18 @@ class SshCertificate {
 
   bool get isSecurityKey => keyType.startsWith('sk-');
 
+  /// The algorithm to log in with. An RSA certificate is signed with
+  /// SHA-2 ([rsaSignature] is `rsa-sha2-256` or `rsa-sha2-512`), never with
+  /// SHA-1, which OpenSSH 8.8 and later refuse; other types use their own
+  /// name.
+  String loginAlgorithm({String rsaSignature = 'rsa-sha2-256'}) {
+    if (!isRsa) return type;
+    if (rsaSignature != 'rsa-sha2-256' && rsaSignature != 'rsa-sha2-512') {
+      throw ArgumentError.value(rsaSignature, 'rsaSignature', 'must be rsa-sha2-256 or rsa-sha2-512');
+    }
+    return '$rsaSignature-cert-v01@openssh.com';
+  }
+
   /// Whether the certificate may be used at [now] (by the local clock, which
   /// is what the server compares with too, give or take its own skew).
   bool isValidAt(DateTime now) =>

@@ -22,7 +22,13 @@ final _log = Logger('ssh.agent.forward');
 /// One handler per connection: "Allow for this connection" lasts as long
 /// as it does.
 class ForwardedAgentHandler implements SSHAgentHandler {
-  ForwardedAgentHandler({required this._agent, required this.mode, required this._interaction, required this.server});
+  ForwardedAgentHandler({
+    required this._agent,
+    required this.mode,
+    required this._interaction,
+    required this.server,
+    this.onSignature,
+  });
 
   final SshAgentClient _agent;
   final SshInteraction _interaction;
@@ -30,6 +36,11 @@ class ForwardedAgentHandler implements SSHAgentHandler {
 
   /// The connection's name, for prompts.
   final String server;
+
+  /// Called for each signature the server asked for: the key's fingerprint
+  /// and whether it was allowed. For the activity log; never given the data
+  /// that was signed.
+  final void Function(String fingerprint, {required bool allowed})? onSignature;
 
   /// Fingerprints allowed for the rest of the connection.
   final _allowed = <String>{};
@@ -76,6 +87,7 @@ class ForwardedAgentHandler implements SSHAgentHandler {
       switch (decision) {
         case AgentUseDecision.deny:
           _log.event('Forwarded signature denied', {'key': fingerprint});
+          onSignature?.call(fingerprint, allowed: false);
           return _failure;
         case AgentUseDecision.allowOnce:
           break;
@@ -84,6 +96,7 @@ class ForwardedAgentHandler implements SSHAgentHandler {
       }
     }
     _log.event('Forwarded signature', {'key': fingerprint});
+    onSignature?.call(fingerprint, allowed: true);
     if (!key.isSecurityKey) return _agent.forwardRaw(request);
     final dismiss = _interaction.securityKeyPresence(
       SecurityKeyRequest(server: server, keyComment: await _comment(blob), fingerprint: fingerprint),

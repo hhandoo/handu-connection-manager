@@ -1,7 +1,11 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_link/core/errors/app_exception.dart';
+import 'package:handu_link/features/credentials/credential_vault.dart';
 import 'package:handu_link/domain/services/ssh_certificate.dart';
 import 'package:handu_link/domain/services/ssh_key_codec.dart';
 
@@ -122,4 +126,74 @@ void main() {
     expect(SshCertificate.isCertificateType('ssh-ed25519'), isFalse);
     expect(SshKeyCodec.fingerprintOfBlob(Uint8List(0)), startsWith('SHA256:'));
   });
+
+  test('the login algorithm of an RSA certificate is SHA-2, others keep their type', () async {
+    await f.key('alg_rsa', type: 'rsa', bits: 2048);
+    await f.key('alg_ed', type: 'ed25519');
+    final rsa = SshCertificate.parse(await f.sign('alg_rsa', ca: 'ca'));
+    final ed = SshCertificate.parse(await f.sign('alg_ed', ca: 'ca'));
+    expect(rsa.loginAlgorithm(), 'rsa-sha2-256-cert-v01@openssh.com');
+    expect(rsa.loginAlgorithm(rsaSignature: 'rsa-sha2-512'), 'rsa-sha2-512-cert-v01@openssh.com');
+    expect(() => rsa.loginAlgorithm(rsaSignature: 'ssh-rsa'), throwsArgumentError);
+    expect(ed.loginAlgorithm(), 'ssh-ed25519-cert-v01@openssh.com');
+  }, skip: skip);
+
+  test('a security key file is read without its key handle; other keys are refused', () async {
+    // An id_ed25519_sk file as ssh-keygen -t ed25519-sk writes it: the
+    // public key in the clear, the key handle in the private section.
+    final (fromFile, _) = CredentialVault.securityKeyPublic(_skKeyFile());
+    expect(fromFile, _skBlob());
+    final (fromLine, comment) = CredentialVault.securityKeyPublic(
+      'sk-ssh-ed25519@openssh.com ${base64.encode(_skBlob())} me@laptop',
+    );
+    expect(fromLine, _skBlob());
+    expect(comment, 'me@laptop');
+    await f.key('plain_ed', type: 'ed25519');
+    expect(
+      () => CredentialVault.securityKeyPublic('${File(f.path('plain_ed')).readAsStringSync()}'),
+      throwsA(isA<AppException>()),
+    );
+    expect(
+      () => CredentialVault.securityKeyPublic(File(f.path('plain_ed.pub')).readAsStringSync()),
+      throwsA(isA<AppException>()),
+    );
+    expect(() => CredentialVault.securityKeyPublic('garbage'), throwsA(isA<AppException>()));
+  }, skip: skip);
+}
+
+Uint8List _skBlob() {
+  Uint8List str(List<int> v) =>
+      Uint8List.fromList([...(ByteData(4)..setUint32(0, v.length)).buffer.asUint8List(), ...v]);
+  return Uint8List.fromList([
+    ...str(utf8.encode('sk-ssh-ed25519@openssh.com')),
+    ...str(List.filled(32, 3)),
+    ...str(utf8.encode('ssh:')),
+  ]);
+}
+
+Uint8List _str(List<int> v) =>
+    Uint8List.fromList([...(ByteData(4)..setUint32(0, v.length)).buffer.asUint8List(), ...v]);
+
+String _skKeyFile() {
+  final private = BytesBuilder()
+    ..add(List.filled(8, 1)) // check ints
+    ..add(_str(utf8.encode('sk-ssh-ed25519@openssh.com')))
+    ..add(_str(List.filled(32, 3)))
+    ..add(_str(utf8.encode('ssh:')))
+    ..addByte(1) // flags
+    ..add(_str(List.filled(64, 9))) // key handle
+    ..add(_str(const [])) // reserved
+    ..add(_str(utf8.encode('me@laptop')));
+  final body = BytesBuilder()
+    ..add(utf8.encode('openssh-key-v1'))
+    ..addByte(0)
+    ..add(_str(utf8.encode('none')))
+    ..add(_str(utf8.encode('none')))
+    ..add(_str(const []))
+    ..add((ByteData(4)..setUint32(0, 1)).buffer.asUint8List())
+    ..add(_str(_skBlob()))
+    ..add(_str(private.toBytes()));
+  final b64 = base64.encode(body.toBytes());
+  final lines = [for (var i = 0; i < b64.length; i += 70) b64.substring(i, i + 70 > b64.length ? b64.length : i + 70)];
+  return '-----BEGIN OPENSSH PRIVATE KEY-----\n${lines.join('\n')}\n-----END OPENSSH PRIVATE KEY-----\n';
 }

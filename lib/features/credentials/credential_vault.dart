@@ -1,3 +1,7 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:dartssh2/dartssh2.dart';
 import 'package:logging/logging.dart';
 import 'package:uuid/uuid.dart';
 
@@ -6,6 +10,7 @@ import '../../core/logging/app_logger.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
+import '../../domain/services/ssh_certificate.dart';
 import '../../domain/services/ssh_key_codec.dart';
 import '../activity/activity_recorder.dart';
 
@@ -107,6 +112,10 @@ class CredentialVault {
 
   /// Where the private key of key [id] is stored.
   static String privateKeyRef(String id) => 'key.$id.private';
+
+  /// The private-key name of a security key: nothing is stored under it,
+  /// the key handle stays in the agent and the hardware.
+  static String noPrivateKeyRef(String id) => 'key.$id.none';
 
   /// Where the remembered passphrase of key [id] is stored.
   static String passphraseRef(String id) => 'key.$id.passphrase';
@@ -243,6 +252,129 @@ class CredentialVault {
     return meta;
   }
 
+  /// Saves a FIDO2 security key (`sk-*`) as a public-only reference, from
+  /// its key file or its public key line. The file is only inspected: its
+  /// key handle is not decrypted or kept, and nothing goes into the
+  /// credential store. Signing happens in the SSH agent.
+  Future<SshKeyMetadata> importSecurityKey({required String label, required String text}) async {
+    final (blob, comment) = securityKeyPublic(text);
+    final fingerprint = SshKeyCodec.fingerprintOfBlob(blob);
+    final existing = (await keys.getAll()).where((k) => k.fingerprint == fingerprint).firstOrNull;
+    if (existing != null) {
+      throw AppException(FailureKind.validation, 'This key is already saved as "${existing.label}".');
+    }
+    final id = _uuid.v4();
+    final now = DateTime.now();
+    final algorithm = SSHHostKey.getType(blob);
+    final meta = SshKeyMetadata(
+      id: id,
+      label: label.trim().isEmpty ? (comment.isEmpty ? 'Security key' : comment) : label.trim(),
+      algorithm: algorithm,
+      publicKey: SshKeyCodec.publicKeyLine(blob, comment: comment),
+      fingerprint: fingerprint,
+      comment: comment,
+      encrypted: false,
+      privateKeyRef: noPrivateKeyRef(id),
+      source: SshKeySource.securityKey,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await keys.upsert(meta);
+    _log.event('Security key reference stored', {'keyId': id, 'algorithm': algorithm, 'fingerprint': fingerprint});
+    await _record(
+      'key_imported',
+      'Added the security key "${meta.label}"',
+      details: {'algorithm': algorithm, 'fingerprint': fingerprint},
+    );
+    return meta;
+  }
+
+  /// The public key blob and comment of a security key file or public key
+  /// line. Throws [AppException] for anything that is not an `sk-*` key.
+  static (Uint8List, String) securityKeyPublic(String text) {
+    final trimmed = text.trim();
+    Uint8List blob;
+    var comment = '';
+    try {
+      if (trimmed.contains('BEGIN OPENSSH PRIVATE KEY')) {
+        // The public key sits unencrypted in the file's header.
+        final pairs = OpenSSHKeyPairs.decode(SSHPem.decode(trimmed).content);
+        if (pairs.publicKeys.isEmpty) throw const FormatException('no key');
+        blob = pairs.publicKeys.first;
+      } else {
+        final parts = trimmed.split(RegExp(r'\s+'));
+        if (parts.length < 2) throw const FormatException('not a key line');
+        blob = base64.decode(parts[1]);
+        comment = parts.skip(2).join(' ');
+        if (SSHHostKey.getType(blob) != parts[0]) throw const FormatException('type mismatch');
+      }
+    } on Object {
+      throw AppException(
+        FailureKind.keyDecode,
+        'This is not a security key file.',
+        hint: 'Choose the id_ed25519_sk or id_ecdsa_sk file (or its .pub) that ssh-keygen -t ed25519-sk made.',
+      );
+    }
+    final type = SSHHostKey.getType(blob);
+    if (!type.startsWith('sk-')) {
+      throw AppException(
+        FailureKind.keyDecode,
+        'This is a $type key, not a security key.',
+        hint: 'Import ordinary keys with "Import key".',
+      );
+    }
+    return (blob, comment);
+  }
+
+  /// Attaches a user certificate to [key]: its [certificate] text, or a
+  /// [certificatePath] read again at every connection. Passing neither
+  /// removes it. The certificate must belong to the key and be a user
+  /// certificate; a file is checked now and again at every connection.
+  Future<SshKeyMetadata> setCertificate(SshKeyMetadata key, {String? certificate, String? certificatePath}) async {
+    final text = certificate?.trim();
+    final path = certificatePath?.trim();
+    SshCertificate? cert;
+    if (text != null && text.isNotEmpty) cert = checkCertificate(key, text);
+    final updated = key.copyWith(
+      certificate: () => text == null || text.isEmpty ? null : text,
+      certificatePath: () => path == null || path.isEmpty ? null : path,
+      updatedAt: DateTime.now(),
+    );
+    await keys.upsert(updated);
+    await _record(
+      updated.hasCertificate ? 'key_certificate_set' : 'key_certificate_removed',
+      updated.hasCertificate
+          ? 'Attached a certificate to the SSH key "${key.label}"'
+          : 'Removed the certificate of the SSH key "${key.label}"',
+      details: {
+        'fingerprint': key.fingerprint,
+        if (cert != null) 'serial': cert.serial,
+        if (cert != null) 'ca': cert.caFingerprint,
+        if (path != null && path.isNotEmpty) 'file': true,
+      },
+    );
+    return updated;
+  }
+
+  /// Reads [text] as a user certificate for [key]. Throws [AppException]
+  /// with what is wrong.
+  static SshCertificate checkCertificate(SshKeyMetadata key, String text) {
+    final SshCertificate cert;
+    try {
+      cert = SshCertificate.parse(text);
+    } on FormatException catch (e) {
+      throw AppException(FailureKind.validation, 'This is not a user certificate: ${e.message}');
+    }
+    if (cert.publicKeyFingerprint != key.fingerprint) {
+      throw AppException(
+        FailureKind.validation,
+        'This certificate is for another key (${cert.publicKeyFingerprint}).',
+        hint: 'Choose the -cert.pub file made for "${key.label}".',
+      );
+    }
+    return cert;
+  }
+
   Future<SshKeyMetadata> generateKey({
     required String label,
     required KeyAlgorithmChoice algorithm,
@@ -310,7 +442,7 @@ class CredentialVault {
     final meta = await keys.getById(keyId);
     if (meta == null) return;
     await keys.delete(keyId);
-    await secrets.delete(privateKeyRef(meta.id));
+    if (meta.privateKeyRef != noPrivateKeyRef(meta.id)) await secrets.delete(privateKeyRef(meta.id));
     if (meta.passphraseRef != null) await secrets.delete(passphraseRef(meta.id));
     _log.event('SSH key deleted', {'keyId': keyId});
     await _record('key_deleted', 'Deleted the SSH key "${meta.label}"', details: {'fingerprint': meta.fingerprint});
