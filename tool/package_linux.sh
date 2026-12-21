@@ -48,6 +48,17 @@ echo "dist/$name.tar.gz"
 glibc=$(objdump -T "$app/handu_link" "$app"/lib/*.so | grep -oE 'GLIBC_[0-9.]+' | sed 's/GLIBC_//' | sort -V | tail -1)
 [ -n "$glibc" ] || { echo "Could not determine the required glibc version" >&2; exit 1; }
 echo "Requires glibc $glibc or later"
+# MAX_GLIBC: stop when the build needs a newer glibc than that (a new native
+# library, or a newer build system, would otherwise quietly raise the minimum
+# for every package). The workflows set it to the build container's glibc.
+if [ -n "${MAX_GLIBC:-}" ] && [ "$(printf '%s\n%s\n' "$glibc" "$MAX_GLIBC" | sort -V | tail -n 1)" != "$MAX_GLIBC" ]; then
+  echo "The build needs glibc $glibc, but the packages may need at most glibc $MAX_GLIBC." >&2
+  echo "These need it:" >&2
+  for file in "$app/handu_link" "$app"/lib/*.so; do
+    if grep -qE "GLIBC_${glibc//./\\.}([^0-9.]|$)" <<< "$(objdump -T "$file")"; then echo "  ${file#"$app"/}" >&2; fi
+  done
+  exit 1
+fi
 
 # AppStream metadata, so software centres show the app's name, summary,
 # homepage and licence. The id is the desktop file's, which stays as it was.

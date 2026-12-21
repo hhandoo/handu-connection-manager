@@ -10,7 +10,8 @@ It reads only local files (Python 3 standard library, no network):
 - pubspec.lock, for names and versions;
 - .dart_tool/package_graph.json, to keep the packages reachable from `dependencies` and
   leave out those only `dev_dependencies` bring in (the set `flutter pub deps --no-dev` shows);
-- .dart_tool/package_config.json, to find each package's licence file;
+- .dart_tool/package_config.json, to find each package's licence file (for a path dependency
+  kept in this repository, such as one under packages/, its own LICENSE and NOTICE);
 - the Flutter SDK, for the engine's notices and the Material Icons licence;
 - the Gradle files of the app and of its Android plugins, for the Android libraries.
 
@@ -217,6 +218,26 @@ def licence_file(directory, sdk_root):
     if sdk_root in directory.parents and (sdk_root / 'LICENSE').is_file():
         return sdk_root / 'LICENSE'
     return None
+
+
+def package_source(name, entry, directory, flutter_version):
+    """The version and source shown for a package, by its pubspec.lock `source`.
+
+    A path dependency (a package kept in this repository, such as one under packages/) is not on
+    pub.dev: its entry names the folder instead, and its own LICENSE and NOTICE files are used.
+    """
+    kind = entry.get('source')
+    if kind == 'sdk':
+        return f'(Flutter SDK {flutter_version})', f'https://github.com/flutter/flutter/tree/{flutter_version}'
+    if kind == 'hosted':
+        return entry['version'], f'https://pub.dev/packages/{name}/versions/{entry["version"]}'
+    if kind == 'path':
+        try:
+            folder = directory.resolve().relative_to(ROOT)
+        except ValueError:
+            fail(f'{name} is a path dependency outside the repository ({directory}); its source cannot be cited.')
+        return entry['version'], f'{folder.as_posix()} in the handuLINK source repository'
+    fail(f'{name} comes from a {kind!r} source; extend package_source() to say where its source code is.')
 
 
 def block(kind, title, licence, source, *paragraphs):
@@ -461,13 +482,7 @@ def generate():
             licences[name] = 'BSD-3-Clause, with third-party components under their own licences'
         else:
             licences[name] = classify(text) or fail(f'{name}: unrecognised or copyleft licence in {path}; review it.')
-        sdk_package = lock[name].get('source') == 'sdk'
-        version = f'(Flutter SDK {flutter_version})' if sdk_package else lock[name]['version']
-        source = (
-            f'https://github.com/flutter/flutter/tree/{flutter_version}'
-            if sdk_package
-            else f'https://pub.dev/packages/{name}/versions/{version}'
-        )
+        version, source = package_source(name, lock[name], dirs[name], flutter_version)
         notice = dirs[name] / 'NOTICE'
         entries[name] = (version, source, text, read_text(notice) if notice.is_file() else None)
 
