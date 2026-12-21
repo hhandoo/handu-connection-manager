@@ -773,7 +773,7 @@ class Connections extends Table with TableInfo {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     $customConstraints:
-        'NULL REFERENCES network_proxies(id) ON DELETE SET NULL',
+        'NULL REFERENCES network_proxies(id) ON DELETE RESTRICT',
   );
   late final GeneratedColumn<String> envVars = GeneratedColumn<String>(
     'env_vars',
@@ -2330,7 +2330,7 @@ class SftpConnections extends Table with TableInfo {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     $customConstraints:
-        'NULL REFERENCES network_proxies(id) ON DELETE SET NULL',
+        'NULL REFERENCES network_proxies(id) ON DELETE RESTRICT',
   );
   late final GeneratedColumn<String> agentKeyFingerprint =
       GeneratedColumn<String>(
@@ -2466,7 +2466,7 @@ class ConnectionGroupSettings extends Table with TableInfo {
     type: DriftSqlType.string,
     requiredDuringInsert: false,
     $customConstraints:
-        'NULL REFERENCES network_proxies(id) ON DELETE SET NULL',
+        'NULL REFERENCES network_proxies(id) ON DELETE RESTRICT',
   );
   late final GeneratedColumn<int> connectTimeoutSeconds = GeneratedColumn<int>(
     'connect_timeout_seconds',
@@ -2894,13 +2894,6 @@ class DatabaseAtV4 extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'network_proxies',
-        limitUpdateKind: UpdateKind.delete,
-      ),
-      result: [TableUpdate('connections', kind: UpdateKind.update)],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName(
         'connections',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -2992,13 +2985,6 @@ class DatabaseAtV4 extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName(
-        'network_proxies',
-        limitUpdateKind: UpdateKind.delete,
-      ),
-      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName(
         'connection_groups',
         limitUpdateKind: UpdateKind.delete,
       ),
@@ -3027,15 +3013,6 @@ class DatabaseAtV4 extends GeneratedDatabase {
     WritePropagation(
       on: TableUpdateQuery.onTableName(
         'connections',
-        limitUpdateKind: UpdateKind.delete,
-      ),
-      result: [
-        TableUpdate('connection_group_settings', kind: UpdateKind.update),
-      ],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName(
-        'network_proxies',
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [

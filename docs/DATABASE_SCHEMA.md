@@ -19,9 +19,11 @@ taken from the schema dump `drift_schemas/drift_schema_v4.json`.
 - Foreign keys are enforced (`PRAGMA foreign_keys = ON`). Deleting a
   connection removes its forwards, monitoring samples and command history;
   session and activity rows keep their content and lose the link
-  (`set null`). Deleting a group removes its settings; deleting a proxy makes
-  the connections, SFTP servers and group settings that used it connect
-  directly (`set null`).
+  (`set null`). Deleting a group removes its settings. A proxy that a
+  connection, SFTP server or group setting still names cannot be deleted
+  (`restrict`): the app first moves them to another proxy, or to a direct
+  connection when the user chooses that, so nothing goes direct because its
+  proxy disappeared.
 
 ## Secrets are not stored here
 
@@ -204,7 +206,7 @@ used through the SSH agent. A value the app does not know reads as
 | `last_connected_at` | INTEGER (date, s) | yes |  |
 | `connect_count` | INTEGER | no | default `0` |
 | `agent_forwarding` | TEXT | no | default `'off'`; v4. `off`, `ask` or `on`; unknown values read as `off` |
-| `proxy_id` | TEXT | yes | v4. → `network_proxies.id` on delete set null |
+| `proxy_id` | TEXT | yes | v4. → `network_proxies.id` on delete restrict |
 | `env_vars` | TEXT | no | default `'[]'`; v4. JSON list of `{id, name, value, secret}`; a secret's `value` is always empty |
 | `agent_key_fingerprint` | TEXT | yes | v4. With the agent login, offer only this key (`SHA256:…`) |
 | `inherited_fields` | TEXT | no | default `'[]'`; v4. JSON list of setting names taken from the group (`username`, `port`, `login`, `jump`, `proxy`, `connectTimeout`, `keepAlive`, `compression`, `terminalProfile`, `startupCommand`, `envVars`, `agentForwarding`, `executionPolicy`, `environment`); empty means none |
@@ -429,7 +431,7 @@ whose `connection_id` refers to `connections`.
 | `updated_at` | INTEGER (date, s) | no |  |
 | `last_connected_at` | INTEGER (date, s) | yes |  |
 | `connect_count` | INTEGER | no | default `0` |
-| `proxy_id` | TEXT | yes | v4. → `network_proxies.id` on delete set null |
+| `proxy_id` | TEXT | yes | v4. → `network_proxies.id` on delete restrict |
 | `agent_key_fingerprint` | TEXT | yes | v4. With the agent login, offer only this key |
 
 Indexes: `idx_sftp_connections_group` (group_id)
@@ -475,7 +477,7 @@ settings.
 | `key_id` | TEXT | yes | → `ssh_keys.id` on delete set null |
 | `jump_host_id` | TEXT | yes | → `connections.id` on delete set null; with `proxy_jump`, one jump bundle |
 | `proxy_jump` | TEXT | yes |  |
-| `proxy_id` | TEXT | yes | → `network_proxies.id` on delete set null |
+| `proxy_id` | TEXT | yes | → `network_proxies.id` on delete restrict |
 | `connect_timeout_seconds` | INTEGER | yes |  |
 | `keep_alive_seconds` | INTEGER | yes |  |
 | `compression` | INTEGER (bool) | yes |  |

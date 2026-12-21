@@ -2463,7 +2463,7 @@ class $ConnectionsTable extends Connections with TableInfo<$ConnectionsTable, Co
     true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE SET NULL'),
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE RESTRICT'),
   );
   static const VerificationMeta _envVarsMeta = const VerificationMeta('envVars');
   @override
@@ -9205,7 +9205,7 @@ class $SftpConnectionsTable extends SftpConnections with TableInfo<$SftpConnecti
     true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE SET NULL'),
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE RESTRICT'),
   );
   static const VerificationMeta _agentKeyFingerprintMeta = const VerificationMeta('agentKeyFingerprint');
   @override
@@ -10111,7 +10111,7 @@ class $ConnectionGroupSettingsTable extends ConnectionGroupSettings
     true,
     type: DriftSqlType.string,
     requiredDuringInsert: false,
-    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE SET NULL'),
+    defaultConstraints: GeneratedColumn.constraintIsAlways('REFERENCES network_proxies (id) ON DELETE RESTRICT'),
   );
   static const VerificationMeta _connectTimeoutSecondsMeta = const VerificationMeta('connectTimeoutSeconds');
   @override
@@ -11445,10 +11445,6 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       result: [TableUpdate('connections', kind: UpdateKind.update)],
     ),
     WritePropagation(
-      on: TableUpdateQuery.onTableName('network_proxies', limitUpdateKind: UpdateKind.delete),
-      result: [TableUpdate('connections', kind: UpdateKind.update)],
-    ),
-    WritePropagation(
       on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('session_history', kind: UpdateKind.update)],
     ),
@@ -11501,10 +11497,6 @@ abstract class _$AppDatabase extends GeneratedDatabase {
       result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
     ),
     WritePropagation(
-      on: TableUpdateQuery.onTableName('network_proxies', limitUpdateKind: UpdateKind.delete),
-      result: [TableUpdate('sftp_connections', kind: UpdateKind.update)],
-    ),
-    WritePropagation(
       on: TableUpdateQuery.onTableName('connection_groups', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('connection_group_settings', kind: UpdateKind.delete)],
     ),
@@ -11518,10 +11510,6 @@ abstract class _$AppDatabase extends GeneratedDatabase {
     ),
     WritePropagation(
       on: TableUpdateQuery.onTableName('connections', limitUpdateKind: UpdateKind.delete),
-      result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
-    ),
-    WritePropagation(
-      on: TableUpdateQuery.onTableName('network_proxies', limitUpdateKind: UpdateKind.delete),
       result: [TableUpdate('connection_group_settings', kind: UpdateKind.update)],
     ),
     WritePropagation(

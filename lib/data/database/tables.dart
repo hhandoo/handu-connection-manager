@@ -116,7 +116,7 @@ class Connections extends Table {
   TextColumn get agentForwarding => text().withDefault(const Constant('off'))();
 
   /// A saved proxy to connect through. Schema v4.
-  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.setNull)();
+  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.restrict)();
 
   /// JSON array of `ConnectionEnvVar`; secret values are stored empty (they
   /// live in the credential store). Schema v4.
@@ -376,7 +376,7 @@ class SftpConnections extends Table {
   IntColumn get connectCount => integer().withDefault(const Constant(0))();
 
   /// A saved proxy to connect through. Schema v4.
-  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.setNull)();
+  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.restrict)();
 
   /// Offer only this agent key (`SHA256:` fingerprint). Schema v4.
   TextColumn get agentKeyFingerprint => text().nullable()();
@@ -421,7 +421,7 @@ class ConnectionGroupSettings extends Table {
   TextColumn get keyId => text().nullable().references(SshKeys, #id, onDelete: KeyAction.setNull)();
   TextColumn get jumpHostId => text().nullable().references(Connections, #id, onDelete: KeyAction.setNull)();
   TextColumn get proxyJump => text().nullable()();
-  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.setNull)();
+  TextColumn get proxyId => text().nullable().references(NetworkProxies, #id, onDelete: KeyAction.restrict)();
   IntColumn get connectTimeoutSeconds => integer().nullable()();
   IntColumn get keepAliveSeconds => integer().nullable()();
   BoolColumn get compression => boolean().nullable()();

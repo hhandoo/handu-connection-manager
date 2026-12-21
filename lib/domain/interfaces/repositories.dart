@@ -109,9 +109,16 @@ abstract interface class NetworkProxyRepository {
   Future<NetworkProxy?> getById(String id);
   Future<void> upsert(NetworkProxy proxy);
 
-  /// Deletes a proxy. Connections, SFTP servers and groups that named it
-  /// then connect directly; ask first, listing [usage].
+  /// Deletes a proxy that nothing uses. A proxy still named by a
+  /// connection, SFTP server or group is refused (the database restricts
+  /// it), so nothing ever goes direct because its proxy disappeared: use
+  /// [deleteReassigning] after asking.
   Future<void> delete(String id);
+
+  /// Deletes the proxy [id] after moving every record that names it to
+  /// [replacementId], in one transaction. A null [replacementId] makes them
+  /// connect directly: only after the user chose that explicitly.
+  Future<void> deleteReassigning(String id, {required String? replacementId});
 
   /// The records that name the proxy.
   Future<ProxyUsage> usage(String id);
