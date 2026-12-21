@@ -56,7 +56,7 @@ class EndpointsPage extends ConsumerWidget {
             'Add a web service, such as an admin page, a dashboard or a health URL, to check that it '
             'answers and open it in your browser. Add a Telnet or serial connection to open an older '
             'device in a terminal.',
-        action: const AddEndpointButton(),
+        action: AddEndpointButton(),
       ),
       _ => ListView.separated(
         padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
