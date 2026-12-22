@@ -89,6 +89,38 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   bool _saving = false;
   final _errors = <String, String>{};
 
+  /// Marks the field each error belongs to, so that Save can bring the first
+  /// one into view: the form is long, and an error below the fold would
+  /// otherwise leave Save looking dead.
+  final _anchors = <String, GlobalKey>{};
+
+  /// The error keys in the order their fields appear in the form.
+  static const _fieldOrder = ['host', 'port', 'user', 'key', 'jump', 'timeout', 'keepAlive', 'env', 'metadata'];
+
+  Widget _anchor(String errorKey, Widget child) => KeyedSubtree(
+    key: _anchors.putIfAbsent(errorKey, () => GlobalKey(debugLabel: errorKey)),
+    child: child,
+  );
+
+  /// Scrolls the first field with an error into view and puts the cursor in
+  /// it when it is a text field.
+  void _revealFirstError() {
+    final first = _fieldOrder.where(_errors.containsKey).firstOrNull ?? _errors.keys.firstOrNull;
+    if (first == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _anchors[first]?.currentContext;
+      if (target == null || !target.mounted) return;
+      final reduce = MediaQuery.maybeDisableAnimationsOf(target) ?? false;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.2,
+        duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+        curve: Curves.easeOut,
+      );
+      focusFirstTextField(target);
+    });
+  }
+
   String _defaultUser() {
     final d = ref.read(settingsProvider).defaultUsername;
     return d.isNotEmpty ? d : PlatformInfo.localUserName;
@@ -180,7 +212,10 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   /// What a test connects to: the form as it is, saved or not. Jump hosts
   /// are resolved from the saved connections.
   Future<SshTarget?> _testTarget() async {
-    if (!_validate()) return null;
+    if (!_validate()) {
+      _revealFirstError();
+      return null;
+    }
     final now = DateTime.now();
     final draft = ConnectionProfile(
       id: widget.existing?.id ?? 'draft',
@@ -250,7 +285,11 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_validate()) return;
+    if (_saving) return;
+    if (!_validate()) {
+      _revealFirstError();
+      return;
+    }
     if (!await _confirmForwarding() || !mounted) return;
     setState(() => _saving = true);
     try {
@@ -327,6 +366,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         while (cur != null) {
           if (!seen.add(cur)) {
             setState(() => _errors['jump'] = 'This jump host chain loops back to this connection.');
+            _revealFirstError();
             return;
           }
           cur = all[cur]?.jumpHostId;
@@ -368,17 +408,20 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     bool number = false,
     int? maxLines = 1,
     bool autofocus = false,
-  }) => ProfileTextField(
-    label: label,
-    controller: c,
-    error: _errors[errorKey],
-    placeholder: placeholder,
-    help: help,
-    mono: mono,
-    number: number,
-    maxLines: maxLines,
-    autofocus: autofocus,
-  );
+  }) {
+    final field = ProfileTextField(
+      label: label,
+      controller: c,
+      error: _errors[errorKey],
+      placeholder: placeholder,
+      help: help,
+      mono: mono,
+      number: number,
+      maxLines: maxLines,
+      autofocus: autofocus,
+    );
+    return errorKey == null ? field : _anchor(errorKey, field);
+  }
 
   /// A bare text input, for rows whose label an [InheritableRow] draws.
   Widget _input(
@@ -393,7 +436,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     enableSuggestions: false,
     keyboardType: number ? TextInputType.number : null,
     placeholder: placeholder == null ? null : Text(placeholder),
-    style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 13) : null,
+    style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 14) : null,
     border: _errors[errorKey] != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
   );
 
@@ -503,21 +546,27 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
           if (!phone) ...[Expanded(flex: 5, child: host), const SizedBox(width: Space.md)],
           SizedBox(
             width: _groupFor(InheritableField.port) != null || _inherits.contains(InheritableField.port) ? 200 : 90,
-            child: _inheritable(
-              InheritableField.port,
-              'Port',
-              _input(_port, errorKey: 'port', number: true, mono: true),
-              help: _errors['port'],
+            child: _anchor(
+              'port',
+              _inheritable(
+                InheritableField.port,
+                'Port',
+                _input(_port, errorKey: 'port', number: true, mono: true),
+                help: _errors['port'],
+              ),
             ),
           ),
           const SizedBox(width: Space.md),
           Expanded(
             flex: 3,
-            child: _inheritable(
-              InheritableField.username,
-              'Username',
-              _input(_user, errorKey: 'user', mono: true),
-              help: _errors['user'],
+            child: _anchor(
+              'user',
+              _inheritable(
+                InheritableField.username,
+                'Username',
+                _input(_user, errorKey: 'user', mono: true),
+                help: _errors['user'],
+              ),
             ),
           ),
         ],
@@ -652,45 +701,49 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         ],
       ],
       if (_auth == AuthMethod.publicKey)
-        LabeledField(
-          label: 'Private key',
-          help: _errors['key'] ?? (keys.isEmpty ? 'No keys yet: import an existing key or generate a new one.' : null),
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              GhostButton(
-                size: ButtonSize.small,
-                onPressed: () async {
-                  final k = await showImportKeyDialog(context, ref);
-                  if (k != null) setState(() => _keyId = k.id);
-                },
-                child: const Text('Import key…'),
-              ),
-              GhostButton(
-                size: ButtonSize.small,
-                onPressed: () async {
-                  final k = await showGenerateKeyDialog(context, ref);
-                  if (k != null) setState(() => _keyId = k.id);
-                },
-                child: const Text('Generate key…'),
-              ),
-            ],
-          ),
-          child: AppSelect<String>(
-            value: keys.any((k) => k.id == _keyId) ? _keyId : null,
-            options: keys.map((k) => k.id).toList(),
-            placeholder: 'Select a key',
-            label: (id) {
-              final k = keys.firstWhere((k) => k.id == id);
-              final notes = [
-                k.algorithm,
-                if (k.encrypted) 'encrypted',
-                if (k.source == SshKeySource.securityKey) 'security key, through the agent',
-                if (k.hasCertificate) 'with certificate',
-              ];
-              return '${k.label} (${notes.join(', ')})';
-            },
-            onChanged: (v) => setState(() => _keyId = v),
+        _anchor(
+          'key',
+          LabeledField(
+            label: 'Private key',
+            help:
+                _errors['key'] ?? (keys.isEmpty ? 'No keys yet: import an existing key or generate a new one.' : null),
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                GhostButton(
+                  size: ButtonSize.small,
+                  onPressed: () async {
+                    final k = await showImportKeyDialog(context, ref);
+                    if (k != null) setState(() => _keyId = k.id);
+                  },
+                  child: const Text('Import key…'),
+                ),
+                GhostButton(
+                  size: ButtonSize.small,
+                  onPressed: () async {
+                    final k = await showGenerateKeyDialog(context, ref);
+                    if (k != null) setState(() => _keyId = k.id);
+                  },
+                  child: const Text('Generate key…'),
+                ),
+              ],
+            ),
+            child: AppSelect<String>(
+              value: keys.any((k) => k.id == _keyId) ? _keyId : null,
+              options: keys.map((k) => k.id).toList(),
+              placeholder: 'Select a key',
+              label: (id) {
+                final k = keys.firstWhere((k) => k.id == id);
+                final notes = [
+                  k.algorithm,
+                  if (k.encrypted) 'encrypted',
+                  if (k.source == SshKeySource.securityKey) 'security key, through the agent',
+                  if (k.hasCertificate) 'with certificate',
+                ];
+                return '${k.label} (${notes.join(', ')})';
+              },
+              onChanged: (v) => setState(() => _keyId = v),
+            ),
           ),
         ),
       if (_auth == AuthMethod.agent)
@@ -726,9 +779,12 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       ],
     );
     return [
-      _groupFor(InheritableField.jump) == null && !_inherits.contains(InheritableField.jump)
-          ? jumpRow
-          : _inheritable(InheritableField.jump, 'Jump', jumpRow),
+      _anchor(
+        'jump',
+        _groupFor(InheritableField.jump) == null && !_inherits.contains(InheritableField.jump)
+            ? jumpRow
+            : _inheritable(InheritableField.jump, 'Jump', jumpRow),
+      ),
       _inheritable(
         InheritableField.proxy,
         'Proxy',
@@ -751,17 +807,23 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       ),
       FieldRow(
         children: [
-          _inheritable(
-            InheritableField.connectTimeout,
-            'Connect timeout (s)',
-            _input(_timeout, errorKey: 'timeout', number: true),
-            help: _errors['timeout'],
+          _anchor(
+            'timeout',
+            _inheritable(
+              InheritableField.connectTimeout,
+              'Connect timeout (s)',
+              _input(_timeout, errorKey: 'timeout', number: true),
+              help: _errors['timeout'],
+            ),
           ),
-          _inheritable(
-            InheritableField.keepAlive,
-            'Keep-alive interval (s)',
-            _input(_keepAlive, errorKey: 'keepAlive', number: true),
-            help: _errors['keepAlive'] ?? '0 disables',
+          _anchor(
+            'keepAlive',
+            _inheritable(
+              InheritableField.keepAlive,
+              'Keep-alive interval (s)',
+              _input(_keepAlive, errorKey: 'keepAlive', number: true),
+              help: _errors['keepAlive'] ?? '0 disables',
+            ),
           ),
         ],
       ),
@@ -771,7 +833,9 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
   /// What happens once connected.
   List<Widget> _session(BuildContext context) {
     final termProfiles = ref.watch(terminalProfilesProvider).value ?? const [];
-    final destructive = Theme.of(context).colorScheme.destructive;
+    // The error shade made for text: the bright red falls short as small
+    // text on a dark card.
+    final warning = StatusColors.text(StatusColors.error, Theme.of(context).brightness);
     return [
       _inheritable(
         InheritableField.terminalProfile,
@@ -790,13 +854,16 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         _input(_startup, mono: true, placeholder: 'e.g. tmux new -A -s main'),
         help: 'Sent to the shell after it opens.',
       ),
-      _inheritable(
-        InheritableField.envVars,
-        'Environment variables',
-        help: _inherits.contains(InheritableField.envVars)
-            ? 'The group\'s variables are sent too; a variable of this connection with the same name wins.'
-            : null,
-        EnvVarsEditor(controller: _envVars, problems: _envProblems),
+      _anchor(
+        'env',
+        _inheritable(
+          InheritableField.envVars,
+          'Environment variables',
+          help: _inherits.contains(InheritableField.envVars)
+              ? 'The group\'s variables are sent too; a variable of this connection with the same name wins.'
+              : null,
+          EnvVarsEditor(controller: _envVars, problems: _envProblems),
+        ),
       ),
       // Inherited variables merge with the connection's own: those stay editable.
       if (_inherits.contains(InheritableField.envVars))
@@ -824,7 +891,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             'While connected, anyone with root on this server can use the keys in your agent to log in elsewhere '
             'as you. The server can list and use keys, never add or remove them. Each use is recorded in Activity. '
             'Turn it on only for servers you trust.',
-            style: TextStyle(color: destructive),
+            style: TextStyle(color: warning),
           ).xSmall(),
         ),
       _inheritable(

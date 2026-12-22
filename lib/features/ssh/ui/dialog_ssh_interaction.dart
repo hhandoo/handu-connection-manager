@@ -354,20 +354,53 @@ class _HostKeyDialog extends StatelessWidget {
             Text('Last seen ${formatDateTime(request.previous.first.lastSeenAt!)}').xSmall().muted(),
           ],
           const SizedBox(height: Space.sm),
-          Row(
-            children: [
-              GhostButton(
-                size: ButtonSize.small,
-                leading: const Icon(LucideIcons.copy, size: 13),
-                onPressed: () => Clipboard.setData(ClipboardData(text: request.fingerprint)),
-                child: const Text('Copy fingerprint'),
-              ),
-            ],
-          ),
+          Row(children: [_CopyFingerprintButton(request.fingerprint)]),
         ],
       ),
     );
   }
+}
+
+/// Copies the fingerprint and says so on the button for a moment: a toast
+/// would land behind this dialog.
+class _CopyFingerprintButton extends StatefulWidget {
+  const _CopyFingerprintButton(this.fingerprint);
+  final String fingerprint;
+
+  @override
+  State<_CopyFingerprintButton> createState() => _CopyFingerprintButtonState();
+}
+
+class _CopyFingerprintButtonState extends State<_CopyFingerprintButton> {
+  Timer? _reset;
+  bool _copied = false;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.fingerprint));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: GhostButton(
+      size: ButtonSize.small,
+      leading: Icon(_copied ? LucideIcons.check : LucideIcons.copy, size: 13),
+      onPressed: _copy,
+      child: Text(_copied ? 'Copied' : 'Copy fingerprint'),
+    ),
+  );
 }
 
 class _SecretDialog extends StatefulWidget {

@@ -217,7 +217,8 @@ void main() {
     tester.view.physicalSize = const Size(400, 800);
     rootNavigatorKey.currentContext!.go('/connections?id=c1');
     await settle(tester);
-    expect(tester.getSemantics(find.bySemanticsLabel('More actions')), isSemantics(isButton: true));
+    // Named after the connection, so a list of buttons tells them apart.
+    expect(tester.getSemantics(find.bySemanticsLabel('More actions for server-1')), isSemantics(isButton: true));
     await finish(tester, env);
   });
 

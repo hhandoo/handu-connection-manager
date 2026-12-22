@@ -247,7 +247,7 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
       enableSuggestions: false,
       keyboardType: TextInputType.emailAddress,
       placeholder: const Text('user@host:port'),
-      style: const TextStyle(fontFamily: monoFont, fontSize: 13),
+      style: const TextStyle(fontFamily: monoFont, fontSize: 14),
       features: const [InputFeature.leading(Icon(LucideIcons.terminal, size: 14))],
       onSubmitted: (_) => _connect(),
     );
@@ -257,17 +257,30 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
       label: (a) => a.label,
       onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
     );
-    final save = ToggleSemantics(
+    final checkbox = ToggleSemantics(
       child: Checkbox(
         state: _save ? CheckboxState.checked : CheckboxState.unchecked,
         onChanged: (s) => setState(() => _save = s == CheckboxState.checked),
         trailing: const Text('Save as connection').small(),
       ),
     );
+    // On a touch screen the whole row is the target, at least 48 high; the
+    // checkbox stays the one node screen readers see.
+    final save = Layout.isTouch(context)
+        ? GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: () => setState(() => _save = !_save),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Align(alignment: AlignmentDirectional.centerStart, child: checkbox),
+            ),
+          )
+        : checkbox;
     final name = TextField(controller: _name, placeholder: const Text('Name (optional)'));
     final connect = PrimaryButton(
       onPressed: _busy ? null : _connect,
-      leading: const Icon(LucideIcons.plug, size: 14),
+      leading: _busy ? const CircularProgressIndicator(size: 14) : const Icon(LucideIcons.plug, size: 14),
       child: const Text('Connect'),
     );
     return Column(
@@ -315,9 +328,16 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
           ),
         if (_error != null) ...[
           const SizedBox(height: Space.sm),
-          Text(
-            _error!,
-            style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.error, Theme.of(context).brightness)),
+          // Announced as it appears: the field above does not say what is wrong.
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              _error!,
+              style: TextStyle(
+                fontSize: 12,
+                color: StatusColors.text(StatusColors.error, Theme.of(context).brightness),
+              ),
+            ),
           ),
         ],
         if (!widget.compact) ...[

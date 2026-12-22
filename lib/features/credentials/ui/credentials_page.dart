@@ -49,7 +49,21 @@ class CredentialsPage extends ConsumerWidget {
             ),
           ),
         Expanded(
-          child: async.isLoading && creds.isEmpty
+          // Errors first: while a failed read is retried it is also
+          // "loading". The empty state would wrongly say nothing is saved.
+          child: async.hasError
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(phone ? Space.lg : Space.xl, Space.md, phone ? Space.lg : Space.xl, 0),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ErrorPanel(
+                      message: 'Could not read the saved passwords.',
+                      hint: AppException.from(async.error!).message,
+                      onRetry: () => ref.invalidate(credentialsProvider),
+                    ),
+                  ),
+                )
+              : async.isLoading && creds.isEmpty
               ? const SkeletonList()
               : creds.isEmpty
               ? EmptyState(
@@ -86,7 +100,9 @@ class CredentialsPage extends ConsumerWidget {
                                 title: 'Delete "${c.label}"?',
                                 message: users.isEmpty
                                     ? 'The password is removed from ${PlatformInfo.credentialStoreName}.'
-                                    : '${users.length} connection(s) use this password and will ask for it when connecting.',
+                                    : users.length == 1
+                                    ? '1 connection uses this password and will ask for it when connecting.'
+                                    : '${users.length} connections use this password and will ask for it when connecting.',
                                 confirmLabel: 'Delete',
                                 destructive: true,
                               );
