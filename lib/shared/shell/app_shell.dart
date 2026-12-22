@@ -19,6 +19,7 @@ import '../../features/ansible/ansible_providers.dart';
 import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
 import '../../features/settings/app_lock.dart';
+import '../../features/terminal/session_origin.dart';
 import '../../features/terminal/terminal_session.dart';
 import '../../features/terminal/ui/terminal_key_bar.dart';
 import '../../features/terminal/ui/terminal_workspace.dart';
@@ -153,7 +154,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         // The palette offers this before a passphrase exists; doing nothing
         // then would look broken.
         if (!ref.read(settingsProvider).appLockEnabled) {
-          showInfo(context, 'Set an app passphrase in Settings → Security to lock the app.');
+          showInfo(context, 'To lock the app, first set an app passphrase in Security settings.');
           _go('/settings?section=security');
         } else {
           ref.read(appLockProvider.notifier).lock();
@@ -461,7 +462,7 @@ class PhoneNavBar extends ConsumerWidget {
     final current = AppDestination.fromLocation(location);
 
     Widget item(String label, IconData icon, {required bool selected, required VoidCallback onTap, int badge = 0}) {
-      final color = selected ? cs.primary : cs.mutedForeground;
+      final color = selected ? AppTheme.accentText(context) : cs.mutedForeground;
       return Expanded(
         child: Semantics(
           button: true,
@@ -724,7 +725,7 @@ class _SectionHeadingState extends State<_SectionHeading> {
                   Text(
                     '${widget.live}',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color: StatusColors.text(StatusColors.online, Theme.of(context).brightness),
                     ),
                   ),
@@ -786,39 +787,62 @@ class _SidebarTileState extends State<_SidebarTile> {
           child: Container(
             height: Layout.isTouch(context) ? 42 : 30,
             margin: const EdgeInsets.only(bottom: 1),
-            padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
             decoration: BoxDecoration(
               color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
               borderRadius: BorderRadius.circular(theme.radiusMd),
             ),
-            child: Row(
-              mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+            child: Stack(
               children: [
-                Icon(widget.icon, size: 15, color: widget.selected ? cs.primary : fg),
-                if (!widget.collapsed) ...[
-                  const SizedBox(width: Space.sm + 2),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: fg,
-                        fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
-                      ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
+                    child: Row(
+                      mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+                      children: [
+                        Icon(widget.icon, size: 15, color: widget.selected ? AppTheme.accentText(context) : fg),
+                        if (!widget.collapsed) ...[
+                          const SizedBox(width: Space.sm + 2),
+                          Expanded(
+                            child: Text(
+                              widget.label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: fg,
+                                fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                          // A plain count; only live work (open terminals,
+                          // forwards, transfers) is coloured.
+                          if (widget.badge != null)
+                            Text(
+                              widget.badge!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: widget.badgeHighlight
+                                    ? StatusColors.text(StatusColors.online, theme.brightness)
+                                    : cs.mutedForeground,
+                                fontWeight: widget.badgeHighlight ? FontWeight.w500 : FontWeight.w400,
+                              ),
+                            ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (widget.badge != null)
-                    Text(
-                      widget.badge!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: widget.badgeHighlight
-                            ? StatusColors.text(StatusColors.online, theme.brightness)
-                            : cs.mutedForeground,
-                      ),
+                ),
+                // The page that is open: a short marker in the accent on the
+                // leading edge, over a muted row.
+                if (widget.selected)
+                  Positioned(
+                    left: 0,
+                    top: Space.sm,
+                    bottom: Space.sm,
+                    child: Container(
+                      width: 2,
+                      decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(1)),
                     ),
-                ],
+                  ),
               ],
             ),
           ),
@@ -1040,7 +1064,13 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     final cs = theme.colorScheme;
     final ws = ref.read(workspaceProvider.notifier);
     final session = ws.session(widget.tab.focusedSessionId);
-    final paneCount = widget.tab.leaves.length;
+    final leaves = widget.tab.leaves;
+    final paneCount = leaves.length;
+    // The tab holds several servers when split: its rail shows the one that
+    // needs the most care.
+    final environment = EnvironmentTag.mostSevere([
+      for (final leaf in leaves) ref.watch(connectionEnvironmentProvider(leaf.profileId)),
+    ]);
     final content = session == null
         ? const SizedBox.shrink()
         : ListenableBuilder(
@@ -1062,7 +1092,15 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                     child: Text(
                       title,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: widget.active ? cs.foreground : cs.mutedForeground),
+                      // The rail is colour only: the name says it in words.
+                      semanticsLabel: environment == EnvironmentTag.none
+                          ? null
+                          : '$title, ${environment.label.toLowerCase()} environment',
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: widget.active ? cs.foreground : cs.mutedForeground,
+                        fontWeight: widget.active ? FontWeight.w500 : FontWeight.w400,
+                      ),
                     ),
                   ),
                   if (session.origin.securityWarning != null) ...[
@@ -1079,7 +1117,18 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                       ),
                     ),
                   ],
-                  if (paneCount > 1) ...[const SizedBox(width: Space.xs), Text('×$paneCount').xSmall().muted()],
+                  if (paneCount > 1) ...[
+                    const SizedBox(width: Space.xs + 2),
+                    Text(
+                      '×$paneCount',
+                      semanticsLabel: '$paneCount panes',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.mutedForeground,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ],
               );
             },
@@ -1120,7 +1169,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
           onTertiaryTapUp: (_) => ws.closeTab(widget.tab.id),
           child: Container(
             margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
-            padding: const EdgeInsets.only(left: Space.md, right: Space.xs),
+            padding: const EdgeInsets.only(left: 1, right: Space.xs),
             decoration: BoxDecoration(
               color: widget.active ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.4) : null),
               borderRadius: BorderRadius.circular(theme.radiusMd),
@@ -1129,6 +1178,10 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
             child: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
+                // The environment rail along the tab's leading edge; the
+                // title says the environment in words.
+                ExcludeSemantics(child: EnvironmentRail(environment: environment, height: 16)),
+                const SizedBox(width: Space.md - 4),
                 content,
                 const SizedBox(width: Space.xs),
                 Opacity(opacity: widget.active || _hover ? 1 : 0, child: _closeButton(context, session)),
@@ -1225,8 +1278,17 @@ class StatusBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    ref.watch(workspaceProvider);
+    final workspace = ref.watch(workspaceProvider);
     final session = ref.read(workspaceProvider.notifier).focusedSession;
+    // The focused pane's environment, named beside its state where it calls
+    // for care.
+    final tab = workspace.activeTab;
+    String? profileId;
+    for (final leaf in tab?.leaves ?? const <PaneLeaf>[]) {
+      if (leaf.sessionId == tab!.focusedSessionId) profileId = leaf.profileId;
+    }
+    final environment = ref.watch(connectionEnvironmentProvider(profileId));
+    final namedEnvironment = environment == EnvironmentTag.production || environment == EnvironmentTag.staging;
     // What the bar shows, not the queue: a transfer notifies many times a
     // second, while the rate as shown changes far less often.
     final (transferCount, transferRate) = ref.watch(
@@ -1240,7 +1302,9 @@ class StatusBar extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: Space.sm),
       child: child,
     );
-    TextStyle style([Color? c]) => TextStyle(fontSize: 11.5, color: c ?? theme.colorScheme.mutedForeground);
+    TextStyle style([Color? c]) => TextStyle(fontSize: 12, color: c ?? theme.colorScheme.mutedForeground);
+    // Addresses are things one copies: set in the mono face.
+    TextStyle mono() => style().copyWith(fontFamily: monoFont);
 
     return Container(
       height: Chrome.statusBarHeight,
@@ -1265,10 +1329,19 @@ class StatusBar extends ConsumerWidget {
                             StatusDot(color: sessionColor(session.status), size: 7),
                             const SizedBox(width: 6),
                             Text(_statusLabel(session.status), style: style(theme.colorScheme.foreground)),
+                            if (namedEnvironment) ...[
+                              const SizedBox(width: Space.sm),
+                              Text(
+                                environment.label,
+                                style: style(
+                                  StatusColors.text(AppTheme.environmentColor(environment.name), theme.brightness),
+                                ).copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                      for (final part in session.origin.statusParts)
+                      for (final (i, part) in session.origin.statusParts.indexed)
                         if (part == session.origin.securityWarning)
                           seg(
                             Semantics(
@@ -1289,7 +1362,7 @@ class StatusBar extends ConsumerWidget {
                             ),
                           )
                         else
-                          seg(Text(part, style: style())),
+                          seg(Text(part, style: _isAddress(session.origin, i) ? mono() : style())),
                       if (conn != null)
                         StreamBuilder<Duration?>(
                           stream: conn.latencyChanges,
@@ -1323,7 +1396,8 @@ class StatusBar extends ConsumerWidget {
                 children: [
                   const Icon(LucideIcons.arrowUpDown, size: 12),
                   const SizedBox(width: 4),
-                  Text('$transferCount transfer${transferCount == 1 ? '' : 's'} · $transferRate', style: style()),
+                  Text('$transferCount transfer${transferCount == 1 ? '' : 's'}', style: style()),
+                  if (transferRate.isNotEmpty) ...[const SizedBox(width: Space.sm), Text(transferRate, style: style())],
                 ],
               ),
             ),
@@ -1355,6 +1429,13 @@ class StatusBar extends ConsumerWidget {
       ),
     );
   }
+
+  /// Whether part [i] of [origin]'s status line is an address (user@host,
+  /// host:port, a serial device).
+  static bool _isAddress(SessionOrigin origin, int i) => switch (origin) {
+    SshOrigin() => i == 0,
+    EndpointOrigin() => i == 1,
+  };
 
   static String _statusLabel(TerminalStatus s) => switch (s) {
     TerminalStatus.connecting => 'Connecting',

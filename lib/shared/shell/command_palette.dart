@@ -25,12 +25,18 @@ class PaletteEntry {
     required this.icon,
     required this.run,
     this.subtitle,
+    this.detail,
     this.category = '',
     this.shortcut,
     this.keywords = '',
   });
   final String title;
+
+  /// What one would type or copy: an address or a command, set in mono.
   final String? subtitle;
+
+  /// A plain note after the subtitle (the protocol, a serial setting).
+  final String? detail;
   final IconData icon;
   final String category;
   final String? shortcut;
@@ -40,7 +46,7 @@ class PaletteEntry {
   /// Subsequence match with a bonus for word starts and contiguous runs.
   int? score(String query) {
     if (query.isEmpty) return 0;
-    final hay = '$title ${subtitle ?? ''} $keywords'.toLowerCase();
+    final hay = '$title ${subtitle ?? ''} ${detail ?? ''} $keywords'.toLowerCase();
     final q = query.toLowerCase();
     if (hay.contains(q)) return 1000 - hay.indexOf(q);
     var score = 0;
@@ -94,9 +100,8 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
     for (final e in lines)
       PaletteEntry(
         title: e.name,
-        subtitle: e.protocol == 'serial'
-            ? '${e.host} · ${e.serial.summary}'
-            : '${e.descriptor?.label ?? e.protocol} · ${e.host}:${e.effectivePort} · not encrypted',
+        subtitle: e.protocol == 'serial' ? e.host : '${e.host}:${e.effectivePort}',
+        detail: e.protocol == 'serial' ? e.serial.summary : '${e.descriptor?.label ?? e.protocol}, not encrypted',
         icon: e.protocol == 'serial' ? LucideIcons.cable : LucideIcons.terminal,
         category: 'Connect',
         keywords: '${e.tags.join(' ')} ${e.host} ${e.protocol} connect',
@@ -257,7 +262,17 @@ class _PaletteViewState extends State<_PaletteView> {
             Container(height: 1, color: cs.border),
             Flexible(
               child: _results.isEmpty
-                  ? const Padding(padding: EdgeInsets.all(Space.xl), child: Text('No matches'))
+                  ? Padding(
+                      padding: const EdgeInsets.all(Space.xl),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('No matches').small().medium(),
+                          const SizedBox(height: Space.xs),
+                          const Text('Try a connection name, a host or a command.').xSmall().muted(),
+                        ],
+                      ),
+                    )
                   : ListView.builder(
                       controller: _scroll,
                       padding: const EdgeInsets.all(Space.xs),
@@ -281,16 +296,45 @@ class _PaletteViewState extends State<_PaletteView> {
                               ),
                               child: Row(
                                 children: [
-                                  Icon(e.icon, size: 15, color: active ? cs.primary : cs.mutedForeground),
+                                  // The accent marks the selected row only.
+                                  Icon(
+                                    e.icon,
+                                    size: 15,
+                                    color: active ? AppTheme.accentText(context) : cs.mutedForeground,
+                                  ),
                                   const SizedBox(width: Space.md),
                                   Expanded(
                                     child: Row(
                                       children: [
-                                        Flexible(child: Text(e.title, overflow: TextOverflow.ellipsis).small()),
+                                        Flexible(
+                                          child: Text(
+                                            e.title,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              fontSize: 14,
+                                              color: cs.foreground,
+                                              fontWeight: active ? FontWeight.w500 : FontWeight.w400,
+                                            ),
+                                          ),
+                                        ),
                                         if (e.subtitle != null) ...[
                                           const SizedBox(width: Space.sm),
                                           Flexible(
-                                            child: Text(e.subtitle!, overflow: TextOverflow.ellipsis).xSmall().muted(),
+                                            child: Text(
+                                              e.subtitle!,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                fontFamily: monoFont,
+                                                fontSize: 12,
+                                                color: cs.mutedForeground,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                        if (e.detail != null) ...[
+                                          const SizedBox(width: Space.sm),
+                                          Flexible(
+                                            child: Text(e.detail!, overflow: TextOverflow.ellipsis).xSmall().muted(),
                                           ),
                                         ],
                                       ],
@@ -314,20 +358,25 @@ class _PaletteViewState extends State<_PaletteView> {
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: cs.border)),
               ),
-              child: Row(
-                children: [
-                  const KeyHint('↑↓'),
-                  const SizedBox(width: 4),
-                  const Text('navigate').xSmall().muted(),
-                  const SizedBox(width: Space.md),
-                  const KeyHint('↵'),
-                  const SizedBox(width: 4),
-                  const Text('run').xSmall().muted(),
-                  const SizedBox(width: Space.md),
-                  const KeyHint('Esc'),
-                  const SizedBox(width: 4),
-                  const Text('close').xSmall().muted(),
-                ],
+              // Read as one sentence: the key symbols mean little spoken.
+              child: Semantics(
+                label: 'Arrow keys to move, Enter to run, Escape to close',
+                excludeSemantics: true,
+                child: Row(
+                  children: [
+                    const KeyHint('↑↓'),
+                    const SizedBox(width: 4),
+                    const Text('Move').xSmall().muted(),
+                    const SizedBox(width: Space.md),
+                    const KeyHint('↵'),
+                    const SizedBox(width: 4),
+                    const Text('Run').xSmall().muted(),
+                    const SizedBox(width: Space.md),
+                    const KeyHint('Esc'),
+                    const SizedBox(width: 4),
+                    const Text('Close').xSmall().muted(),
+                  ],
+                ),
               ),
             ),
           ],

@@ -132,7 +132,7 @@ void main() {
     container.read(commandDispatcherProvider).run(AppCommand.lockApp);
     await settle(tester);
     expect(container.read(appLockProvider).locked, isFalse);
-    expect(find.text('Set an app passphrase in Settings → Security to lock the app.'), findsOneWidget);
+    expect(find.text('To lock the app, first set an app passphrase in Security settings.'), findsOneWidget);
     expect(GoRouter.of(rootNavigatorKey.currentContext!).state.uri.toString(), '/settings?section=security');
     await finish(tester, env);
   });
