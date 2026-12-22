@@ -9,7 +9,9 @@ import 'package:xterm2/xterm.dart' show TerminalViewState;
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/platform/platform_info.dart';
 import '../../../domain/entities/app_settings.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../settings/app_lock.dart';
 import '../../snippets/snippet_runner.dart' show renderSnippet;
@@ -30,6 +32,10 @@ CompletionController completionControllerFor(BuildContext context, TerminalSessi
         snippets: () => container.read(snippetsProvider.future),
       );
     });
+
+/// How menus and hints show the suggestion shortcut: Control+Space on
+/// every system, written the way the platform writes it ("⌃Space" on macOS).
+String completionShortcutLabel() => PlatformInfo.isMacOS ? '⌃Space' : 'Ctrl+Space';
 
 /// Ctrl+Space on every system: Cmd+Space is Spotlight on macOS.
 bool isCompletionShortcut(KeyEvent e) =>
@@ -285,27 +291,29 @@ class _CompletionPopupState extends State<CompletionPopup> {
                 ],
               ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs + 2),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: cs.border)),
+            // Key hints only where there is a keyboard to press them on.
+            if (!Layout.isTouch(context))
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs + 2),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: cs.border)),
+                ),
+                child: Wrap(
+                  spacing: Space.md,
+                  runSpacing: Space.xs,
+                  children: controller.active
+                      ? const [
+                          _KeyTip(['↑', '↓'], 'choose'),
+                          _KeyTip(['Enter', 'Tab'], 'insert, without running'),
+                          _KeyTip(['Esc'], 'close'),
+                        ]
+                      : [
+                          const _KeyTip(['→'], 'insert the rest'),
+                          _KeyTip([completionShortcutLabel()], 'choose'),
+                          const _KeyTip(['Esc'], 'close'),
+                        ],
+                ),
               ),
-              child: Wrap(
-                spacing: Space.md,
-                runSpacing: Space.xs,
-                children: controller.active
-                    ? const [
-                        _KeyTip(['↑', '↓'], 'choose'),
-                        _KeyTip(['Enter', 'Tab'], 'insert, without running'),
-                        _KeyTip(['Esc'], 'close'),
-                      ]
-                    : const [
-                        _KeyTip(['→'], 'insert the rest'),
-                        _KeyTip(['Ctrl+Space'], 'choose'),
-                        _KeyTip(['Esc'], 'close'),
-                      ],
-              ),
-            ),
           ],
         ),
       ),
