@@ -54,8 +54,10 @@ text, go through `StatusColors.text`, which returns shades that pass WCAG AA.
   fingerprints, commands. The terminal uses the font chosen in Settings.
 - Scale: 12 (captions, section labels), 14 (body, rows), 16 (emphasis),
   18 (page titles), 24 (rare display numbers). Weights 400, 500, 600.
-- Sentence case everywhere. No spaced-out capitals for labels; section
-  labels are `SectionLabel`: 12 px, semibold, quiet text.
+  Chips (pills, key hints) are the one exception, at 11.
+- Section headings: `SectionLabel` (12, quiet) over a group of rows, as in
+  the sidebar; `PageSection` (14, a hairline below) for a part of a page.
+- Sentence case everywhere. No spaced-out capitals for labels.
 - Don't join facts with middle dots. Lay them out, or drop the one that
   repeats something already shown (an environment pill and the same word in
   the meta line).

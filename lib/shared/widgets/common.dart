@@ -496,7 +496,7 @@ class Pill extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: StatusColors.text(c, theme.brightness),
-          fontSize: 10.5,
+          fontSize: 11,
           fontWeight: FontWeight.w500,
           height: 1.4,
         ),
@@ -522,7 +522,7 @@ class KeyHint extends StatelessWidget {
         borderRadius: BorderRadius.circular(theme.radiusXs + 1),
         border: Border.all(color: theme.colorScheme.border),
       ),
-      child: Text(label, style: TextStyle(fontSize: 10.5, color: theme.colorScheme.mutedForeground)),
+      child: Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.mutedForeground)),
     );
   }
 }
@@ -586,6 +586,51 @@ class EnvironmentRail extends StatelessWidget {
           borderRadius: BorderRadius.circular(width),
         ),
       ),
+    );
+  }
+}
+
+/// A part of a page (Recent, Processes, Inventory): its title over a
+/// hairline, then its content. Spacing and the line set it off, not a box;
+/// use [SectionCard] only for a discrete object.
+class PageSection extends StatelessWidget {
+  const PageSection({super.key, required this.title, required this.child, this.trailing, this.inset = 0});
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  /// Indents the title to line up with content whose rows are padded.
+  final double inset;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 28),
+          child: Padding(
+            padding: EdgeInsets.only(left: inset),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Semantics(
+                    header: true,
+                    child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                  ),
+                ),
+                ?trailing,
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        Container(height: 1, color: cs.border),
+        const SizedBox(height: Space.sm),
+        child,
+      ],
     );
   }
 }

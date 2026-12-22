@@ -218,7 +218,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
     );
   }
 
-  Widget _playbookCard(bool busy) => _Section(
+  Widget _playbookCard(bool busy) => PageSection(
     title: 'Playbook',
     child: Row(
       children: [
@@ -249,7 +249,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
           ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final excluded = {for (final e in _plan?.excluded ?? const <AnsibleExclusion>[]) e.profile.id: e.reason};
     final aliases = {for (final h in _plan?.hosts ?? const <AnsibleHost>[]) h.profile.id: h.alias};
-    return _Section(
+    return PageSection(
       title: 'Servers',
       trailing: Text('${_selected.length} selected').xSmall().muted(),
       child: Column(
@@ -299,7 +299,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
     );
   }
 
-  Widget _optionsCard(bool busy) => _Section(
+  Widget _optionsCard(bool busy) => PageSection(
     title: 'Options',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -415,7 +415,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
         ? 'Finished: ${AnsibleRecap.summary(result.recap)}'
         : 'Failed (exit code ${result.exitCode}): ${AnsibleRecap.summary(result.recap)}';
     final shown = s.lines.length > 2000 ? s.lines.sublist(s.lines.length - 2000) : s.lines;
-    return _Section(
+    return PageSection(
       title: 'Output',
       trailing: Text(status).xSmall().muted(),
       child: Column(
@@ -462,25 +462,6 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
 
   static String _nameOf(AnsiblePlan? plan, String alias) =>
       plan?.hosts.where((h) => h.alias == alias).firstOrNull?.profile.name ?? alias;
-}
-
-/// A part of the page: a quiet heading over its content.
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.trailing});
-  final String title;
-  final Widget child;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      SectionLabel(title, trailing: trailing),
-      const SizedBox(height: Space.sm),
-      child,
-    ],
-  );
 }
 
 /// The space and line between two parts of the page.

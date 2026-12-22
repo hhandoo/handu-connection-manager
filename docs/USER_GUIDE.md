@@ -573,7 +573,7 @@ is updated a few times a second, and once more when the last one is done.
 
 Folder sizes are **never** measured on their own: walking a large tree can take
 a long time and load the server. To measure one, right-click a folder and choose
-**Calculate directory size**, or use the Σ button in the pane's toolbar.
+**Calculate folder size**, or use the Σ button in the pane's toolbar.
 
 - The size is counted in the background, with the folder being read and a
   **Cancel** button.
@@ -787,7 +787,7 @@ of the old one first.
 Settings → Security → App lock → **Require a passphrase to use the app**
 locks the app with a passphrase of your choice, after the time you set and
 with **Lock now** (or *lock application* in the command palette). **App
-passphrase → Change…** changes it.
+passphrase → Change passphrase…** changes it.
 
 With the app lock on, **Unlock with Touch ID** (macOS), **Unlock with Windows
 Hello** (Windows) or **Unlock with fingerprint or face** (Android) lets

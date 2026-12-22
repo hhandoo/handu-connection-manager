@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
+import '../../../domain/entities/connection_profile.dart' show EnvironmentTag;
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -37,16 +38,18 @@ class TerminalToolbar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(workspaceProvider);
+    final state = ref.watch(workspaceProvider);
     final session = ref.read(workspaceProvider.notifier).focusedSession;
     if (session == null) return const SizedBox.shrink();
+    // Split panes name their environment in their own headers.
+    final split = (state.activeTab?.leaves.length ?? 1) > 1;
     return ListenableBuilder(
       listenable: Listenable.merge([session, session.controller]),
-      builder: (context, _) => _bar(context, ref, session),
+      builder: (context, _) => _bar(context, ref, session, nameEnvironment: !split),
     );
   }
 
-  Widget _bar(BuildContext context, WidgetRef ref, TerminalSession s) {
+  Widget _bar(BuildContext context, WidgetRef ref, TerminalSession s, {required bool nameEnvironment}) {
     final theme = Theme.of(context);
     final keymap = ref.read(keymapProvider);
     final dispatcher = ref.read(commandDispatcherProvider);
@@ -82,7 +85,10 @@ class TerminalToolbar extends ConsumerWidget {
       child: Row(
         children: [
           Flexible(
-            child: TerminalSessionTitle(session: s, environment: ref.watch(connectionEnvironmentProvider(profileId))),
+            child: TerminalSessionTitle(
+              session: s,
+              environment: nameEnvironment ? ref.watch(connectionEnvironmentProvider(profileId)) : EnvironmentTag.none,
+            ),
           ),
           const Spacer(),
           HistoryIndicator(session: s),

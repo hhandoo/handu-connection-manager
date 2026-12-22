@@ -162,7 +162,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
         if (notice != null) ...[const SizedBox(height: Space.md), notice],
         if (r != null) ...[
           const SizedBox(height: Space.xl),
-          _Section(
+          PageSection(
             title: 'Current figures',
             child: _Figures(state: s),
           ),
@@ -179,7 +179,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
           ],
         ],
         const SizedBox(height: Space.xl),
-        _Section(
+        PageSection(
           title: 'Over time',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,8 +293,9 @@ class _BackBar extends StatelessWidget {
   );
 }
 
-/// The server's name, its address and what it runs, with its environment
-/// rail along the leading edge and the state of its monitor.
+/// The server's name with its environment and the state of its monitor,
+/// its address and what it runs, with its environment rail along the
+/// leading edge.
 class _Heading extends StatelessWidget {
   const _Heading({required this.profile, required this.facts, required this.environment, required this.state});
   final ConnectionProfile? profile;
@@ -324,13 +325,15 @@ class _Heading extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisSize: MainAxisSize.min,
               children: [
-                if (environment == EnvironmentTag.none)
-                  name
-                else
-                  TitleWithPills(
-                    title: name,
-                    pills: [Pill(label: environment.label, color: AppTheme.environmentColor(environment.name))],
-                  ),
+                // The monitor's state sits with the name it belongs to.
+                TitleWithPills(
+                  title: name,
+                  pills: [
+                    if (environment != EnvironmentTag.none)
+                      Pill(label: environment.label, color: AppTheme.environmentColor(environment.name)),
+                    PhasePill(state: state),
+                  ],
+                ),
                 if (p != null)
                   Text(
                     '${p.username}@${p.host}${p.port == 22 ? '' : ':${p.port}'}',
@@ -342,51 +345,8 @@ class _Heading extends StatelessWidget {
               ],
             ),
           ),
-          const SizedBox(width: Space.md),
-          Align(
-            alignment: Alignment.topCenter,
-            child: PhasePill(state: state),
-          ),
         ],
       ),
-    );
-  }
-}
-
-/// A section of the server's page: a heading over a line, set off from the
-/// next by space rather than a box.
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.trailing});
-  final String title;
-  final Widget child;
-  final Widget? trailing;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 28),
-          child: Row(
-            children: [
-              Expanded(
-                child: Semantics(
-                  header: true,
-                  child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
-                ),
-              ),
-              ?trailing,
-            ],
-          ),
-        ),
-        const SizedBox(height: Space.xs),
-        Container(height: 1, color: cs.border),
-        const SizedBox(height: Space.sm),
-        child,
-      ],
     );
   }
 }
@@ -567,7 +527,7 @@ class _ResourcesState extends State<_Resources> {
     ];
     final hidden = all.length - all.where((f) => !f.isPseudo).length;
 
-    final diskCard = _Section(
+    final diskCard = PageSection(
       title: 'Disks',
       trailing: hidden == 0
           ? null
@@ -606,7 +566,7 @@ class _ResourcesState extends State<_Resources> {
       for (final i in r.interfaces)
         if (i.name != 'lo') i,
     ]..sort((a, b) => (b.rxPerSecond + b.txPerSecond).compareTo(a.rxPerSecond + a.txPerSecond));
-    final netCard = _Section(
+    final netCard = PageSection(
       title: 'Network interfaces',
       child: interfaces.isEmpty
           ? Text(r.snapshot.network.isEmpty ? 'No interfaces reported.' : 'Rates appear after the next reading.')
@@ -651,7 +611,7 @@ class _ResourcesState extends State<_Resources> {
     final temps = [...r.temperatures]..sort((a, b) => b.celsius.compareTo(a.celsius));
     final tempCard = temps.isEmpty
         ? null
-        : _Section(
+        : PageSection(
             title: 'Temperatures',
             child: Column(
               children: [
@@ -699,7 +659,7 @@ class _ResourcesState extends State<_Resources> {
     final cores = r.corePercents;
     final coresCard = cores.isEmpty
         ? null
-        : _Section(
+        : PageSection(
             title: 'Processors',
             child: Wrap(
               spacing: Space.sm,
@@ -747,7 +707,7 @@ class _ResourcesState extends State<_Resources> {
       if (f != null && f.biosVersion.isNotEmpty) ('Firmware', f.biosVersion, false),
       if (uptime != null) ('Running since', formatDateTime(r.at.subtract(uptime)), false),
     ];
-    return _Section(
+    return PageSection(
       title: 'System',
       child: rows.isEmpty
           ? const Text('Nothing reported yet.').small().muted()
@@ -914,7 +874,7 @@ class _ProcessesSectionState extends State<_ProcessesSection> {
   Widget build(BuildContext context) {
     final all = widget.reading.processes;
     final open = widget.open;
-    return _Section(
+    return PageSection(
       title: 'Processes',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,

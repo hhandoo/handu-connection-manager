@@ -78,7 +78,8 @@ class DashboardPage extends ConsumerWidget {
     final main = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Section(
+        PageSection(
+          inset: Space.md,
           title: 'Recent connections',
           trailing: viewAll('/connections/recent'),
           child: recent.isEmpty
@@ -90,7 +91,8 @@ class DashboardPage extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: Space.xl),
-        _Section(
+        PageSection(
+          inset: Space.md,
           title: 'Favorites',
           trailing: favorites.isEmpty ? null : viewAll('/connections/favorites'),
           child: favorites.isEmpty
@@ -106,7 +108,8 @@ class DashboardPage extends ConsumerWidget {
     final secondary = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _Section(
+        PageSection(
+          inset: Space.md,
           title: 'SFTP connections',
           trailing: sftpServers.isEmpty ? null : viewAll('/sftp/servers'),
           child: sftpServers.isEmpty
@@ -130,7 +133,8 @@ class DashboardPage extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: Space.xl),
-        _Section(
+        PageSection(
+          inset: Space.md,
           title: 'Groups',
           child: groups.isEmpty
               ? const _EmptyLine('Put connections into groups to keep them in order.')
@@ -151,7 +155,8 @@ class DashboardPage extends ConsumerWidget {
                 ),
         ),
         const SizedBox(height: Space.xl),
-        _Section(
+        PageSection(
+          inset: Space.md,
           title: 'Recent activity',
           trailing: viewAll('/activity'),
           child: Padding(
@@ -362,37 +367,6 @@ class _CountLinkState extends State<_CountLink> {
   }
 }
 
-/// A part of the page: a quiet label over a line, then its rows.
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.child, this.trailing});
-  final String title;
-  final Widget? trailing;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        SizedBox(
-          height: 28,
-          child: SectionLabel(
-            title,
-            trailing: trailing,
-            padding: const EdgeInsets.only(left: Space.md),
-          ),
-        ),
-        const SizedBox(height: Space.xs),
-        Container(height: 1, color: cs.border),
-        const SizedBox(height: Space.xs),
-        child,
-      ],
-    );
-  }
-}
-
 class _EmptyLine extends StatelessWidget {
   const _EmptyLine(this.text, {this.padded = true});
   final String text;
@@ -496,18 +470,27 @@ class _SftpLine extends ConsumerWidget {
         children: [
           StatusDot(color: open ? StatusColors.online : StatusColors.offline, size: 7),
           const SizedBox(width: Space.md),
-          Flexible(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium()),
-          if (server.favorite) ...[
-            const SizedBox(width: Space.xs),
-            const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
-          ],
-          const SizedBox(width: Space.sm),
+          // Name and address share what the time leaves, each taking only
+          // the width it needs, so the time stays at the row's end.
           Expanded(
-            child: Text(
-              server.address,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+            child: Row(
+              children: [
+                Flexible(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium()),
+                if (server.favorite) ...[
+                  const SizedBox(width: Space.xs),
+                  const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+                ],
+                const SizedBox(width: Space.sm),
+                Flexible(
+                  flex: 2,
+                  child: Text(
+                    server.address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+                  ),
+                ),
+              ],
             ),
           ),
           if (server.lastConnectedAt != null) ...[
@@ -654,7 +637,8 @@ class _Onboarding extends ConsumerWidget {
               const SizedBox(height: Space.xl),
               const SectionCard(title: 'Quick connect', child: QuickConnectForm(compact: true)),
               const SizedBox(height: Space.xl),
-              _Section(
+              PageSection(
+                inset: Space.md,
                 title: 'Save your servers',
                 child: Column(
                   children: [

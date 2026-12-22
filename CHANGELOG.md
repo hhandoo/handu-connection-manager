@@ -7,6 +7,37 @@ and the app shows them in Settings → About → What's new.
 Add a `## <next version>` section before merging to `main`; leave out
 screenshots, the app does not show them.
 
+## 0.4.2
+
+### A refined look
+
+- A new accent, crest gold, taken from the logo. It is the default for new
+  installs; if you chose an accent before, you keep it (Settings →
+  Appearance lists gold first).
+- New type: IBM Plex Sans for the interface and IBM Plex Mono for hosts,
+  paths, commands and figures. Both are bundled with the app, so nothing
+  is downloaded.
+- Calmer surfaces in dark and light, with clearer contrast for quiet text
+  and for every status and environment colour.
+- Environments are easier to tell apart. A coloured rail along the edge
+  marks a connection's environment in the connection list, on terminal
+  tabs and panes, on server monitor cards and on port forwarding rules.
+  A Production terminal also gets a red frame and says "Production" in
+  its toolbar and the status bar.
+- Section headings are in sentence case throughout, and pages share one
+  way of laying out their sections.
+- Connections: the address is in mono and keeps most of the width on
+  narrow screens; the group shows behind a folder icon; tags read
+  `#tag`. "New connection" and "All environments" replace the older
+  labels.
+- Overview: counts that link to their pages, then quick connect, recent
+  connections and favorites, with SFTP, groups and activity beside them.
+- File browser: "Local" and "Remote" pane titles, mono paths and aligned
+  figures.
+- Server monitor: compact current figures with sparklines, and the
+  monitor's state beside the server's name.
+- Proxies read "name (address)" in lists.
+
 ## 0.4.1
 
 ### Fixes

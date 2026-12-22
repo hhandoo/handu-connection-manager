@@ -338,7 +338,10 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                           const SizedBox(height: Space.xxs),
                           Row(
                             children: [
+                              // The address matters more than the group: on a
+                              // narrow row it keeps most of the width.
                               Flexible(
+                                flex: 3,
                                 child: Text(
                                   p.displayAddress,
                                   maxLines: 1,

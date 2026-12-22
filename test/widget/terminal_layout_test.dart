@@ -129,16 +129,19 @@ void main() {
     await settle(tester);
     rootNavigatorKey.currentContext!.go('/terminal');
     await settle(tester);
-    expect(find.byType(EnvironmentRail), findsOneWidget);
+    // The pane's own rail; the tab in the title bar has one too.
+    expect(find.descendant(of: find.byType(TerminalWorkspace), matching: find.byType(EnvironmentRail)), findsOneWidget);
     expect(find.text('Production'), findsNothing);
 
     workspace.openTarget(const SshTarget(label: 'prod', host: 'prod.example.com', username: 'u', profileId: 'prod'));
     await settle(tester);
-    // The toolbar names the focused pane's environment.
-    expect(find.text('Production'), findsOneWidget);
+    // The toolbar names the focused pane's environment, and so does the
+    // status bar, which shows it on every page.
+    expect(find.text('Production'), findsNWidgets(2));
     workspace.splitFocused(SplitAxis.horizontal);
     await settle(tester);
-    // Both panes' headers and the toolbar.
+    // Both panes' headers and the status bar; the toolbar leaves it to the
+    // headers.
     expect(find.text('Production'), findsNWidgets(3));
     final frames = tester.widgetList<Container>(find.byType(Container)).where((c) {
       final d = c.decoration;

@@ -180,17 +180,14 @@ class _RuleRow extends ConsumerWidget {
       ForwardStatus.failed => (StatusColors.error, 'Failed'),
       _ => (StatusColors.offline, 'Stopped'),
     };
-    final environment = ref.watch(connectionEnvironmentProvider(profile == null ? null : rule.connectionId));
     final quiet = TextStyle(fontSize: 12, color: theme.colorScheme.mutedForeground);
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: Space.sm),
-            child: EnvironmentRail(environment: environment),
-          ),
-          const SizedBox(width: Space.md),
+          // The server's heading above carries the environment rail; a
+          // rule indents under it rather than repeating the rail.
+          const SizedBox(width: Space.md + 3),
           Expanded(
             child: Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.md),
