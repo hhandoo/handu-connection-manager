@@ -69,7 +69,7 @@ class MonitorPage extends ConsumerWidget {
           size: ButtonSize.small,
           leading: const Icon(LucideIcons.chartLine, size: 14),
           onPressed: () => context.go('/monitor?compare='),
-          child: const Text('Compare'),
+          child: const Text('Compare servers'),
         ),
         PrimaryButton(
           size: ButtonSize.small,

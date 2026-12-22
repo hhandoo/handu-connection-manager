@@ -16,6 +16,11 @@ import 'package:handu_link/app/splash.dart' show splashLogoSize;
 /// in `assets/branding`.
 const _source = 'assets/branding/logo.png';
 
+/// The package's own small favicons. At 16 and 32 px a dedicated image
+/// stays sharper than the 512 px logo scaled down, so the Windows icon uses
+/// them for those sizes.
+const _small = {16: 'assets/branding/favicon-16x16.png', 32: 'assets/branding/favicon-32x32.png'};
+
 /// Draws [logo] into a square of [size] pixels. [inset] is the share of
 /// each side left transparent around it (macOS icons keep a margin, Android
 /// adaptive foregrounds keep the logo inside the launcher's safe zone).
@@ -71,7 +76,8 @@ void main() {
         File('$mac/app_icon_$s.png').writeAsBytesSync(await _render(logo, s, inset: 0.08));
       }
       final ico = {
-        for (final s in [16, 24, 32, 48, 64, 128, 256]) s: await _render(logo, s),
+        for (final s in [16, 24, 32, 48, 64, 128, 256])
+          s: _small[s] != null ? File(_small[s]!).readAsBytesSync() : await _render(logo, s),
       };
       File('windows/runner/resources/app_icon.ico').writeAsBytesSync(_ico(ico));
       for (final s in [64, 128, 256, 512]) {

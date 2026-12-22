@@ -5,6 +5,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/app/router.dart';
+import 'package:handu_link/app/theme/app_theme.dart';
+import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/ssh/ssh_connection.dart';
 import 'package:handu_link/features/ssh/ssh_connector.dart';
 import 'package:handu_link/features/ssh/ssh_interaction.dart';
@@ -15,6 +17,8 @@ import 'package:handu_link/features/terminal/workspace_controller.dart';
 import 'package:handu_link/features/terminal/workspace_model.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
+
+import 'package:handu_link/shared/widgets/common.dart';
 
 import '../support/app_harness.dart';
 import '../support/fonts.dart';
@@ -96,6 +100,59 @@ void main() {
       }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
     }
   }
+
+  testWidgets('a production terminal is railed, framed and named; staging only railed', (tester) async {
+    final env = await pumpApp(
+      tester,
+      size: desktop,
+      location: '/terminal',
+      overrides: [sshConnectorProvider.overrideWithValue(_PendingConnector())],
+      before: (env) async {
+        for (final (id, tag) in [('prod', EnvironmentTag.production), ('stage', EnvironmentTag.staging)]) {
+          await env.connections.upsert(
+            ConnectionProfile(
+              id: id,
+              name: id,
+              host: '$id.example.com',
+              username: 'u',
+              environment: tag,
+              createdAt: at,
+              updatedAt: at,
+            ),
+          );
+        }
+      },
+    );
+    final container = ProviderScope.containerOf(tester.element(find.byType(TerminalWorkspace)));
+    final workspace = container.read(workspaceProvider.notifier);
+    workspace.openTarget(const SshTarget(label: 'stage', host: 'stage.example.com', username: 'u', profileId: 'stage'));
+    await settle(tester);
+    rootNavigatorKey.currentContext!.go('/terminal');
+    await settle(tester);
+    // The pane's own rail; the tab in the title bar has one too.
+    expect(find.descendant(of: find.byType(TerminalWorkspace), matching: find.byType(EnvironmentRail)), findsOneWidget);
+    expect(find.text('Production'), findsNothing);
+
+    workspace.openTarget(const SshTarget(label: 'prod', host: 'prod.example.com', username: 'u', profileId: 'prod'));
+    await settle(tester);
+    // The toolbar names the focused pane's environment, and so does the
+    // status bar, which shows it on every page.
+    expect(find.text('Production'), findsNWidgets(2));
+    workspace.splitFocused(SplitAxis.horizontal);
+    await settle(tester);
+    // Both panes' headers and the status bar; the toolbar leaves it to the
+    // headers.
+    expect(find.text('Production'), findsNWidgets(3));
+    final frames = tester.widgetList<Container>(find.byType(Container)).where((c) {
+      final d = c.decoration;
+      return d is BoxDecoration && d.border is Border && (d.border! as Border).top.color == StatusColors.production;
+    });
+    expect(frames, hasLength(2));
+
+    workspace.closeAll();
+    await settle(tester);
+    await finish(tester, env);
+  });
 
   testWidgets('only terminals on screen follow the window\'s size; the others catch up once shown', (tester) async {
     final env = await pumpApp(

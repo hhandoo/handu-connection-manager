@@ -6,6 +6,7 @@ import 'package:handu_link/app/router.dart';
 import 'package:handu_link/core/security/private_files.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/activity/activity_page.dart';
+import 'package:handu_link/shared/shell/app_shell.dart' show Sidebar;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../support/app_harness.dart';
@@ -43,7 +44,9 @@ void main() {
     await settle(tester);
     expect(find.text('File transfers'), findsOneWidget);
     for (final unused in ['Jobs', 'Commands', 'Services', 'Containers', 'Databases', 'Automation']) {
-      expect(find.text(unused), findsNothing, reason: unused);
+      // The sidebar has an Automation group of its own; only the menu counts.
+      final inSidebar = find.descendant(of: find.byType(Sidebar), matching: find.text(unused));
+      expect(find.text(unused).evaluate().length, inSidebar.evaluate().length, reason: unused);
     }
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     expect(activityFilterCategories, isNot(contains(ActivityCategory.job)));

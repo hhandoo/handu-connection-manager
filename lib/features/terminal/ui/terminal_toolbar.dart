@@ -5,14 +5,15 @@ import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
+import '../../../domain/entities/connection_profile.dart' show EnvironmentTag;
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
-import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
 import '../../snippets/multi_run/multi_run_dialog.dart';
 import '../history/ui/history_indicator.dart';
+import '../session_origin.dart';
 import '../terminal_clipboard.dart';
 import '../terminal_session.dart';
 import '../workspace_controller.dart';
@@ -37,16 +38,18 @@ class TerminalToolbar extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.watch(workspaceProvider);
+    final state = ref.watch(workspaceProvider);
     final session = ref.read(workspaceProvider.notifier).focusedSession;
     if (session == null) return const SizedBox.shrink();
+    // Split panes name their environment in their own headers.
+    final split = (state.activeTab?.leaves.length ?? 1) > 1;
     return ListenableBuilder(
       listenable: Listenable.merge([session, session.controller]),
-      builder: (context, _) => _bar(context, ref, session),
+      builder: (context, _) => _bar(context, ref, session, nameEnvironment: !split),
     );
   }
 
-  Widget _bar(BuildContext context, WidgetRef ref, TerminalSession s) {
+  Widget _bar(BuildContext context, WidgetRef ref, TerminalSession s, {required bool nameEnvironment}) {
     final theme = Theme.of(context);
     final keymap = ref.read(keymapProvider);
     final dispatcher = ref.read(commandDispatcherProvider);
@@ -58,13 +61,17 @@ class TerminalToolbar extends ConsumerWidget {
     final live = s.status == TerminalStatus.connected;
     final hasSelection = s.controller.selection != null;
     final serial = s.serialControls;
+    final profileId = switch (s.origin) {
+      SshOrigin(:final target) => target.profileId,
+      _ => null,
+    };
 
     Widget action(IconData icon, String tooltip, VoidCallback? onPressed) =>
         IconAction(icon: icon, tooltip: tooltip, size: 14, onPressed: onPressed);
     Widget divider() => Container(
       width: 1,
       height: 16,
-      margin: const EdgeInsets.symmetric(horizontal: Space.xs),
+      margin: const EdgeInsets.symmetric(horizontal: Space.sm),
       color: theme.colorScheme.border,
     );
 
@@ -77,20 +84,11 @@ class TerminalToolbar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          StatusDot(color: sessionColor(s.status), size: 7),
-          const SizedBox(width: Space.sm),
           Flexible(
-            child: Text(
-              '${s.displayTitle}  ·  ${switch (s.status) {
-                TerminalStatus.connected => 'Connected',
-                TerminalStatus.connecting => 'Connecting',
-                TerminalStatus.exited => s.statusMessage ?? 'Ended',
-                TerminalStatus.disconnected => s.isReconnecting ? 'Reconnecting' : 'Disconnected',
-                TerminalStatus.failed => 'Failed',
-              }}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ).xSmall().muted(),
+            child: TerminalSessionTitle(
+              session: s,
+              environment: nameEnvironment ? ref.watch(connectionEnvironmentProvider(profileId)) : EnvironmentTag.none,
+            ),
           ),
           const Spacer(),
           HistoryIndicator(session: s),
@@ -140,7 +138,7 @@ class TerminalToolbar extends ConsumerWidget {
           ],
           action(
             LucideIcons.plus,
-            s.splitBlockedReason ?? tip('New tab on this connection', keymap.labelFor(AppCommand.duplicateTab)),
+            s.splitBlockedReason ?? tip(AppCommand.duplicateTab.label, keymap.labelFor(AppCommand.duplicateTab)),
             s.canSplit ? () => dispatcher.run(AppCommand.duplicateTab) : null,
           ),
           action(
@@ -198,9 +196,9 @@ class _LineToggle extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: TypeScale.chip,
               fontWeight: FontWeight.w600,
-              color: on ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
+              color: on ? AppTheme.accentText(context) : theme.colorScheme.mutedForeground,
             ),
           ),
         ),

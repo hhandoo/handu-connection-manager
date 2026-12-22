@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -8,6 +7,7 @@ import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/external_tool.dart';
 import '../../../core/platform/capabilities.dart';
 import '../../../core/utilities/cancellation.dart';
+import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
@@ -229,7 +229,7 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
                 ToolLookup(:final problem?) => problem,
                 _ =>
                   '${_provider.tool.program} was not found. Install the ${_provider.tool.label}, or set its path in '
-                      'Settings → Integrations.',
+                      'Settings, under Integrations.',
               },
               child: AppSelect<CloudProvider>(
                 value: _provider,
@@ -243,7 +243,8 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
               children: [
                 LabeledField(
                   label: _provider.scopeLabel,
-                  help: scopeProblem ?? 'Leave empty for the tool\'s default.',
+                  help: 'Leave empty for the tool\'s default.',
+                  error: scopeProblem,
                   child: TextField(
                     controller: _scope,
                     enabled: !_busy,
@@ -256,7 +257,8 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
                 if (_provider.hasRegion)
                   LabeledField(
                     label: 'Region',
-                    help: regionProblem ?? 'Such as eu-west-1. Empty: the profile\'s region.',
+                    help: 'Such as eu-west-1. Empty: the profile\'s region.',
+                    error: regionProblem,
                     child: TextField(
                       controller: _region,
                       enabled: !_busy,
@@ -402,10 +404,10 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
               ),
             ),
           if (_optionsError case final problem?)
-            Text(problem, style: TextStyle(fontSize: 12, color: theme.colorScheme.destructive)),
+            Text(problem, style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context))),
           const SizedBox(height: Space.xs),
           const Text(
-            'No password or key is copied from the cloud. Address changes are saved only for the rows you tick, '
+            'No password or key is copied from the cloud. Address changes are saved only for the rows you check, '
             'and nothing is ever deleted.',
           ).xSmall().muted(),
           _errorPanel(),
@@ -423,8 +425,8 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
       actions: [PrimaryButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
       child: Text(
         [
-              '${r.created} ${r.created == 1 ? 'connection' : 'connections'} created',
-              if (r.updated > 0) '${r.updated} ${r.updated == 1 ? 'address' : 'addresses'} updated',
+              '${plural(r.created, 'connection')} created',
+              if (r.updated > 0) '${plural(r.updated, 'address', 'addresses')} updated',
             ].join(', ') +
             (r.created > 0 && _group.text.trim().isNotEmpty ? ' in "${_group.text.trim()}".' : '.'),
       ).small(),
@@ -458,10 +460,7 @@ class _AccountCard extends StatelessWidget {
                 children: [
                   SizedBox(width: 120, child: Text(label).xSmall().muted()),
                   Expanded(
-                    child: SelectableText(
-                      value,
-                      style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                    ),
+                    child: SelectableText(value, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                   ),
                 ],
               ),
@@ -482,15 +481,12 @@ class _LoginHint extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: SelectableText(
-          command,
-          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-        ),
+        child: SelectableText(command, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
       ),
       IconAction(
         icon: LucideIcons.copy,
         tooltip: 'Copy the sign-in command',
-        onPressed: () => Clipboard.setData(ClipboardData(text: command.split('   ').first)),
+        onPressed: () => copyText(context, command.split('   ').first, 'Sign-in command copied'),
       ),
     ],
   );
@@ -506,19 +502,14 @@ class _ServerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = row.server;
+    // Quiet unless the row needs a second look.
     final color = switch (row.status) {
-      CloudRowStatus.newServer => StatusColors.info,
-      CloudRowStatus.alreadyImported => StatusColors.neutral,
       CloudRowStatus.addressChanged => StatusColors.warning,
       CloudRowStatus.notInCloud => StatusColors.danger,
-      CloudRowStatus.noAddress => StatusColors.neutral,
+      _ => null,
     };
-    final detail = [
-      if (row.status == CloudRowStatus.addressChanged) '${row.existing!.host} → ${row.address}' else ?row.address,
-      if (s != null && s.region.isNotEmpty) s.region,
-      if (s != null && s.state.isNotEmpty) s.state,
-      ?s?.displayId,
-    ].join('  ·  ');
+    final quiet = TextStyle(fontSize: 12, color: theme.colorScheme.mutedForeground);
+    final mono = quiet.copyWith(fontFamily: monoFont);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
       decoration: BoxDecoration(
@@ -542,11 +533,18 @@ class _ServerRow extends StatelessWidget {
                   title: Text(row.name, overflow: TextOverflow.ellipsis, maxLines: 1).small().medium(),
                   pills: [Pill(label: row.status.label, color: color)],
                 ),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                const SizedBox(height: Space.xxs),
+                Wrap(
+                  spacing: Space.md,
+                  runSpacing: Space.xxs,
+                  children: [
+                    if (row.address case final address?)
+                      Text(address, style: mono.copyWith(color: theme.colorScheme.foreground)),
+                    if (row.status == CloudRowStatus.addressChanged) Text('was ${row.existing!.host}', style: mono),
+                    if (s != null && s.region.isNotEmpty) Text(s.region, style: mono),
+                    if (s != null && s.state.isNotEmpty) Text(s.state, style: quiet),
+                    if (s?.displayId case final id?) Text(id, style: mono),
+                  ],
                 ),
               ],
             ),

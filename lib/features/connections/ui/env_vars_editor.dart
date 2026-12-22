@@ -121,8 +121,7 @@ class EnvVarsEditor extends StatelessWidget {
   Widget build(BuildContext context) => ListenableBuilder(
     listenable: controller,
     builder: (context, _) {
-      final theme = Theme.of(context);
-      const mono = TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13);
+      const mono = TextStyle(fontFamily: monoFont, fontSize: 14);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -140,7 +139,7 @@ class EnvVarsEditor extends StatelessWidget {
                         controller: controller._rows[i].name,
                         autocorrect: false,
                         enableSuggestions: false,
-                        placeholder: const Text('NAME'),
+                        placeholder: const Text('Name'),
                         style: mono,
                         onChanged: (_) => controller._nameChanged(i),
                       ),
@@ -160,7 +159,7 @@ class EnvVarsEditor extends StatelessWidget {
                         enableIMEPersonalizedLearning: false,
                         style: mono,
                         placeholder: Text(
-                          controller._rows[i].secret && controller._rows[i].saved ? 'Saved (unchanged)' : 'value',
+                          controller._rows[i].secret && controller._rows[i].saved ? 'Saved (unchanged)' : 'Value',
                         ),
                         features: [if (controller._rows[i].secret) const InputFeature.passwordToggle()],
                       ),
@@ -194,7 +193,7 @@ class EnvVarsEditor extends StatelessWidget {
           for (final p in problems)
             Padding(
               padding: const EdgeInsets.only(top: Space.xs),
-              child: Text(p, style: TextStyle(color: theme.colorScheme.destructive)).xSmall(),
+              child: Text(p, style: TextStyle(color: AppTheme.destructiveText(context))).xSmall(),
             ),
           const SizedBox(height: Space.xs),
           const Text(

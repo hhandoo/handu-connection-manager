@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart' show SystemNavigator, SystemUiOverlayStyle;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemNavigator, SystemUiOverlayStyle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -19,6 +19,7 @@ import '../../features/ansible/ansible_providers.dart';
 import '../../features/connections/ui/connection_editor.dart';
 import '../../features/connections/ui/quick_connect.dart';
 import '../../features/settings/app_lock.dart';
+import '../../features/terminal/session_origin.dart';
 import '../../features/terminal/terminal_session.dart';
 import '../../features/terminal/ui/terminal_key_bar.dart';
 import '../../features/terminal/ui/terminal_workspace.dart';
@@ -110,8 +111,14 @@ class _AppShellState extends ConsumerState<AppShell> {
       case AppCommand.commandPalette:
         if (_paletteOpen) return;
         _paletteOpen = true;
-        await showCommandPalette(context, ref);
-        _paletteOpen = false;
+        // Always reset, or a failed read would keep the palette shut for good.
+        try {
+          await showCommandPalette(context, ref);
+        } catch (e) {
+          if (mounted) showError(context, e, title: 'Could not open the command palette');
+        } finally {
+          _paletteOpen = false;
+        }
       case AppCommand.quickConnect:
         await showQuickConnectDialog(context, ref);
       case AppCommand.newConnection:
@@ -153,7 +160,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         // The palette offers this before a passphrase exists; doing nothing
         // then would look broken.
         if (!ref.read(settingsProvider).appLockEnabled) {
-          showInfo(context, 'Set an app passphrase in Settings → Security to lock the app.');
+          showInfo(context, 'To lock the app, first set an app passphrase in Security settings.');
           _go('/settings?section=security');
         } else {
           ref.read(appLockProvider.notifier).lock();
@@ -294,7 +301,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             alignment: Alignment.centerLeft,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: -1, end: 0),
-              duration: const Duration(milliseconds: 180),
+              duration: Motion.duration(context, const Duration(milliseconds: 180)),
               curve: Curves.easeOutCubic,
               builder: (context, t, child) => FractionalTranslation(translation: Offset(t, 0), child: child),
               child: GestureDetector(
@@ -385,8 +392,9 @@ class PhoneTopBar extends ConsumerWidget {
     final theme = Theme.of(context);
     final dispatcher = ref.read(commandDispatcherProvider);
     final storage = ref.watch(secretStoreStatusProvider);
-    MenuButton command(String label, IconData icon, AppCommand c) =>
-        MenuButton(leading: Icon(icon, size: 16), onPressed: (_) => dispatcher.run(c), child: Text(label));
+    // Named as in the command palette and the desktop toolbar.
+    MenuButton command(IconData icon, AppCommand c, {String? label}) =>
+        MenuButton(leading: Icon(icon, size: 16), onPressed: (_) => dispatcher.run(c), child: Text(label ?? c.label));
     return Container(
       height: 48,
       padding: const EdgeInsets.only(left: Space.xs, right: Space.xs),
@@ -408,7 +416,7 @@ class PhoneTopBar extends ConsumerWidget {
           if (storage.state != SecretStoreState.available)
             IconAction(
               icon: LucideIcons.triangleAlert,
-              color: theme.colorScheme.destructive,
+              color: AppTheme.destructiveText(context),
               tooltip: 'Passwords cannot be saved',
               onPressed: () => onNavigate('/settings?section=security'),
             ),
@@ -419,24 +427,24 @@ class PhoneTopBar extends ConsumerWidget {
               onPressed: () => dispatcher.run(AppCommand.commandPalette),
             ),
           IconAction(
-            icon: showTabs ? LucideIcons.plus : LucideIcons.zap,
+            icon: LucideIcons.zap,
             tooltip: 'Quick connect',
             onPressed: () => dispatcher.run(AppCommand.quickConnect),
           ),
           if (showTabs)
             MenuIconButton(
               items: () => [
-                command('Search or run a command', LucideIcons.search, AppCommand.commandPalette),
-                command('Find in terminal', LucideIcons.textSearch, AppCommand.find),
-                command('Larger text', LucideIcons.zoomIn, AppCommand.zoomIn),
-                command('Smaller text', LucideIcons.zoomOut, AppCommand.zoomOut),
+                command(LucideIcons.search, AppCommand.commandPalette, label: 'Search or run a command'),
+                command(LucideIcons.textSearch, AppCommand.find),
+                command(LucideIcons.zoomIn, AppCommand.zoomIn),
+                command(LucideIcons.zoomOut, AppCommand.zoomOut),
                 const MenuDivider(),
-                command('Duplicate tab', LucideIcons.copy, AppCommand.duplicateTab),
-                command('Split down', LucideIcons.rows2, AppCommand.splitDown),
-                command('Clear', LucideIcons.eraser, AppCommand.clearTerminal),
-                command('Reconnect', LucideIcons.refreshCw, AppCommand.reconnect),
+                command(LucideIcons.copy, AppCommand.duplicateTab),
+                command(LucideIcons.rows2, AppCommand.splitDown),
+                command(LucideIcons.eraser, AppCommand.clearTerminal),
+                command(LucideIcons.refreshCw, AppCommand.reconnect),
                 const MenuDivider(),
-                command('Close', LucideIcons.x, AppCommand.closePane),
+                command(LucideIcons.x, AppCommand.closePane),
               ],
             ),
           const WindowButtonsSpace(leading: false),
@@ -461,7 +469,7 @@ class PhoneNavBar extends ConsumerWidget {
     final current = AppDestination.fromLocation(location);
 
     Widget item(String label, IconData icon, {required bool selected, required VoidCallback onTap, int badge = 0}) {
-      final color = selected ? cs.primary : cs.mutedForeground;
+      final color = selected ? AppTheme.accentText(context) : cs.mutedForeground;
       return Expanded(
         child: Semantics(
           button: true,
@@ -485,7 +493,7 @@ class PhoneNavBar extends ConsumerWidget {
                       Text(
                         '$badge',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: TypeScale.chip,
                           color: StatusColors.text(StatusColors.online, theme.brightness),
                           fontWeight: FontWeight.w600,
                         ),
@@ -498,7 +506,7 @@ class PhoneNavBar extends ConsumerWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 11, color: color),
+                  style: TextStyle(fontSize: 12, color: color),
                 ),
               ],
             ),
@@ -666,7 +674,7 @@ class Sidebar extends ConsumerWidget {
     }
 
     return AnimatedContainer(
-      duration: slide,
+      duration: Motion.duration(context, slide),
       width: collapsed ? Chrome.sidebarCompactWidth : Chrome.sidebarWidth,
       color: theme.colorScheme.card,
       child: ListView(
@@ -714,17 +722,17 @@ class _SectionHeadingState extends State<_SectionHeading> {
               children: [
                 Expanded(
                   child: Text(
-                    widget.label.toUpperCase(),
+                    widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600, color: color),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
                   ),
                 ),
                 if (hidden) ...[
                   Text(
                     '${widget.live}',
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: 12,
                       color: StatusColors.text(StatusColors.online, Theme.of(context).brightness),
                     ),
                   ),
@@ -786,39 +794,62 @@ class _SidebarTileState extends State<_SidebarTile> {
           child: Container(
             height: Layout.isTouch(context) ? 42 : 30,
             margin: const EdgeInsets.only(bottom: 1),
-            padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
             decoration: BoxDecoration(
               color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
               borderRadius: BorderRadius.circular(theme.radiusMd),
             ),
-            child: Row(
-              mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+            child: Stack(
               children: [
-                Icon(widget.icon, size: 15, color: widget.selected ? cs.primary : fg),
-                if (!widget.collapsed) ...[
-                  const SizedBox(width: Space.sm + 2),
-                  Expanded(
-                    child: Text(
-                      widget.label,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: fg,
-                        fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
-                      ),
+                Positioned.fill(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
+                    child: Row(
+                      mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+                      children: [
+                        Icon(widget.icon, size: 15, color: widget.selected ? AppTheme.accentText(context) : fg),
+                        if (!widget.collapsed) ...[
+                          const SizedBox(width: Space.sm + 2),
+                          Expanded(
+                            child: Text(
+                              widget.label,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 14,
+                                color: fg,
+                                fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
+                              ),
+                            ),
+                          ),
+                          // A plain count; only live work (open terminals,
+                          // forwards, transfers) is coloured.
+                          if (widget.badge != null)
+                            Text(
+                              widget.badge!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: widget.badgeHighlight
+                                    ? StatusColors.text(StatusColors.online, theme.brightness)
+                                    : cs.mutedForeground,
+                                fontWeight: widget.badgeHighlight ? FontWeight.w500 : FontWeight.w400,
+                              ),
+                            ),
+                        ],
+                      ],
                     ),
                   ),
-                  if (widget.badge != null)
-                    Text(
-                      widget.badge!,
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: widget.badgeHighlight
-                            ? StatusColors.text(StatusColors.online, theme.brightness)
-                            : cs.mutedForeground,
-                      ),
+                ),
+                // The page that is open: a short marker in the accent on the
+                // leading edge, over a muted row.
+                if (widget.selected)
+                  Positioned(
+                    left: 0,
+                    top: Space.sm,
+                    bottom: Space.sm,
+                    child: Container(
+                      width: 2,
+                      decoration: BoxDecoration(color: cs.primary, borderRadius: BorderRadius.circular(1)),
                     ),
-                ],
+                  ),
               ],
             ),
           ),
@@ -879,34 +910,41 @@ class TopBar extends ConsumerWidget {
         ),
         Expanded(child: WorkspaceTabStrip(onActivate: () => onNavigate(AppDestination.terminal.path))),
         const SizedBox(width: Space.sm),
-        // Command palette launcher styled as a search box.
-        GestureDetector(
-          onTap: () => dispatcher.run(AppCommand.commandPalette),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Container(
-              width: 270,
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.muted.withValues(alpha: 0.6),
-                borderRadius: BorderRadius.circular(theme.radiusMd),
-                border: Border.all(color: theme.colorScheme.border),
-              ),
-              child: Row(
-                children: [
-                  Icon(LucideIcons.search, size: 13, color: theme.colorScheme.mutedForeground),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: const Text(
-                      'Search or run a command…',
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.ellipsis,
-                    ).xSmall().muted(),
-                  ),
-                  KeyHint(keymap.labelFor(AppCommand.commandPalette)),
-                ],
+        // Command palette launcher styled as a search box: a button that Tab
+        // reaches and Enter or Space opens.
+        Semantics(
+          container: true,
+          button: true,
+          label: 'Search or run a command',
+          child: Clickable(
+            onPressed: () => dispatcher.run(AppCommand.commandPalette),
+            mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+            // Only the text is left out: the tap and focus stay with the button.
+            child: ExcludeSemantics(
+              child: Container(
+                width: 270,
+                height: 28,
+                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.muted.withValues(alpha: 0.6),
+                  borderRadius: BorderRadius.circular(theme.radiusMd),
+                  border: Border.all(color: theme.colorScheme.border),
+                ),
+                child: Row(
+                  children: [
+                    Icon(LucideIcons.search, size: 13, color: theme.colorScheme.mutedForeground),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: const Text(
+                        'Search or run a command…',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ).xSmall().muted(),
+                    ),
+                    KeyHint(keymap.labelFor(AppCommand.commandPalette)),
+                  ],
+                ),
               ),
             ),
           ),
@@ -1034,13 +1072,24 @@ class _WorkspaceTabChip extends ConsumerStatefulWidget {
 class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
   bool _hover = false;
 
+  /// Keyboard focus on the tab or on its close button: shows the close
+  /// button as hovering does.
+  bool _focused = false;
+  bool _closeFocused = false;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final ws = ref.read(workspaceProvider.notifier);
     final session = ws.session(widget.tab.focusedSessionId);
-    final paneCount = widget.tab.leaves.length;
+    final leaves = widget.tab.leaves;
+    final paneCount = leaves.length;
+    // The tab holds several servers when split: its rail shows the one that
+    // needs the most care.
+    final environment = EnvironmentTag.mostSevere([
+      for (final leaf in leaves) ref.watch(connectionEnvironmentProvider(leaf.profileId)),
+    ]);
     final content = session == null
         ? const SizedBox.shrink()
         : ListenableBuilder(
@@ -1053,7 +1102,8 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                   StatusDot(
                     color: sessionColor(session.status),
                     size: 7,
-                    pulse: session.status == TerminalStatus.connecting,
+                    // The status is also given in words; the pulse is only decoration.
+                    pulse: session.status == TerminalStatus.connecting && !MediaQuery.disableAnimationsOf(context),
                     semanticLabel: StatusBar._statusLabel(session.status),
                   ),
                   const SizedBox(width: Space.sm),
@@ -1062,7 +1112,15 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                     child: Text(
                       title,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: widget.active ? cs.foreground : cs.mutedForeground),
+                      // The rail is colour only: the name says it in words.
+                      semanticsLabel: environment == EnvironmentTag.none
+                          ? null
+                          : '$title, ${environment.label.toLowerCase()} environment',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: widget.active ? cs.foreground : cs.mutedForeground,
+                        fontWeight: widget.active ? FontWeight.w500 : FontWeight.w400,
+                      ),
                     ),
                   ),
                   if (session.origin.securityWarning != null) ...[
@@ -1079,7 +1137,18 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
                       ),
                     ),
                   ],
-                  if (paneCount > 1) ...[const SizedBox(width: Space.xs), Text('×$paneCount').xSmall().muted()],
+                  if (paneCount > 1) ...[
+                    const SizedBox(width: Space.xs + 2),
+                    Text(
+                      '×$paneCount',
+                      semanticsLabel: '$paneCount panes',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: cs.mutedForeground,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ],
                 ],
               );
             },
@@ -1101,7 +1170,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
               ws.activateTab(widget.tab.id);
               ws.duplicateFocused();
             },
-            child: const Text('Duplicate'),
+            child: Text(AppCommand.duplicateTab.label),
           ),
         const MenuDivider(),
         MenuButton(
@@ -1111,28 +1180,60 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
         ),
         MenuButton(onPressed: (ctx) => _closeOthers(context), child: const Text('Close other tabs')),
       ],
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        onEnter: (_) => setState(() => _hover = true),
-        onExit: (_) => setState(() => _hover = false),
-        child: GestureDetector(
-          onTap: widget.onTap,
-          onTertiaryTapUp: (_) => ws.closeTab(widget.tab.id),
-          child: Container(
-            margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
-            padding: const EdgeInsets.only(left: Space.md, right: Space.xs),
-            decoration: BoxDecoration(
-              color: widget.active ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.4) : null),
-              borderRadius: BorderRadius.circular(theme.radiusMd),
-              border: Border.all(color: widget.active ? cs.border : const Color(0x00000000)),
+      // A selectable button that Tab reaches and Enter or Space activates;
+      // its name is the title and state the chip shows.
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: widget.active,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowHoverHighlight: (v) => setState(() => _hover = v),
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          shortcuts: _activateKeys,
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                widget.onTap();
+                return null;
+              },
             ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                content,
-                const SizedBox(width: Space.xs),
-                Opacity(opacity: widget.active || _hover ? 1 : 0, child: _closeButton(context, session)),
-              ],
+          },
+          child: GestureDetector(
+            onTap: widget.onTap,
+            onTertiaryTapUp: (_) => ws.closeTab(widget.tab.id),
+            child: Container(
+              margin: const EdgeInsets.symmetric(horizontal: 2, vertical: 7),
+              padding: const EdgeInsets.only(left: 1, right: Space.xxs),
+              decoration: BoxDecoration(
+                color: widget.active ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.4) : null),
+                borderRadius: BorderRadius.circular(theme.radiusMd),
+                border: Border.all(color: widget.active ? cs.border : const Color(0x00000000)),
+              ),
+              // The focus ring is drawn over the chip, so it moves nothing.
+              foregroundDecoration: _focused
+                  ? BoxDecoration(
+                      borderRadius: BorderRadius.circular(theme.radiusMd),
+                      border: Border.all(color: cs.ring, width: Targets.focusRingWidth),
+                    )
+                  : null,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  // The environment rail along the tab's leading edge; the
+                  // title says the environment in words.
+                  ExcludeSemantics(child: EnvironmentRail(environment: environment, height: 16)),
+                  const SizedBox(width: Space.md - 4),
+                  content,
+                  const SizedBox(width: Space.xxs),
+                  // Hidden until wanted, but still announced and reachable.
+                  Opacity(
+                    opacity: widget.active || _hover || _focused || _closeFocused ? 1 : 0,
+                    alwaysIncludeSemantics: true,
+                    child: _closeButton(context, session),
+                  ),
+                ],
+              ),
             ),
           ),
         ),
@@ -1140,24 +1241,63 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     );
   }
 
+  static const _activateKeys = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
   Widget _closeButton(BuildContext context, TerminalSession? session) {
     final touch = Layout.isTouch(context);
     // A finger on a hidden button would close a tab it cannot see.
     final enabled = widget.active || !touch;
-    final button = GestureDetector(
-      onTap: enabled ? () => ref.read(workspaceProvider.notifier).closeTab(widget.tab.id) : null,
-      child: Padding(
-        padding: EdgeInsets.all(touch ? 8 : 3),
-        child: Icon(LucideIcons.x, size: touch ? 15 : 12, color: Theme.of(context).colorScheme.mutedForeground),
-      ),
+    final cs = Theme.of(context).colorScheme;
+    void close() => ref.read(workspaceProvider.notifier).closeTab(widget.tab.id);
+    // At least 24 px square on a desktop (with the ring's 2 px border),
+    // larger for a finger.
+    final icon = Padding(
+      padding: EdgeInsets.all(touch ? 6 : 4),
+      child: Icon(LucideIcons.x, size: touch ? 15 : 12, color: cs.mutedForeground),
     );
-    // A dead button is not announced.
-    if (!enabled) return ExcludeSemantics(child: button);
-    return Semantics(
-      container: true,
-      button: true,
-      label: 'Close tab ${widget.tab.customTitle ?? session?.origin.label ?? ''}'.trim(),
-      child: button,
+    // A dead button is neither announced nor reachable.
+    if (!enabled) {
+      return ExcludeSemantics(
+        child: Padding(padding: const EdgeInsets.all(2), child: icon),
+      );
+    }
+    return Tooltip(
+      tooltip: (_) => const TooltipContainer(child: Text('Close tab')),
+      child: Semantics(
+        container: true,
+        button: true,
+        label: 'Close tab ${widget.tab.customTitle ?? session?.origin.label ?? ''}'.trim(),
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowFocusHighlight: (v) => setState(() => _closeFocused = v),
+          shortcuts: _activateKeys,
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                close();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            onTap: close,
+            child: Container(
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(Theme.of(context).radiusSm),
+                border: Border.all(
+                  color: _closeFocused ? cs.ring : const Color(0x00000000),
+                  width: Targets.focusRingWidth,
+                ),
+              ),
+              child: icon,
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -1175,7 +1315,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     if (live) {
       final ok = await confirmDialog(
         context,
-        title: 'Close ${others.length} other tab${others.length == 1 ? '' : 's'}?',
+        title: 'Close ${plural(others.length, 'other tab')}?',
         message: 'Their connections end. Programs running in them stop unless they run in tmux or screen.',
         confirmLabel: 'Close tabs',
         destructive: true,
@@ -1225,8 +1365,17 @@ class StatusBar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
-    ref.watch(workspaceProvider);
+    final workspace = ref.watch(workspaceProvider);
     final session = ref.read(workspaceProvider.notifier).focusedSession;
+    // The focused pane's environment, named beside its state where it calls
+    // for care.
+    final tab = workspace.activeTab;
+    String? profileId;
+    for (final leaf in tab?.leaves ?? const <PaneLeaf>[]) {
+      if (leaf.sessionId == tab!.focusedSessionId) profileId = leaf.profileId;
+    }
+    final environment = ref.watch(connectionEnvironmentProvider(profileId));
+    final namedEnvironment = environment == EnvironmentTag.production || environment == EnvironmentTag.staging;
     // What the bar shows, not the queue: a transfer notifies many times a
     // second, while the rate as shown changes far less often.
     final (transferCount, transferRate) = ref.watch(
@@ -1240,10 +1389,13 @@ class StatusBar extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(horizontal: Space.sm),
       child: child,
     );
-    TextStyle style([Color? c]) => TextStyle(fontSize: 11.5, color: c ?? theme.colorScheme.mutedForeground);
+    TextStyle style([Color? c]) => TextStyle(fontSize: 12, color: c ?? theme.colorScheme.mutedForeground);
+    // Addresses are things one copies: set in the mono face.
+    TextStyle mono() => style().copyWith(fontFamily: monoFont);
 
+    // At least the bar's height; taller when large text needs the room.
     return Container(
-      height: Chrome.statusBarHeight,
+      constraints: const BoxConstraints(minHeight: Chrome.statusBarHeight),
       decoration: BoxDecoration(
         color: theme.colorScheme.card,
         border: Border(top: BorderSide(color: theme.colorScheme.border)),
@@ -1265,10 +1417,19 @@ class StatusBar extends ConsumerWidget {
                             StatusDot(color: sessionColor(session.status), size: 7),
                             const SizedBox(width: 6),
                             Text(_statusLabel(session.status), style: style(theme.colorScheme.foreground)),
+                            if (namedEnvironment) ...[
+                              const SizedBox(width: Space.sm),
+                              Text(
+                                environment.label,
+                                style: style(
+                                  StatusColors.text(AppTheme.environmentColor(environment.name), theme.brightness),
+                                ).copyWith(fontWeight: FontWeight.w600),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                      for (final part in session.origin.statusParts)
+                      for (final (i, part) in session.origin.statusParts.indexed)
                         if (part == session.origin.securityWarning)
                           seg(
                             Semantics(
@@ -1289,14 +1450,21 @@ class StatusBar extends ConsumerWidget {
                             ),
                           )
                         else
-                          seg(Text(part, style: style())),
+                          seg(Text(part, style: _isAddress(session.origin, i) ? mono() : style())),
+                      // Shown once measured: an empty value says nothing.
                       if (conn != null)
                         StreamBuilder<Duration?>(
                           stream: conn.latencyChanges,
                           initialData: conn.latency,
-                          builder: (context, snap) => seg(
-                            Text(snap.data == null ? 'latency —' : '${snap.data!.inMilliseconds} ms', style: style()),
-                          ),
+                          builder: (context, snap) => snap.data == null
+                              ? const SizedBox.shrink()
+                              : seg(
+                                  Text(
+                                    '${snap.data!.inMilliseconds} ms',
+                                    semanticsLabel: 'Latency ${snap.data!.inMilliseconds} milliseconds',
+                                    style: style(),
+                                  ),
+                                ),
                         ),
                       seg(Text('${session.size.$1}×${session.size.$2}', style: style())),
                       if (session.statusMessage != null && session.status != TerminalStatus.connected)
@@ -1311,10 +1479,7 @@ class StatusBar extends ConsumerWidget {
           else
             Expanded(
               child: seg(
-                Text(
-                  connections == 0 ? 'Not connected' : '$connections active connection${connections == 1 ? '' : 's'}',
-                  style: style(),
-                ),
+                Text(connections == 0 ? 'Not connected' : plural(connections, 'active connection'), style: style()),
               ),
             ),
           if (transferCount > 0)
@@ -1323,7 +1488,8 @@ class StatusBar extends ConsumerWidget {
                 children: [
                   const Icon(LucideIcons.arrowUpDown, size: 12),
                   const SizedBox(width: 4),
-                  Text('$transferCount transfer${transferCount == 1 ? '' : 's'} · $transferRate', style: style()),
+                  Text(plural(transferCount, 'transfer'), style: style()),
+                  if (transferRate.isNotEmpty) ...[const SizedBox(width: Space.sm), Text(transferRate, style: style())],
                 ],
               ),
             ),
@@ -1333,28 +1499,49 @@ class StatusBar extends ConsumerWidget {
                 children: [
                   const Icon(LucideIcons.arrowLeftRight, size: 12, color: StatusColors.online),
                   const SizedBox(width: 4),
-                  Text('$forwards forward${forwards == 1 ? '' : 's'}', style: style()),
+                  Text(plural(forwards, 'forward'), style: style()),
                 ],
               ),
             ),
+          // Named as on the phone; the tooltip names the store and why, and
+          // the segment opens the settings that explain how to fix it.
           if (storage.state != SecretStoreState.available)
             seg(
               Tooltip(
-                tooltip: (_) => TooltipContainer(child: Text(storage.detail ?? 'Credential store unavailable')),
-                child: Row(
-                  children: [
-                    Icon(LucideIcons.triangleAlert, size: 12, color: theme.colorScheme.destructive),
-                    const SizedBox(width: 4),
-                    Text('Keychain unavailable', style: style(theme.colorScheme.destructive)),
-                  ],
+                tooltip: (_) => TooltipContainer(
+                  child: Text('${PlatformInfo.credentialStoreName}: ${storage.detail ?? 'unavailable'}'),
+                ),
+                child: Semantics(
+                  container: true,
+                  button: true,
+                  label: 'Passwords cannot be saved. Open security settings',
+                  child: Clickable(
+                    onPressed: () => context.go('/settings?section=security'),
+                    mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
+                    child: ExcludeSemantics(
+                      child: Row(
+                        children: [
+                          Icon(LucideIcons.triangleAlert, size: 12, color: AppTheme.destructiveText(context)),
+                          const SizedBox(width: 4),
+                          Text('Passwords cannot be saved', style: style(AppTheme.destructiveText(context))),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
               ),
             ),
-          seg(Text('UTF-8', style: style())),
         ],
       ),
     );
   }
+
+  /// Whether part [i] of [origin]'s status line is an address (user@host,
+  /// host:port, a serial device).
+  static bool _isAddress(SessionOrigin origin, int i) => switch (origin) {
+    SshOrigin() => i == 0,
+    EndpointOrigin() => i == 1,
+  };
 
   static String _statusLabel(TerminalStatus s) => switch (s) {
     TerminalStatus.connecting => 'Connecting',

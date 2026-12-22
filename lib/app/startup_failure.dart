@@ -64,10 +64,7 @@ class StartupFailureApp extends StatelessWidget {
                 if (logPath case final path?) ...[
                   const SizedBox(height: Space.md),
                   const Text('Details are in the log file, which stays on this computer:').small().muted(),
-                  SelectableText(
-                    path,
-                    style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                  ),
+                  SelectableText(path, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                 ],
               ],
             ),

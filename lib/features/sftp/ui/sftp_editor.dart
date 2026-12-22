@@ -208,7 +208,8 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
     Widget? trailing,
   }) => LabeledField(
     label: label,
-    help: _errors[errorKey] ?? help,
+    help: help,
+    error: _errors[errorKey],
     trailing: trailing,
     child: TextField(
       controller: c,
@@ -217,7 +218,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
       keyboardType: number ? TextInputType.number : null,
       placeholder: placeholder == null ? null : Text(placeholder),
       maxLines: maxLines,
-      style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body) : null,
       border: _errors.containsKey(errorKey) ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
     ),
   );
@@ -232,7 +233,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
     final proxies = ref.watch(networkProxiesProvider).value ?? const <NetworkProxy>[];
     final sortedGroups = [...groups]..sort((a, b) => tree.path(a.id).compareTo(tree.path(b.id)));
     final phone = Layout.isPhone(context);
-    final host = _field('Host', _host, errorKey: 'host', placeholder: 'files.example.com or 10.0.0.5');
+    final host = _field('Host', _host, errorKey: 'host', placeholder: 'files.example.com or 10.0.0.5', mono: true);
 
     return AppDialog(
       title: widget.existing == null ? 'New SFTP connection' : 'Edit SFTP connection',
@@ -284,9 +285,9 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (!phone) ...[Expanded(flex: 5, child: host), const SizedBox(width: Space.md)],
-              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port', number: true)),
+              SizedBox(width: 90, child: _field('Port', _port, errorKey: 'port', number: true, mono: true)),
               const SizedBox(width: Space.md),
-              Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user')),
+              Expanded(flex: 3, child: _field('Username', _user, errorKey: 'user', mono: true)),
             ],
           ),
           _section('Authentication'),
@@ -338,11 +339,10 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
           if (_auth == AuthMethod.publicKey)
             LabeledField(
               label: 'Private key',
-              help:
-                  _errors['key'] ??
-                  (keys.isEmpty
-                      ? 'No keys yet: import a key file or generate a new one. A key passphrase is kept with the key.'
-                      : 'A key passphrase is kept with the key in ${PlatformInfo.credentialStoreName}.'),
+              help: keys.isEmpty
+                  ? 'No keys yet: import a key file or generate a new one. A key passphrase is kept with the key.'
+                  : 'A key passphrase is kept with the key in ${PlatformInfo.credentialStoreName}.',
+              error: _errors['key'],
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -370,7 +370,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
                 placeholder: 'Select a key',
                 label: (id) {
                   final k = keys.firstWhere((k) => k.id == id);
-                  return '${k.label} · ${k.algorithm}${k.encrypted ? ' · encrypted' : ''}';
+                  return '${k.label} (${k.algorithm}${k.encrypted ? ', encrypted' : ''})';
                 },
                 onChanged: (v) => setState(() => _keyId = v),
               ),
@@ -453,7 +453,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
             label: 'Proxy',
             help:
                 'Reaches the server, or the SSH connection above, through a saved proxy. '
-                'If the proxy fails the connection fails: it never goes direct. Add proxies in Settings → Network.',
+                'If the proxy fails the connection fails: it never goes direct. Add proxies in Settings, under Network.',
             child: AppSelect<String?>(
               value: _proxyId,
               options: [
@@ -465,7 +465,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
               label: (id) {
                 if (id == null) return 'None (connect directly)';
                 final p = proxies.where((p) => p.id == id).firstOrNull;
-                return p == null ? 'Missing proxy' : '${p.name} · ${p.address}';
+                return p == null ? 'Missing proxy' : '${p.name} (${p.address})';
               },
               onChanged: (v) => setState(() => _proxyId = v),
             ),
@@ -494,7 +494,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
         label: (fp) {
           if (fp == null) return 'Any key in the agent';
           final name = labels[fp];
-          return name == null ? '$fp (not in the agent now)' : '$name · $fp';
+          return name == null ? '$fp (not in the agent now)' : '$name ($fp)';
         },
         onChanged: (v) => setState(() => _agentKey = v),
       ),

@@ -6,6 +6,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../../../app/providers.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/platform/platform_info.dart';
+import '../../../../core/utilities/format.dart';
 import '../../../../domain/entities/entities.dart';
 import '../../../../shared/dialogs/app_dialogs.dart';
 import '../../../../shared/widgets/app_select.dart';
@@ -71,7 +72,7 @@ Future<bool> clearAllHistory(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return false;
   final n = await guarded(context, () => ref.read(commandHistoryProvider).clearAll());
   if (n == null) return false;
-  if (context.mounted) showSuccess(context, n == 1 ? '1 command cleared' : '$n commands cleared');
+  if (context.mounted) showSuccess(context, '${plural(n, 'command')} cleared');
   return true;
 }
 
@@ -251,7 +252,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                     ),
                   ),
                   const SizedBox(width: Space.sm),
-                  OutlineButton(onPressed: () => unawaited(_addPattern()), child: const Text('Add')),
+                  OutlineButton(onPressed: () => unawaited(_addPattern()), child: const Text('Add pattern')),
                 ],
               ),
               if (s.commandHistoryIgnorePatterns.isNotEmpty) ...[
@@ -270,10 +271,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              p,
-                              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                            ),
+                            Text(p, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                             IconAction(
                               icon: LucideIcons.x,
                               size: 12,
@@ -322,7 +320,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                           Text(
                             s.commandHistoryServers.contains(c.id)
                                 ? '${counts[c.id] ?? 0} remembered'
-                                : '${counts[c.id] ?? 0} remembered earlier · no longer remembering',
+                                : '${counts[c.id] ?? 0} remembered earlier, none new',
                           ).xSmall().muted(),
                         ],
                       ),
@@ -335,7 +333,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                     child: Text(
                       total == 0
                           ? 'Nothing is remembered.'
-                          : '$total command${total == 1 ? '' : 's'} remembered. Deleted history is overwritten in '
+                          : '${plural(total, 'command')} remembered. Deleted history is overwritten in '
                                 'the database file (SQLite secure delete); it is never in backups.',
                     ).xSmall().muted(),
                   ),

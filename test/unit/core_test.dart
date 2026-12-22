@@ -215,4 +215,28 @@ void main() {
     expect(formatPermissions(0x1ED), 'rwxr-xr-x');
     expect(formatDuration(const Duration(minutes: 61)), '1h 1m');
   });
+
+  test('plural', () {
+    expect(plural(1, 'connection'), '1 connection');
+    expect(plural(3, 'connection'), '3 connections');
+    expect(plural(0, 'file'), '0 files');
+    expect(plural(-1, 'file'), '-1 files');
+    expect(plural(1, 'entry', 'entries'), '1 entry');
+    expect(plural(2, 'entry', 'entries'), '2 entries');
+    expect(plural(5, 'address', 'addresses'), '5 addresses');
+  });
+
+  test('home folder shortened to ~ in a report', () {
+    expect(homeShortened('/home/ana/.local/share/app/db.sqlite', '/home/ana'), '~/.local/share/app/db.sqlite');
+    expect(homeShortened('/home/ana/x', '/home/ana/'), '~/x');
+    expect(homeShortened('/home/ana', '/home/ana'), '~');
+    expect(homeShortened('/home/anabel/x', '/home/ana'), '/home/anabel/x', reason: 'only a whole folder name');
+    expect(homeShortened('/var/lib/x', '/home/ana'), '/var/lib/x');
+    expect(homeShortened('/var/lib/x', '/'), '/var/lib/x', reason: 'a root home is not shortened');
+    expect(homeShortened('/var/lib/x', null), '/var/lib/x');
+    expect(homeShortened('/var/lib/x', ''), '/var/lib/x');
+    expect(homeShortened(r'c:\users\Ana\AppData\db.sqlite', r'C:\Users\Ana', windows: true), r'~\AppData\db.sqlite');
+    expect(homeShortened(r'C:\Users\Anabel\x', r'C:\Users\Ana', windows: true), r'C:\Users\Anabel\x');
+    expect(homeShortened(r'C:\x', 'C:\\', windows: true), r'C:\x');
+  });
 }

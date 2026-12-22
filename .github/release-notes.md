@@ -23,4 +23,6 @@ Your system warns you the first time, because the app does not come from a store
 
 `SHA256SUMS` lists a checksum for every file.
 
+`…-appimage-runtime-source.tar.gz` is the source code of the program at the start of the `.AppImage` (the AppImage runtime and the libfuse it contains). You do not need it to run the app.
+
 Developed by [Harsh Handoo](https://github.com/hhandoo).

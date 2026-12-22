@@ -72,7 +72,7 @@ void main() {
     final heading = find.bySemanticsLabel('Security');
     expect(tester.getSemantics(heading), isSemantics(isButton: true, hasExpandedState: true, isExpanded: true));
 
-    await tester.tap(inSidebar(find.text('SECURITY')));
+    await tester.tap(inSidebar(find.text('Security')));
     await settle(tester);
     expect(inSidebar(find.text('SSH keys')), findsNothing);
     expect(inSidebar(find.text('Credentials')), findsNothing);
@@ -81,7 +81,7 @@ void main() {
     expect(tester.getSemantics(heading), isSemantics(hasExpandedState: true, isExpanded: false));
     expect((await stored(tester, env)).collapsedNavSections, {'security'});
 
-    await tester.tap(inSidebar(find.text('SECURITY')));
+    await tester.tap(inSidebar(find.text('Security')));
     await settle(tester);
     expect(inSidebar(find.text('SSH keys')), findsOneWidget);
     expect((await stored(tester, env)).collapsedNavSections, isEmpty);
@@ -107,7 +107,7 @@ void main() {
     );
     expect(inSidebar(find.text('Port forwarding')), findsNothing);
     expect(find.bySemanticsLabel('Network, 2 active'), findsOneWidget);
-    await tester.tap(inSidebar(find.text('NETWORK')));
+    await tester.tap(inSidebar(find.text('Network')));
     await settle(tester);
     expect(inSidebar(find.text('Port forwarding')), findsOneWidget);
     expect(find.bySemanticsLabel('Network'), findsOneWidget);
@@ -127,7 +127,7 @@ void main() {
       if (d == AppDestination.ansible) continue;
       expect(inSidebar(find.byIcon(d.icon)), findsOneWidget, reason: d.name);
     }
-    expect(inSidebar(find.text('SECURITY')), findsNothing);
+    expect(inSidebar(find.text('Security')), findsNothing);
     await finish(tester, env);
   });
 
@@ -140,7 +140,7 @@ void main() {
     await tester.tap(find.descendant(of: find.byType(PhoneTopBar), matching: find.byIcon(LucideIcons.menu)));
     await settle(tester);
     expect(inSidebar(find.text('Snippets')), findsNothing);
-    await tester.tap(inSidebar(find.text('AUTOMATION')));
+    await tester.tap(inSidebar(find.text('Automation')));
     await settle(tester);
     expect(inSidebar(find.text('Snippets')), findsOneWidget);
     expect((await stored(tester, env)).collapsedNavSections, isEmpty);

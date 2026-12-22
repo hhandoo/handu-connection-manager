@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -8,12 +7,15 @@ import 'package:uuid/uuid.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/snippet.dart';
 import '../../domain/services/snippet_template.dart';
 import '../../shared/dialogs/app_dialogs.dart';
 import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../terminal/workspace_controller.dart';
 import 'multi_run/multi_run_dialog.dart';
 import 'snippet_runner.dart';
@@ -37,7 +39,8 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final all = ref.watch(snippetsProvider).value ?? const <CommandSnippet>[];
+    final async = ref.watch(snippetsProvider);
+    final all = async.value ?? const <CommandSnippet>[];
     ref.watch(workspaceProvider);
     final hasTerminal = ref.read(workspaceProvider.notifier).focusedSession != null;
     final folders = {for (final s in all) s.folder}.toList()..sort();
@@ -63,7 +66,7 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
       children: [
         PageHeader(
           title: 'Snippets',
-          subtitle: 'Reusable commands with {{placeholders}}. Run them in the focused terminal.',
+          subtitle: 'Commands you run often, with {{placeholders}} to fill in. They run in the focused terminal.',
           actions: [
             PrimaryButton(
               size: ButtonSize.small,
@@ -115,7 +118,7 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                         ),
                       ),
                     Padding(
-                      padding: const EdgeInsets.all(Space.md),
+                      padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
                       child: TextField(
                         controller: _search,
                         placeholder: const Text('Search snippets'),
@@ -125,26 +128,43 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                     ),
                     if (!hasTerminal && all.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.sm),
-                        child: const Text('Open a terminal to run snippets; you can still copy them.').xSmall().muted(),
+                        padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
+                        child: const Text(
+                          'Open a terminal to run or insert a snippet here. You can still copy one, or run it on '
+                          'servers.',
+                        ).xSmall().muted(),
                       ),
                     Expanded(
-                      child: list.isEmpty
+                      // Errors first: a failed read must not look like an empty
+                      // library that invites the user to start again.
+                      child: async.hasError
+                          ? Padding(
+                              padding: const EdgeInsets.all(Space.lg),
+                              child: ErrorPanel(
+                                message: 'Could not read your snippets.',
+                                hint: AppException.from(async.error!).message,
+                                onRetry: () => ref.invalidate(snippetsProvider),
+                              ),
+                            )
+                          : async.isLoading && all.isEmpty
+                          ? const SkeletonList()
+                          : list.isEmpty
                           ? EmptyState(
                               icon: LucideIcons.code,
                               title: all.isEmpty ? 'No snippets yet' : 'Nothing matches',
                               message: all.isEmpty
-                                  ? 'Save commands you run often, e.g. "journalctl -u {{service}} -f".'
-                                  : null,
+                                  ? 'Save a command you run often, such as journalctl -u {{service}} -f, and run it '
+                                        'with one click.'
+                                  : 'Try another word, or look in all folders.',
                               action: all.isEmpty
-                                  ? PrimaryButton(onPressed: () => _edit(context), child: const Text('New snippet'))
+                                  ? OutlineButton(onPressed: () => _edit(context), child: const Text('New snippet'))
                                   : null,
                             )
                           : ListView.separated(
-                              padding: const EdgeInsets.fromLTRB(Space.md, 0, Space.md, Space.lg),
+                              padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.lg),
                               itemCount: list.length,
-                              separatorBuilder: (_, _) => const SizedBox(height: Space.sm),
-                              itemBuilder: (context, i) => _SnippetCard(
+                              separatorBuilder: (_, _) => const Divider(),
+                              itemBuilder: (context, i) => _SnippetRow(
                                 snippet: list[i],
                                 canRun: hasTerminal,
                                 onEdit: () => _edit(context, existing: list[i]),
@@ -175,17 +195,17 @@ class _FolderTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-          decoration: BoxDecoration(
-            color: selected ? theme.colorScheme.muted : null,
-            borderRadius: BorderRadius.circular(theme.radiusMd),
-          ),
+    return Semantics(
+      selected: selected,
+      child: Container(
+        decoration: BoxDecoration(
+          color: selected ? theme.colorScheme.muted : null,
+          borderRadius: BorderRadius.circular(theme.radiusMd),
+        ),
+        child: GhostButton(
+          size: ButtonSize.small,
+          density: ButtonDensity.compact,
+          onPressed: onTap,
           child: Row(
             children: [
               Icon(
@@ -195,7 +215,11 @@ class _FolderTile extends StatelessWidget {
               ),
               const SizedBox(width: Space.sm),
               Expanded(
-                child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+                child: Text(
+                  label,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: TypeScale.body, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
+                ),
               ),
               Text('$count').xSmall().muted(),
             ],
@@ -206,8 +230,8 @@ class _FolderTile extends StatelessWidget {
   }
 }
 
-class _SnippetCard extends ConsumerWidget {
-  const _SnippetCard({required this.snippet, required this.canRun, required this.onEdit});
+class _SnippetRow extends ConsumerWidget {
+  const _SnippetRow({required this.snippet, required this.canRun, required this.onEdit});
   final CommandSnippet snippet;
   final bool canRun;
   final VoidCallback onEdit;
@@ -218,13 +242,8 @@ class _SnippetCard extends ConsumerWidget {
     final s = snippet;
     final risky = SnippetTemplate.destructiveReasons(s.command).isNotEmpty;
     final placeholders = SnippetTemplate.placeholders(s.command);
-    return Container(
-      padding: const EdgeInsets.all(Space.md),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.card,
-        border: Border.all(color: theme.colorScheme.border),
-        borderRadius: BorderRadius.circular(theme.radiusLg),
-      ),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -233,10 +252,7 @@ class _SnippetCard extends ConsumerWidget {
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy command',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: s.command));
-                  if (context.mounted) showSuccess(context, 'Copied');
-                },
+                onPressed: () => copyText(context, s.command, 'Command copied'),
               ),
               IconAction(icon: LucideIcons.pencil, tooltip: 'Edit', onPressed: onEdit),
               IconAction(
@@ -256,7 +272,7 @@ class _SnippetCard extends ConsumerWidget {
                 },
               ),
               const SizedBox(width: Space.xs),
-              OutlineButton(
+              GhostButton(
                 size: ButtonSize.small,
                 density: ButtonDensity.dense,
                 leading: const Icon(LucideIcons.serverCog, size: 12),
@@ -264,14 +280,14 @@ class _SnippetCard extends ConsumerWidget {
                 child: const Text('Run on…'),
               ),
               const SizedBox(width: Space.xs),
-              OutlineButton(
+              GhostButton(
                 size: ButtonSize.small,
                 density: ButtonDensity.dense,
                 onPressed: canRun ? () => runSnippetInActiveTerminal(context, ref, s, execute: false) : null,
                 child: const Text('Insert'),
               ),
               const SizedBox(width: Space.xs),
-              PrimaryButton(
+              OutlineButton(
                 size: ButtonSize.small,
                 density: ButtonDensity.dense,
                 leading: const Icon(LucideIcons.play, size: 12),
@@ -285,33 +301,31 @@ class _SnippetCard extends ConsumerWidget {
               ),
             ],
             child: TitleWithPills(
-              title: Text(s.name, overflow: TextOverflow.ellipsis).small().semiBold(),
+              title: Text(s.name, overflow: TextOverflow.ellipsis).small().medium(),
               pills: [
-                if (risky) const Pill(label: 'destructive', color: StatusColors.error),
-                if (placeholders.isNotEmpty)
-                  Pill(label: '${placeholders.length} placeholder${placeholders.length == 1 ? '' : 's'}'),
+                if (risky) const Pill(label: 'Destructive', color: StatusColors.error),
+                if (placeholders.isNotEmpty) Pill(label: plural(placeholders.length, 'placeholder')),
                 for (final t in s.tags.take(3)) Pill(label: t),
               ],
             ),
           ),
-          if (s.description.isNotEmpty) Text(s.description).xSmall().muted(),
-          const SizedBox(height: Space.sm),
+          if (s.description.isNotEmpty) ...[const SizedBox(height: Space.xxs), Text(s.description).xSmall().muted()],
+          const SizedBox(height: Space.xs),
           Container(
-            padding: const EdgeInsets.all(Space.sm),
+            padding: const EdgeInsets.only(left: Space.sm),
             decoration: BoxDecoration(
-              color: theme.colorScheme.muted,
-              borderRadius: BorderRadius.circular(theme.radiusMd),
+              border: Border(left: BorderSide(color: theme.colorScheme.border, width: 2)),
             ),
             child: Text(
               s.command,
               maxLines: 6,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+              style: const TextStyle(fontFamily: monoFont, fontSize: 12),
             ),
           ),
           if (s.useCount > 0) ...[
             const SizedBox(height: Space.xs),
-            Text('Used ${s.useCount} time${s.useCount == 1 ? '' : 's'}').xSmall().muted(),
+            Text('Used ${plural(s.useCount, 'time')}').xSmall().muted(),
           ],
         ],
       ),
@@ -348,7 +362,7 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
     // Control characters would act as keys (Enter, Escape) in a terminal.
     final command = withoutControlCharacters(_command.text).trimRight();
     if (_name.text.trim().isEmpty || command.trim().isEmpty) {
-      return setState(() => _error = 'Name and command are required.');
+      return setState(() => _error = 'Enter a name and a command.');
     }
     final now = DateTime.now();
     await guarded(context, () async {
@@ -408,7 +422,7 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
               enableSuggestions: false,
               maxLines: 6,
               minLines: 3,
-              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
+              style: const TextStyle(fontFamily: monoFont, fontSize: 12.5),
               placeholder: const Text('docker logs -f --tail {{lines:200}} {{container}}'),
               onChanged: (_) => setState(() {}),
             ),
@@ -432,7 +446,7 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
           ),
           LabeledField(
             label: 'Tags',
-            help: 'Comma separated',
+            help: 'Separate tags with commas.',
             child: TextField(controller: _tags),
           ),
           Checkbox(

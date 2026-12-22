@@ -154,7 +154,7 @@ void main() {
       );
       final widget = tester.widget<AppSelect<String?>>(select);
       expect(widget.options, [null, 'px']);
-      expect(widget.label('px'), 'Tor · socks5://127.0.0.1:9050');
+      expect(widget.label('px'), 'Tor (socks5://127.0.0.1:9050)');
       widget.onChanged('px');
       await settle(tester);
       await tester.tap(inDialog(find.text('Save')));

@@ -163,13 +163,12 @@ class _SerialEditorState extends ConsumerState<SerialEditor> {
           ],
           LabeledField(
             label: 'Port',
-            help:
-                _portError ??
-                (Platform.isLinux
-                    ? 'Adapters are listed by a stable name, so the same adapter is found in any USB socket. '
-                          'If opening fails with "permission denied", add your user to the "dialout" group '
-                          '("uucp" on Arch) and log in again.'
-                    : null),
+            error: _portError,
+            help: (Platform.isLinux
+                ? 'Adapters are listed by a stable name, so the same adapter is found in any USB socket. '
+                      'If opening fails with "permission denied", add your user to the "dialout" group '
+                      '("uucp" on Arch) and log in again.'
+                : null),
             trailing: GhostButton(
               size: ButtonSize.small,
               density: ButtonDensity.compact,
@@ -205,7 +204,7 @@ class _SerialEditorState extends ConsumerState<SerialEditor> {
                   autocorrect: false,
                   enableSuggestions: false,
                   placeholder: Text(_windows ? 'COM3' : (_macos ? '/dev/cu.usbserial-1410' : '/dev/ttyUSB0')),
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+                  style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
                   border: errorBorder(_portError),
                   onChanged: (_) => setState(() => _portError = null),
                 ),
@@ -222,7 +221,7 @@ class _SerialEditorState extends ConsumerState<SerialEditor> {
               Expanded(
                 child: LabeledField(
                   label: 'Baud rate',
-                  help: _baudError,
+                  error: _baudError,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     mainAxisSize: MainAxisSize.min,

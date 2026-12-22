@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -191,7 +190,7 @@ class _MultiRunPickerState extends State<MultiRunPicker> {
     final count = Text(
       tooMany
           ? 'At most ${MultiRunService.maxTargets} servers at once.'
-          : '${_selected.length} server${_selected.length == 1 ? '' : 's'} chosen',
+          : '${plural(_selected.length, 'server')} chosen',
     ).xSmall().muted();
     return AppDialog(
       title: 'Run "${widget.snippet.name}" on…',
@@ -225,7 +224,7 @@ class _MultiRunPickerState extends State<MultiRunPicker> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (groups.isNotEmpty) ...[
-                const Text('Add group:').xSmall().muted(),
+                const Text('Add a group').xSmall().muted(),
                 for (final g in groups)
                   OutlineButton(
                     size: ButtonSize.small,
@@ -236,7 +235,7 @@ class _MultiRunPickerState extends State<MultiRunPicker> {
                   ),
               ],
               if (_tags.isNotEmpty) ...[
-                const Text('Add tag:').xSmall().muted(),
+                const Text('Add a tag').xSmall().muted(),
                 for (final t in _tags.take(24))
                   OutlineButton(
                     size: ButtonSize.small,
@@ -283,14 +282,27 @@ class _MultiRunPickerState extends State<MultiRunPicker> {
                       trailing: Expanded(
                         child: Row(
                           children: [
+                            EnvironmentRail(environment: c.environment, height: 16),
+                            const SizedBox(width: Space.sm),
                             Flexible(child: Text(c.name, overflow: TextOverflow.ellipsis).small()),
                             const SizedBox(width: Space.sm),
                             Flexible(
                               child: Text(
-                                [c.displayAddress, if (c.groupId != null) _tree.path(c.groupId)].join(' · '),
+                                c.displayAddress,
                                 overflow: TextOverflow.ellipsis,
-                              ).xSmall().muted(),
+                                style: TextStyle(
+                                  fontFamily: monoFont,
+                                  fontSize: 12,
+                                  color: theme.colorScheme.mutedForeground,
+                                ),
+                              ),
                             ),
+                            if (c.groupId != null) ...[
+                              const SizedBox(width: Space.sm),
+                              Flexible(
+                                child: Text(_tree.path(c.groupId), overflow: TextOverflow.ellipsis).xSmall().muted(),
+                              ),
+                            ],
                             if (c.executionPolicy != ExecutionPolicy.approval) ...[
                               const SizedBox(width: Space.sm),
                               Pill(
@@ -362,7 +374,7 @@ class _MultiRunConfirmState extends State<MultiRunConfirm> {
     final perServer = MultiRunService.hasPerServerValues(s.template);
     final destructive = _destructive;
     return AppDialog(
-      title: 'Run "${s.snippetName}" on $_runnable server${_runnable == 1 ? '' : 's'}?',
+      title: 'Run "${s.snippetName}" on ${plural(_runnable, 'server')}?',
       subtitle: 'At most ${s.concurrency} at a time. You can stop it while it runs.',
       icon: destructive.isEmpty ? LucideIcons.play : LucideIcons.triangleAlert,
       width: 640,
@@ -429,7 +441,26 @@ class _MultiRunConfirmState extends State<MultiRunConfirm> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text('${c.profile.name} · ${c.profile.displayAddress}').small(),
+                              Wrap(
+                                spacing: Space.sm,
+                                crossAxisAlignment: WrapCrossAlignment.center,
+                                children: [
+                                  Text(c.profile.name).small(),
+                                  Text(
+                                    c.profile.displayAddress,
+                                    style: TextStyle(
+                                      fontFamily: monoFont,
+                                      fontSize: 12,
+                                      color: Theme.of(context).colorScheme.mutedForeground,
+                                    ),
+                                  ),
+                                  if (c.profile.environment != EnvironmentTag.none)
+                                    Pill(
+                                      label: c.profile.environment.label,
+                                      color: AppTheme.environmentColor(c.profile.environment.name),
+                                    ),
+                                ],
+                              ),
                               if (c.refusal != null) Text('Will not run: ${c.refusal}').xSmall().muted(),
                               if (c.needsApproval)
                                 const Text('Asks before changes: running it here is your approval.').xSmall().muted(),
@@ -541,24 +572,39 @@ class _MultiRunResultsState extends ConsumerState<MultiRunResults> {
               shrinkWrap: true,
               children: [
                 for (final t in s.targets) ...[
-                  GestureDetector(
-                    onTap: () => setState(() => _open = _open == t.profile.id ? null : t.profile.id),
-                    child: MouseRegion(
-                      cursor: SystemMouseCursors.click,
+                  Semantics(
+                    button: true,
+                    expanded: _open == t.profile.id,
+                    label: '${t.profile.name}: ${t.status.label}',
+                    child: Clickable(
+                      onPressed: () => setState(() => _open = _open == t.profile.id ? null : t.profile.id),
+                      mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
                       child: Padding(
                         padding: const EdgeInsets.symmetric(vertical: 5),
                         child: Row(
                           children: [
                             _StatusIcon(status: t.status),
                             const SizedBox(width: Space.sm),
+                            EnvironmentRail(environment: t.profile.environment, height: 16),
+                            const SizedBox(width: Space.sm),
                             Expanded(child: Text(t.profile.name, overflow: TextOverflow.ellipsis).small()),
-                            Text(
-                              [
-                                t.status.label,
-                                if (t.exitCode != null) 'exit ${t.exitCode}',
-                                if (t.duration != null && t.status.finished) formatDuration(t.duration!),
-                              ].join(' · '),
-                            ).xSmall().muted(),
+                            Text(t.status.label).xSmall().muted(),
+                            if (t.exitCode != null) ...[
+                              const SizedBox(width: Space.md),
+                              Text(
+                                'Exit ${t.exitCode}',
+                                style: TextStyle(
+                                  fontFamily: monoFont,
+                                  fontSize: 12,
+                                  color: theme.colorScheme.mutedForeground,
+                                ),
+                              ),
+                            ],
+                            if (t.duration != null && t.status.finished) ...[
+                              const SizedBox(width: Space.md),
+                              Text(formatDuration(t.duration!)).xSmall().muted(),
+                            ],
+                            const SizedBox(width: Space.sm),
                             Icon(_open == t.profile.id ? LucideIcons.chevronUp : LucideIcons.chevronDown, size: 14),
                           ],
                         ),
@@ -581,7 +627,7 @@ class _MultiRunResultsState extends ConsumerState<MultiRunResults> {
                             t.output.isEmpty
                                 ? (t.status.finished ? '(no output)' : '…')
                                 : t.output.split('\n').map((l) => printable(l.replaceAll('\t', '    '))).join('\n'),
-                            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11),
+                            style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.chip),
                           ),
                           if (t.truncated) const Text('Output was cut at 1 MiB.').xSmall().muted(),
                           if (t.output.isNotEmpty)
@@ -590,10 +636,7 @@ class _MultiRunResultsState extends ConsumerState<MultiRunResults> {
                               child: GhostButton(
                                 size: ButtonSize.small,
                                 leading: const Icon(LucideIcons.copy, size: 12),
-                                onPressed: () async {
-                                  await Clipboard.setData(ClipboardData(text: t.output));
-                                  if (context.mounted) showSuccess(context, 'Output copied');
-                                },
+                                onPressed: () => copyText(context, t.output, 'Output copied'),
                                 child: const Text('Copy output'),
                               ),
                             ),
@@ -645,7 +688,7 @@ class _CommandBox extends StatelessWidget {
         text,
         maxLines: 8,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+        style: const TextStyle(fontFamily: monoFont, fontSize: 12),
       ),
     );
   }
@@ -715,7 +758,7 @@ class _SnippetChooserState extends State<_SnippetChooser> {
                       children: [
                         Expanded(child: Text(s.name, overflow: TextOverflow.ellipsis).small()),
                         if (SnippetTemplate.destructiveReasons(s.command).isNotEmpty)
-                          const Pill(label: 'destructive', color: StatusColors.error),
+                          const Pill(label: 'Destructive', color: StatusColors.error),
                       ],
                     ),
                   ),

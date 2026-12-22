@@ -41,7 +41,7 @@ void main() {
   );
 
   LocalFileSource localSource(WidgetTester tester) =>
-      tester.widget<FilePane>(find.byWidgetPredicate((w) => w is FilePane && w.title == 'LOCAL')).source!
+      tester.widget<FilePane>(find.byWidgetPredicate((w) => w is FilePane && w.title == 'Local')).source!
           as LocalFileSource;
 
   testApp('a network path as the local start folder is not opened', (tester) async {
@@ -106,10 +106,10 @@ void main() {
     await settleFiles(tester);
     expect(find.text('start.txt'), findsOneWidget);
     FilePaneState local() =>
-        tester.state<FilePaneState>(find.byWidgetPredicate((w) => w is FilePane && w.title == 'LOCAL'));
+        tester.state<FilePaneState>(find.byWidgetPredicate((w) => w is FilePane && w.title == 'Local'));
     Future<void> openFolder(String path) async {
       final field = find.descendant(
-        of: find.byWidgetPredicate((w) => w is FilePane && w.title == 'LOCAL'),
+        of: find.byWidgetPredicate((w) => w is FilePane && w.title == 'Local'),
         matching: find.byType(TextField),
       );
       await tester.enterText(field, path);
@@ -135,7 +135,7 @@ void main() {
     // Home still goes to the start folder.
     await tester.tap(
       find.descendant(
-        of: find.byWidgetPredicate((w) => w is FilePane && w.title == 'LOCAL'),
+        of: find.byWidgetPredicate((w) => w is FilePane && w.title == 'Local'),
         matching: find.byIcon(LucideIcons.house),
       ),
     );
@@ -172,7 +172,7 @@ void main() {
     await settleFiles(tester);
     int token(String title) =>
         tester.widget<FilePane>(find.byWidgetPredicate((w) => w is FilePane && w.title == title)).refreshToken;
-    final local0 = token('LOCAL'), remote0 = token('REMOTE');
+    final local0 = token('Local'), remote0 = token('Remote');
 
     // A folder of small files comes down: 40 downloads in 0.4 s, more still running.
     queue.running = 3;
@@ -181,21 +181,21 @@ void main() {
       await tester.pump(const Duration(milliseconds: 10));
     }
     await tester.pump(SftpPage.refreshEvery);
-    expect(token('LOCAL') - local0, inInclusiveRange(1, 2), reason: 'read again a few times, not 40');
-    expect(token('REMOTE'), remote0, reason: 'a download changes nothing on the server');
+    expect(token('Local') - local0, inInclusiveRange(1, 2), reason: 'read again a few times, not 40');
+    expect(token('Remote'), remote0, reason: 'a download changes nothing on the server');
 
     // The last one ends: the local side is read at once.
-    final local1 = token('LOCAL');
+    final local1 = token('Local');
     queue.running = 0;
     queue.finish(TransferDirection.download);
     await tester.pump();
-    expect(token('LOCAL'), local1 + 1);
+    expect(token('Local'), local1 + 1);
 
     // An upload changes the server's side only.
     queue.finish(TransferDirection.upload);
     await tester.pump();
-    expect(token('REMOTE'), remote0 + 1);
-    expect(token('LOCAL'), local1 + 1);
+    expect(token('Remote'), remote0 + 1);
+    expect(token('Local'), local1 + 1);
 
     // Progress alone reads nothing again.
     queue.running = 1;
@@ -203,8 +203,8 @@ void main() {
       queue.progress();
       await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(token('REMOTE'), remote0 + 1);
-    expect(token('LOCAL'), local1 + 1);
+    expect(token('Remote'), remote0 + 1);
+    expect(token('Local'), local1 + 1);
     await finish(tester, env);
   });
 

@@ -152,7 +152,7 @@ class DialogSshInteraction implements SshInteraction {
     };
   }
 
-  static String _storeName() => 'the system keychain';
+  static String _storeName() => 'the system credential store';
 }
 
 class _AgentUseDialog extends StatelessWidget {
@@ -161,23 +161,23 @@ class _AgentUseDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return AppDialog(
       title: 'Allow the server to use your key?',
       subtitle: request.server,
       icon: LucideIcons.keyRound,
-      iconColor: theme.colorScheme.destructive,
+      iconColor: AppTheme.destructiveText(context),
       width: 500,
       actions: [
-        PrimaryButton(onPressed: () => Navigator.of(context).pop(AgentUseDecision.deny), child: const Text('Deny')),
-        OutlineButton(
-          onPressed: () => Navigator.of(context).pop(AgentUseDecision.allowOnce),
-          child: const Text('Allow once'),
-        ),
         OutlineButton(
           onPressed: () => Navigator.of(context).pop(AgentUseDecision.allowForConnection),
           child: const Text('Allow for this connection'),
         ),
+        OutlineButton(
+          onPressed: () => Navigator.of(context).pop(AgentUseDecision.allowOnce),
+          child: const Text('Allow once'),
+        ),
+        // Denying is the main action, and the only filled one.
+        PrimaryButton(onPressed: () => Navigator.of(context).pop(AgentUseDecision.deny), child: const Text('Deny')),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -187,10 +187,12 @@ class _AgentUseDialog extends StatelessWidget {
             'Allow it only if you started something on that server that needs your key, such as a git pull '
             'or an ssh to another server.',
           ).small(),
-          const SizedBox(height: Space.sm),
+          const SizedBox(height: Space.md),
+          const Text('Key fingerprint').xSmall().medium().muted(),
+          const SizedBox(height: Space.xs),
           SelectableText(
             request.fingerprint,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
+            style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
           ),
         ],
       ),
@@ -214,25 +216,31 @@ class _HostKeyDialog extends StatelessWidget {
     final name = KnownHostsMatcher.canonicalName(request.host, request.port);
     final danger = theme.colorScheme.destructive;
 
-    Widget fingerprintBox(String label, String type, String fp, {Color? accent}) => Container(
+    Widget fingerprintBox(String label, String type, String fp, {bool emphasis = false}) => Container(
       width: double.infinity,
       padding: const EdgeInsets.all(Space.md),
       margin: const EdgeInsets.only(top: Space.sm),
       decoration: BoxDecoration(
         color: theme.colorScheme.muted,
         borderRadius: BorderRadius.circular(theme.radiusMd),
-        border: Border.all(color: accent ?? theme.colorScheme.border),
+        border: Border.all(color: emphasis ? danger : theme.colorScheme.border, width: emphasis ? 1.5 : 1),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label).xSmall().muted(),
-          const SizedBox(height: 2),
-          Text(type).small().medium(),
-          const SizedBox(height: 2),
+          Row(
+            children: [
+              Expanded(child: Text(label).xSmall().medium().muted()),
+              Text(
+                type,
+                style: TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground),
+              ),
+            ],
+          ),
+          const SizedBox(height: Space.xs),
           SelectableText(
             fp,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
+            style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
           ),
         ],
       ),
@@ -240,25 +248,26 @@ class _HostKeyDialog extends StatelessWidget {
 
     return AppDialog(
       title: changed
-          ? 'WARNING: host key has changed'
+          ? 'Warning: the host key has changed'
           : newType
-          ? 'WARNING: new host key type'
-          : 'Verify host identity',
+          ? 'Warning: new host key type'
+          : 'Verify the host key',
       subtitle: name,
-      icon: warn ? LucideIcons.shieldAlert : LucideIcons.shield,
-      iconColor: warn ? danger : null,
+      icon: warn ? LucideIcons.shieldAlert : LucideIcons.shieldQuestion,
+      iconColor: warn ? AppTheme.destructiveText(context) : null,
       width: 560,
       actions: warn
           ? [
               // No "connect once" for a changed key or a new key type: the
               // user must either abort or explicitly trust the new key.
-              PrimaryButton(
-                onPressed: () => Navigator.of(context).pop(HostKeyDecision.reject),
-                child: const Text('Abort connection'),
-              ),
+              // Aborting is the main action, at the right.
               DestructiveButton(
                 onPressed: () => Navigator.of(context).pop(HostKeyDecision.trust),
                 child: Text(changed ? 'Replace key & connect' : 'Trust new key & connect'),
+              ),
+              PrimaryButton(
+                onPressed: () => Navigator.of(context).pop(HostKeyDecision.reject),
+                child: const Text('Abort connection'),
               ),
             ]
           : [
@@ -279,35 +288,69 @@ class _HostKeyDialog extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (warn)
-            Container(
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                color: danger.withValues(alpha: 0.1),
-                border: Border.all(color: danger.withValues(alpha: 0.6)),
-                borderRadius: BorderRadius.circular(theme.radiusMd),
+            Semantics(
+              container: true,
+              label: 'Warning',
+              child: Container(
+                padding: const EdgeInsets.all(Space.md),
+                decoration: BoxDecoration(
+                  color: danger.withValues(alpha: 0.1),
+                  border: Border.all(color: danger.withValues(alpha: 0.6)),
+                  borderRadius: BorderRadius.circular(theme.radiusMd),
+                ),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Icon(LucideIcons.triangleAlert, size: 16, color: AppTheme.destructiveText(context)),
+                    const SizedBox(width: Space.sm),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            changed
+                                ? 'This server is not presenting the key you trusted.'
+                                : 'This server presented a ${request.keyType} key, not the key you trusted.',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w600,
+                              color: AppTheme.destructiveText(context),
+                            ),
+                          ),
+                          const SizedBox(height: Space.xs),
+                          Text(
+                            changed
+                                ? 'Someone could be intercepting this connection (a man-in-the-middle attack), '
+                                      'or the server was reinstalled or had its keys rotated. Do not continue '
+                                      'unless the server\'s administrator has confirmed the new fingerprint.'
+                                : 'Someone could be intercepting this connection, or the server was reinstalled. '
+                                      'Do not continue unless the server\'s administrator has confirmed the new '
+                                      'fingerprint.',
+                          ).small(),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
-              child: Text(
-                changed
-                    ? 'The server presented a different host key than the one you trusted before. '
-                          'Someone could be intercepting this connection (man-in-the-middle attack), '
-                          'or the server may have been reinstalled or had its keys rotated. '
-                          'Do not continue unless you have verified the new fingerprint with the server administrator.'
-                    : 'The server presented a ${request.keyType} key, not the key you trusted. '
-                          'Someone could be intercepting this connection, or the server may have been reinstalled. '
-                          'Do not continue unless you have verified the new fingerprint with the server administrator.',
-              ).small(),
             )
-          else
+          else ...[
             const Text(
-              'This is the first connection to this host. Compare the fingerprint with one obtained from the server '
-              '(for example `ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub`) before trusting it.',
+              'This is the first connection to this server. Before you trust it, compare the fingerprint below '
+              'with the one the server shows. On the server, run:',
             ).small(),
+            const SizedBox(height: Space.xs),
+            SelectableText(
+              'ssh-keygen -lf /etc/ssh/ssh_host_*_key.pub',
+              style: TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground),
+            ),
+          ],
           const SizedBox(height: Space.sm),
           fingerprintBox(
-            warn ? 'New key (presented now)' : 'Key fingerprint',
+            warn ? 'New key, presented now' : 'Key fingerprint',
             request.keyType,
             request.fingerprint,
-            accent: warn ? danger : null,
+            emphasis: warn,
           ),
           for (final old in request.previous)
             fingerprintBox(warn ? 'Previously trusted key' : 'Already trusted key', old.keyType, old.fingerprint),
@@ -316,20 +359,53 @@ class _HostKeyDialog extends StatelessWidget {
             Text('Last seen ${formatDateTime(request.previous.first.lastSeenAt!)}').xSmall().muted(),
           ],
           const SizedBox(height: Space.sm),
-          Row(
-            children: [
-              GhostButton(
-                size: ButtonSize.small,
-                leading: const Icon(LucideIcons.copy, size: 13),
-                onPressed: () => Clipboard.setData(ClipboardData(text: request.fingerprint)),
-                child: const Text('Copy fingerprint'),
-              ),
-            ],
-          ),
+          Row(children: [_CopyFingerprintButton(request.fingerprint)]),
         ],
       ),
     );
   }
+}
+
+/// Copies the fingerprint and says so on the button for a moment: a toast
+/// would land behind this dialog.
+class _CopyFingerprintButton extends StatefulWidget {
+  const _CopyFingerprintButton(this.fingerprint);
+  final String fingerprint;
+
+  @override
+  State<_CopyFingerprintButton> createState() => _CopyFingerprintButtonState();
+}
+
+class _CopyFingerprintButtonState extends State<_CopyFingerprintButton> {
+  Timer? _reset;
+  bool _copied = false;
+
+  @override
+  void dispose() {
+    _reset?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _copy() async {
+    await Clipboard.setData(ClipboardData(text: widget.fingerprint));
+    if (!mounted) return;
+    setState(() => _copied = true);
+    _reset?.cancel();
+    _reset = Timer(const Duration(seconds: 2), () {
+      if (mounted) setState(() => _copied = false);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: GhostButton(
+      size: ButtonSize.small,
+      leading: Icon(_copied ? LucideIcons.check : LucideIcons.copy, size: 13),
+      onPressed: _copy,
+      child: Text(_copied ? 'Copied' : 'Copy fingerprint'),
+    ),
+  );
 }
 
 class _SecretDialog extends StatefulWidget {
@@ -368,12 +444,11 @@ class _SecretDialogState extends State<_SecretDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return AppDialog(
       title: widget.title,
       width: 440,
       icon: LucideIcons.keyRound,
-      iconColor: widget.error ? theme.colorScheme.destructive : null,
+      iconColor: widget.error ? AppTheme.destructiveText(context) : null,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         PrimaryButton(onPressed: _submit, child: const Text('Continue')),

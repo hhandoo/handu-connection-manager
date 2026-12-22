@@ -573,7 +573,7 @@ is updated a few times a second, and once more when the last one is done.
 
 Folder sizes are **never** measured on their own: walking a large tree can take
 a long time and load the server. To measure one, right-click a folder and choose
-**Calculate directory size**, or use the Σ button in the pane's toolbar.
+**Calculate folder size**, or use the Σ button in the pane's toolbar.
 
 - The size is counted in the background, with the folder being read and a
   **Cancel** button.
@@ -759,10 +759,12 @@ Settings → **Backup & data**:
   cannot be read.
 - **Import** on the new computer restores the file.
 - **Back up database** saves a copy of the whole database (everything except
-  secrets, which are never in it). Settings and history are included.
+  secrets, which are never in it). Settings, activity and connection history
+  are included; typed command history is not.
 
 Before upgrading its database to a new version, the app always saves a copy
-of the old one first.
+of the old one first. These safety copies, kept in the data folder, are
+whole copies: they include typed command history, still encrypted.
 
 ## Settings
 
@@ -777,7 +779,7 @@ of the old one first.
 | Security | Where secrets are stored, app lock with a passphrase, changing the passphrase, biometric unlock, and auto-lock time |
 | Backup & data | Where the database is, export, import, database backups, how long history is kept |
 | Integrations | Paths of the programs the app can run (aws, doctl, az, ansible-playbook), cloud import, launch links |
-| Diagnostics | The app's log (with secrets removed), and a report you can copy into a bug report |
+| Diagnostics | The app's log (with secrets removed), and a report you can copy into a bug report. Both still name hosts, users, connections and file paths: read a report before posting it publicly |
 | Platform support | What this device supports: credential store, SSH agent, background sessions… |
 | Keyboard shortcuts | Every shortcut |
 | About | Version, update checks, links |
@@ -787,7 +789,7 @@ of the old one first.
 Settings → Security → App lock → **Require a passphrase to use the app**
 locks the app with a passphrase of your choice, after the time you set and
 with **Lock now** (or *lock application* in the command palette). **App
-passphrase → Change…** changes it.
+passphrase → Change passphrase…** changes it.
 
 With the app lock on, **Unlock with Touch ID** (macOS), **Unlock with Windows
 Hello** (Windows) or **Unlock with fingerprint or face** (Android) lets
@@ -897,11 +899,12 @@ Settings → Keyboard shortcuts shows the same list for your system.
 | --- | --- |
 | Connections, groups, snippets, tunnels, known hosts, history, settings | A SQLite database in the app's data folder. Settings → Backup & data shows its exact path |
 | Passwords, private keys, passphrases, proxy passwords, secret variables, the command history key | Your system's credential store only: the macOS Keychain, the Secret Service on Linux (GNOME Keyring, KWallet, KeePassXC), Android storage encrypted with a key in Android's Keystore, or on Windows a file in the app's data folder encrypted with DPAPI for your Windows account |
-| Command history (when turned on) | Encrypted, in the database; never in backups or exports |
+| Command history (when turned on) | Encrypted, in the database; never in the backups or exports you make (the app's own safety copies of the database keep it, encrypted) |
 | Log files | `logs/` next to the database, at most 3 files of 1 MB, with secrets removed. Settings → Diagnostics turns them off or deletes them |
-| Update downloads | A folder in the app's cache, emptied before each download |
+| Update downloads | A new private folder (`handu-link-update-…`) in the system's temporary folder (on Android, the app's cache); earlier ones are removed before each download |
 
 Uninstalling the app removes the program. To remove your data too, delete the
 data folder shown in Settings → Backup & data, and the app's entries in your
 credential store (they are named `io.github.hhandoo.handu_connection_manager`;
-on Windows they are in the data folder).
+on Windows they are in the data folder). [PRIVACY.md](../PRIVACY.md) has the
+full list, with how long each kind of record is kept.

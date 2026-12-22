@@ -132,7 +132,7 @@ void main() {
     container.read(commandDispatcherProvider).run(AppCommand.lockApp);
     await settle(tester);
     expect(container.read(appLockProvider).locked, isFalse);
-    expect(find.text('Set an app passphrase in Settings → Security to lock the app.'), findsOneWidget);
+    expect(find.text('To lock the app, first set an app passphrase in Security settings.'), findsOneWidget);
     expect(GoRouter.of(rootNavigatorKey.currentContext!).state.uri.toString(), '/settings?section=security');
     await finish(tester, env);
   });
@@ -217,7 +217,8 @@ void main() {
     tester.view.physicalSize = const Size(400, 800);
     rootNavigatorKey.currentContext!.go('/connections?id=c1');
     await settle(tester);
-    expect(tester.getSemantics(find.bySemanticsLabel('More actions')), isSemantics(isButton: true));
+    // Named after the connection, so a list of buttons tells them apart.
+    expect(tester.getSemantics(find.bySemanticsLabel('More actions for server-1')), isSemantics(isButton: true));
     await finish(tester, env);
   });
 

@@ -15,6 +15,7 @@ import 'package:handu_link/app/router.dart';
 import 'package:handu_link/domain/entities/entities.dart';
 import 'package:handu_link/features/ssh/ui/dialog_ssh_interaction.dart';
 import 'package:handu_link/features/terminal/workspace_controller.dart';
+import 'package:handu_link/shared/dialogs/app_dialogs.dart' show ToastDurations;
 
 import 'test_env.dart';
 
@@ -240,8 +241,8 @@ Future<TestEnv> pumpApp(
 
 Future<void> finish(WidgetTester tester, TestEnv env) async {
   await tester.pumpWidget(const SizedBox.shrink());
-  // Outlasts the longest toast (an error stays for 7 seconds).
-  await tester.pump(const Duration(seconds: 8));
+  // Outlasts the longest toast (an error).
+  await tester.pump(ToastDurations.error + const Duration(seconds: 1));
   await tester.runAsync(env.dispose);
 }
 

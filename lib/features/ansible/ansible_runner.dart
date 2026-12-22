@@ -13,6 +13,7 @@ import '../../core/platform/external_tool.dart';
 import '../../core/platform/local_process.dart';
 import '../../core/security/private_files.dart';
 import '../../core/utilities/cancellation.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/ssh_key_codec.dart';
@@ -157,7 +158,7 @@ class AnsibleRunner {
         var retry = false;
         while (true) {
           passphrase ??= await ask(meta, retry: retry);
-          if (passphrase == null) throw AppException(FailureKind.cancelled, 'Passphrase entry was cancelled.');
+          if (passphrase == null) throw AppException(FailureKind.cancelled, 'Passphrase entry was canceled.');
           try {
             pairs = await SshKeyCodec.decodeInBackground(pem, passphrase: passphrase);
             break;
@@ -218,7 +219,7 @@ class AnsibleRunner {
       throw AppException(
         FailureKind.notFound,
         ansible.problem ?? 'ansible-playbook was not found on this computer.',
-        hint: 'Install Ansible (ansible-core) or set its path in Settings → Integrations.',
+        hint: 'Install Ansible (ansible-core) or set its path in Settings, under Integrations.',
       );
     }
     final keygen = locator.findExecutable('ssh-keygen');
@@ -324,7 +325,7 @@ class AnsibleRunner {
   Future<void> _record(AnsiblePlan plan, AnsibleOptions options, AnsibleRunResult r) async {
     final name = p.basename(options.playbook);
     final mode = options.checkMode ? 'check mode' : 'for real';
-    final hosts = '${plan.hosts.length} ${plan.hosts.length == 1 ? 'server' : 'servers'}';
+    final hosts = plural(plan.hosts.length, 'server');
     final String summary;
     final ActivityOutcome outcome;
     if (r.error != null) {

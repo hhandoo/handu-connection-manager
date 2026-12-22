@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
+import 'package:logging/logging.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/theme/app_theme.dart';
@@ -6,6 +8,8 @@ import '../../core/errors/app_exception.dart';
 import '../layout.dart';
 import '../widgets/common.dart';
 import '../widgets/responsive.dart';
+
+final _log = Logger('ui.toast');
 
 /// Shows a modal dialog and resolves with the value passed to
 /// `Navigator.pop`.
@@ -51,7 +55,7 @@ class AppDialog extends StatelessWidget {
     final inset = media.viewPadding + media.viewInsets;
     final size = media.size;
     return AnimatedPadding(
-      duration: const Duration(milliseconds: 120),
+      duration: Motion.duration(context, const Duration(milliseconds: 120)),
       padding: EdgeInsets.only(top: media.viewPadding.top, bottom: media.viewInsets.bottom),
       child: Center(
         child: ConstrainedBox(
@@ -144,7 +148,7 @@ Future<bool> confirmDialog(
       title: title,
       width: 440,
       icon: destructive ? LucideIcons.triangleAlert : null,
-      iconColor: destructive ? Theme.of(ctx).colorScheme.destructive : null,
+      iconColor: destructive ? AppTheme.destructiveText(ctx) : null,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
         destructive
@@ -215,9 +219,28 @@ void showSuccess(BuildContext context, String message) => _toast(context, messag
 
 void showInfo(BuildContext context, String message) => _toast(context, message, LucideIcons.info, null);
 
+/// How long a toast stays when nobody points at it. A pointer over it holds
+/// it open; an error is also written to the log (Settings, Diagnostics), so
+/// it can be read again after it has gone.
+class ToastDurations {
+  const ToastDurations._();
+  static const message = Duration(seconds: 4);
+  // Long enough to read a sentence and its hint (WCAG 2.2.1).
+  static const error = Duration(seconds: 15);
+}
+
+/// Puts [text] on the clipboard, then says [done] ("Path copied").
+Future<void> copyText(BuildContext context, String text, String done) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showSuccess(context, done);
+}
+
 void showError(BuildContext context, Object error, {String? title}) {
   final e = error is AppException ? error : AppException.from(error);
-  _toast(context, title == null ? e.message : '$title: ${e.message}', LucideIcons.circleAlert, e.hint, isError: true);
+  final message = title == null ? e.message : '$title: ${e.message}';
+  // Already redacted (AppException), and redacted again by the log.
+  _log.warning(e.hint == null ? 'Error shown: $message' : 'Error shown: $message (${e.hint})');
+  _toast(context, message, LucideIcons.circleAlert, e.hint, isError: true);
 }
 
 void _toast(BuildContext context, String message, IconData icon, String? detail, {bool isError = false}) {
@@ -237,7 +260,10 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
   showToast(
     context: context,
     location: Layout.isPhone(context) ? ToastLocation.topCenter : ToastLocation.bottomRight,
-    showDuration: Duration(seconds: isError ? 7 : 4),
+    showDuration: isError ? ToastDurations.error : ToastDurations.message,
+    // With reduced motion, the shortest slide the toast layer copes with:
+    // at zero it closes a toast while building.
+    entryDuration: Motion.reduced(context) ? const Duration(milliseconds: 1) : const Duration(milliseconds: 500),
     builder: (ctx, overlay) {
       final theme = Theme.of(ctx);
       final toast = ConstrainedBox(
@@ -247,11 +273,14 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Icon(icon, size: 16, color: isError ? theme.colorScheme.destructive : StatusColors.online),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(icon, size: 16, color: isError ? AppTheme.destructiveText(ctx) : StatusColors.online),
+              ),
               const SizedBox(width: Space.sm),
               Flexible(
                 // Read out as it appears: a failure is often reported only
-                // here, and an error toast goes away by itself.
+                // here, and a toast goes away by itself.
                 child: Semantics(
                   container: true,
                   liveRegion: true,
@@ -265,15 +294,14 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
                   ),
                 ),
               ),
-              const SizedBox(width: Space.sm),
-              Semantics(
-                container: true,
-                button: true,
-                label: 'Dismiss',
-                child: GestureDetector(
-                  onTap: overlay.close,
-                  child: Icon(LucideIcons.x, size: 13, color: theme.colorScheme.mutedForeground),
-                ),
+              const SizedBox(width: Space.xs),
+              // A real button: reached with Tab, at least 24 px, named.
+              IconAction(
+                icon: LucideIcons.x,
+                tooltip: 'Dismiss',
+                size: 13,
+                color: theme.colorScheme.mutedForeground,
+                onPressed: overlay.close,
               ),
             ],
           ),

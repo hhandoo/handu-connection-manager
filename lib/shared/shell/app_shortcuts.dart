@@ -10,7 +10,7 @@ enum AppCommand {
   commandPalette('Command palette'),
   quickConnect('Quick connect'),
   newConnection('New SSH connection'),
-  duplicateTab('New tab on the same connection'),
+  duplicateTab('Duplicate tab'),
   closePane('Close pane'),
   splitRight('Split right'),
   splitDown('Split down'),
@@ -31,6 +31,36 @@ enum AppCommand {
 
   const AppCommand(this.label);
   final String label;
+
+  /// Commands that act on the focused terminal pane or the open tabs.
+  static const terminalCommands = {
+    duplicateTab,
+    closePane,
+    splitRight,
+    splitDown,
+    nextTab,
+    previousTab,
+    nextPane,
+    previousPane,
+    find,
+    zoomIn,
+    zoomOut,
+    zoomReset,
+    clearTerminal,
+    reconnect,
+  };
+
+  /// Whether running this command now would do something, so the command
+  /// palette can leave out the ones that would not. Keyboard shortcuts do
+  /// not ask: a key that does nothing is expected, a listed command is not.
+  bool isAvailable({required bool hasTerminal, required bool desktopWindow, required bool sidebarToggles}) {
+    if (terminalCommands.contains(this)) return hasTerminal;
+    return switch (this) {
+      toggleFullscreen => desktopWindow,
+      toggleSidebar => sidebarToggles,
+      _ => true,
+    };
+  }
 }
 
 /// The key bindings. Terminal-safe on Linux/Windows: anything a shell or

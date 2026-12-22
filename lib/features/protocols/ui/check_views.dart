@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -20,7 +19,7 @@ Color certificateColor(CertificateTrust trust) => switch (trust) {
   CertificateTrust.changed => StatusColors.danger,
 };
 
-const _mono = TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12);
+const _mono = TextStyle(fontFamily: monoFont, fontSize: 12);
 
 /// A dot, the summary, the time it took and when: one line for lists.
 class CheckSummaryLine extends StatelessWidget {
@@ -43,15 +42,12 @@ class CheckSummaryLine extends StatelessWidget {
     if (r == null) return const Text('Not checked yet').xSmall().muted();
     return Row(
       children: [
-        StatusDot(color: checkColor(r.outcome), size: 7),
+        StatusDot(color: checkColor(r.outcome), size: 7, semanticLabel: r.outcome.label),
         const SizedBox(width: Space.sm),
-        Flexible(
-          child: Text(
-            [r.summary, if (r.latency != null) formatLatency(r.latency!), formatRelative(r.at)].join('  ·  '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall().muted(),
-        ),
+        Flexible(child: Text(r.summary, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted()),
+        if (r.latency != null) ...[const SizedBox(width: Space.md), Text(formatLatency(r.latency!)).xSmall().muted()],
+        const SizedBox(width: Space.md),
+        Text(formatRelative(r.at)).xSmall().muted(),
       ],
     );
   }
@@ -71,7 +67,9 @@ class _Field extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(width: 110, child: Text(label).xSmall().muted()),
-        Expanded(child: SelectableText(value, style: mono ? _mono : const TextStyle(fontSize: 12.5))),
+        Expanded(
+          child: SelectableText(value, style: mono ? _mono : const TextStyle(fontSize: TypeScale.body)),
+        ),
         ?trailing,
       ],
     ),
@@ -165,10 +163,7 @@ class CertificateView extends StatelessWidget {
             trailing: IconAction(
               icon: LucideIcons.copy,
               tooltip: 'Copy the fingerprint',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: c.fingerprint));
-                showInfo(context, 'Fingerprint copied');
-              },
+              onPressed: () => copyText(context, c.fingerprint, 'Fingerprint copied'),
             ),
           ),
           if (!c.trust.accepted)
@@ -197,7 +192,7 @@ Future<bool> confirmTrustCertificate(
     (ctx) => AppDialog(
       title: changed ? 'Trust the new certificate of "$name"?' : 'Trust the certificate of "$name"?',
       icon: LucideIcons.shieldAlert,
-      iconColor: changed ? Theme.of(ctx).colorScheme.destructive : StatusColors.warning,
+      iconColor: changed ? AppTheme.destructiveText(ctx) : StatusColors.warning,
       width: 560,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),

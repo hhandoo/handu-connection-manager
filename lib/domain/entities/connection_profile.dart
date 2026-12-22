@@ -35,6 +35,21 @@ enum EnvironmentTag {
 
   static EnvironmentTag parse(String? v) =>
       EnvironmentTag.values.firstWhereOrNull((e) => e.name == v) ?? EnvironmentTag.none;
+
+  /// How careful one should be typing into it: production first, then
+  /// staging, testing, development, none.
+  int get severity => switch (this) {
+    production => 4,
+    staging => 3,
+    testing => 2,
+    development => 1,
+    none => 0,
+  };
+
+  /// The most severe of [tags], for something that holds several servers
+  /// (a terminal tab split into panes); none when [tags] is empty.
+  static EnvironmentTag mostSevere(Iterable<EnvironmentTag> tags) =>
+      tags.fold(none, (worst, t) => t.severity > worst.severity ? t : worst);
 }
 
 /// A saved server. Contains no secrets: credentials are referenced by id and

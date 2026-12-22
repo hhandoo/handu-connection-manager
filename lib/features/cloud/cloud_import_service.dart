@@ -8,6 +8,7 @@ import '../../core/logging/app_logger.dart';
 import '../../core/platform/external_tool.dart';
 import '../../core/platform/local_process.dart';
 import '../../core/utilities/cancellation.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../activity/activity_recorder.dart';
@@ -101,7 +102,7 @@ class CloudImportService {
     throw AppException(
       FailureKind.notFound,
       found.problem ?? '${provider.tool.program} was not found on this computer.',
-      hint: 'Install the ${provider.tool.label} or set its path in Settings → Integrations.',
+      hint: 'Install the ${provider.tool.label} or set its path in Settings, under Integrations.',
     );
   }
 
@@ -282,8 +283,8 @@ class CloudImportService {
       'cloud_import',
       outcome: ActivityOutcome.success,
       summary:
-          'Imported $created ${created == 1 ? 'server' : 'servers'} from ${provider.label}'
-          '${updated > 0 ? ' and updated $updated ${updated == 1 ? 'address' : 'addresses'}' : ''}',
+          'Imported ${plural(created, 'server')} from ${provider.label}'
+          '${updated > 0 ? ' and updated ${plural(updated, 'address', 'addresses')}' : ''}',
       details: {'provider': provider.id, 'created': created, 'updated': updated},
     );
     return CloudImportResult(created: created, updated: updated, groupId: groupId);

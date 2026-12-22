@@ -109,7 +109,7 @@ void main() {
         .onChanged(AgentForwarding.on);
     await settle(tester);
     await tapIn(tester, find.text('Save'));
-    expect(find.textContaining('This changes how 1 connection(s) behave'), findsOneWidget);
+    expect(find.textContaining('This changes how 1 connection behaves'), findsOneWidget);
     expect(find.textContaining('Their servers may use the keys in your SSH agent. (web)'), findsOneWidget);
     await tapIn(tester, find.text('Cancel').last);
     expect(await tester.runAsync(() => env.groupSettings.get('team')), isNull);
@@ -138,10 +138,10 @@ void main() {
     expect(box(InheritableField.username.label).value, isTrue);
     expect(box(InheritableField.agentForwarding.label).value, isFalse);
     expect(box(InheritableField.agentForwarding.label).label, contains('changes what servers see'));
-    await tapIn(tester, find.text('Apply to 1 connection(s)'));
+    await tapIn(tester, find.text('Apply to 1 connection'));
     final c = (await tester.runAsync(() => env.connections.getById('web')))!;
     expect(c.inheritedFields, {InheritableField.username});
-    expect(find.textContaining('1 connection(s) now use these settings'), findsOneWidget);
+    expect(find.textContaining('1 connection now uses these settings'), findsOneWidget);
     await finish(tester, env);
   });
 

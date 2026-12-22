@@ -150,7 +150,6 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
   @override
   Widget build(BuildContext context) {
     final cert = _cert;
-    final theme = Theme.of(context);
     return AppDialog(
       title: 'Certificate for "${widget.sshKey.label}"',
       icon: LucideIcons.badgeCheck,
@@ -195,7 +194,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
                 minLines: 3,
                 autocorrect: false,
                 enableSuggestions: false,
-                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.caption),
                 placeholder: const Text('ssh-ed25519-cert-v01@openssh.com AAAA…'),
                 onChanged: (_) => _check(),
               ),
@@ -211,7 +210,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
                 controller: _path,
                 autocorrect: false,
                 enableSuggestions: false,
-                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                style: const TextStyle(fontFamily: monoFont, fontSize: 12),
                 placeholder: Text(
                   PlatformInfo.isWindows
                       ? r'C:\Users\me\.ssh\id_ed25519-cert.pub'
@@ -224,7 +223,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: Space.sm),
-              child: Text(_error!, style: TextStyle(color: theme.colorScheme.destructive)).small(),
+              child: Text(_error!, style: TextStyle(color: AppTheme.destructiveText(context))).small(),
             ),
         ],
       ),
@@ -243,13 +242,15 @@ class CertificateDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (status, usable) = certificateStatus(cert, now ?? DateTime.now());
-    Widget kv(String k, String v) => Padding(
+    Widget kv(String k, String v, {bool mono = false}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: 100, child: Text(k).xSmall().muted()),
-          Expanded(child: SelectableText(v, style: const TextStyle(fontSize: 12))),
+          Expanded(
+            child: SelectableText(v, style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null)),
+          ),
         ],
       ),
     );
@@ -262,12 +263,12 @@ class CertificateDetails extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(status, style: TextStyle(color: usable ? null : theme.colorScheme.destructive)).small().semiBold(),
+          Text(status, style: TextStyle(color: usable ? null : AppTheme.destructiveText(context))).small().semiBold(),
           const SizedBox(height: Space.xs),
-          kv('Principals', cert.principals.isEmpty ? 'any (rarely accepted)' : cert.principals.join(', ')),
+          kv('Principals', cert.principals.isEmpty ? 'Any (rarely accepted)' : cert.principals.join(', ')),
           kv('Key ID', cert.keyId),
           kv('Serial', '${cert.serial}'),
-          kv('CA', cert.caFingerprint),
+          kv('CA', cert.caFingerprint, mono: true),
           if (cert.criticalOptions.isNotEmpty) kv('Restrictions', cert.criticalOptions.join(', ')),
         ],
       ),

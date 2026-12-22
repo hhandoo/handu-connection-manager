@@ -13,6 +13,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/security/validators.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
@@ -58,14 +59,17 @@ class ImportSummary {
   int replaced = 0;
   final warnings = <String>[];
 
+  /// Shown to the user after an import, so counts of one read in the singular.
   @override
   String toString() =>
-      '$connections connections, $groups groups, $credentials credentials, $keys keys, '
-      '$snippets snippets, $forwards forwards, $knownHosts known hosts'
-      '${endpoints > 0 ? ', $endpoints endpoints' : ''}'
-      '${sftpServers > 0 ? ', $sftpServers SFTP servers' : ''}'
-      '${proxies > 0 ? ', $proxies proxies' : ''}'
-      '${groupSettings > 0 ? ', $groupSettings group settings' : ''}';
+      '${plural(connections, 'connection')}, ${plural(groups, 'group')}, '
+      '${plural(credentials, 'credential')}, ${plural(keys, 'key')}, '
+      '${plural(snippets, 'snippet')}, ${plural(forwards, 'forward')}, '
+      '${plural(knownHosts, 'known host')}'
+      '${endpoints > 0 ? ', ${plural(endpoints, 'endpoint')}' : ''}'
+      '${sftpServers > 0 ? ', ${plural(sftpServers, 'SFTP server')}' : ''}'
+      '${proxies > 0 ? ', ${plural(proxies, 'proxy', 'proxies')}' : ''}'
+      '${groupSettings > 0 ? ', ${plural(groupSettings, 'group setting')}' : ''}';
 }
 
 /// The kinds of record an export holds, apart from known hosts, in the order
@@ -1274,7 +1278,7 @@ class BackupService {
       summary.snippets++;
     }
     if (cleaned > 0) {
-      summary.warnings.add('Removed control characters from $cleaned ${cleaned == 1 ? 'snippet' : 'snippets'}.');
+      summary.warnings.add('Removed control characters from ${plural(cleaned, 'snippet')}.');
     }
 
     if (withKnownHosts) await _importKnownHosts(file.knownHosts, summary);

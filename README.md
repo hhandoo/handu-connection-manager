@@ -6,7 +6,7 @@
 
 **A fast, private SSH client for Windows, macOS, Linux and Android.**
 Terminals, file transfer, port forwarding and a live server monitor in one app.
-No account, no cloud, no telemetry: everything stays on your device.
+No account, no cloud, no telemetry. Your servers, settings and secrets stay on your device.
 
 [![Latest release](https://img.shields.io/github/v/release/hhandoo/handu-link?label=download&color=2563eb)](https://github.com/hhandoo/handu-link/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/hhandoo/handu-link/total?color=10b981)](https://github.com/hhandoo/handu-link/releases)
@@ -26,7 +26,9 @@ No account, no cloud, no telemetry: everything stays on your device.
 - **Private by design.** The app never talks to a server of ours, because
   there isn't one. The only thing it ever looks up on its own is whether a
   new version is out on GitHub, and you can switch that off.
-- **Safe by default.** Passwords and keys live in your system's keychain,
+- **Safe by default.** Passwords and keys live in your system's secure
+  storage (the Keychain on macOS, the Secret Service on Linux,
+  Keystore-protected storage on Android, a DPAPI-encrypted file on Windows),
   never in a plain file. Every server's identity is checked on every
   connection. Risky commands ask before they run.
 - **The same app everywhere.** One design on Windows, macOS, Linux and
@@ -214,22 +216,23 @@ database on your device, and your secrets in your system's credential store.
 The app only connects to the servers you tell it to (directly, or through
 the proxy you chose), and to GitHub to check for updates (Settings → About
 lets you turn that off). Command history is off until you turn it on, stays
-encrypted on your device and is never put in backups. Cloud import and
-Ansible run the programs installed on your computer, with your own sign-in,
-only when you ask.
-[docs/NETWORK_OPERATIONS.md](docs/NETWORK_OPERATIONS.md) lists every network
-call in the code.
+encrypted on your device and is never put in the backups and exports you make.
+Cloud import and Ansible run the programs installed on your computer, with
+your own sign-in, only when you ask.
+[PRIVACY.md](PRIVACY.md) says what the app stores, where, for how long and
+how to delete it, and [docs/NETWORK_OPERATIONS.md](docs/NETWORK_OPERATIONS.md)
+lists every network call in the code.
 
 ## Documentation
 
 | For | Read |
 | --- | --- |
 | Using the app | [User guide](docs/USER_GUIDE.md) · [Installing](docs/INSTALL.md) · [FAQ and troubleshooting](docs/FAQ.md) |
-| Security | [SECURITY.md](SECURITY.md): the security model, and how to report a vulnerability |
+| Security and privacy | [SECURITY.md](SECURITY.md): the security model, and how to report a vulnerability · [PRIVACY.md](PRIVACY.md): what is stored, what leaves your device |
 | Contributing | [CONTRIBUTING.md](CONTRIBUTING.md) · [DEVELOPMENT.md](docs/DEVELOPMENT.md): setup, tests, database changes |
 | How it's built | [ARCHITECTURE.md](docs/ARCHITECTURE.md) · [docs/DATABASE_SCHEMA.md](docs/DATABASE_SCHEMA.md) · [docs/PROTOCOL_ARCHITECTURE.md](docs/PROTOCOL_ARCHITECTURE.md) |
 | Where it's going | [PRODUCT_VISION.md](docs/project/PRODUCT_VISION.md) · [IMPLEMENTATION_ROADMAP.md](docs/project/IMPLEMENTATION_ROADMAP.md) · [FEATURE_MATRIX.md](docs/project/FEATURE_MATRIX.md) · [DEVELOPMENT_STATUS.md](docs/project/DEVELOPMENT_STATUS.md) |
-| Maintainers | [docs/RELEASING.md](docs/RELEASING.md) · [docs/PACKAGING.md](docs/PACKAGING.md) · [docs/BRANDING.md](docs/BRANDING.md) |
+| Maintainers | [docs/RELEASING.md](docs/RELEASING.md) · [docs/PACKAGING.md](docs/PACKAGING.md) · [docs/BRANDING.md](docs/BRANDING.md) · [docs/COMPLIANCE.md](docs/COMPLIANCE.md) |
 
 ## Build it yourself
 
@@ -249,6 +252,15 @@ Linux and Android need a few more tools first; see [DEVELOPMENT.md](docs/DEVELOP
 Bug reports, ideas and pull requests are welcome. Start with
 [CONTRIBUTING.md](CONTRIBUTING.md). If the app is useful to you, a ⭐ on
 GitHub helps other people find it.
+
+## Licence
+
+handuLINK is licensed under the [Apache License 2.0](LICENSE); see also
+[NOTICE](NOTICE). It is built from, and ships, other people's open-source
+software, fonts and icons, each under its own licence:
+[THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) lists them all, and the app
+shows them under **Settings → About → Open-source licenses**. The licence does
+not grant permission to use the handuLINK name or logo (section 6).
 
 ## Author
 

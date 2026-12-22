@@ -68,6 +68,11 @@ merged.
   checked; there is no "accept anything" option.
 - **Ask before destroying.** Anything that deletes data or changes a server in
   a way that can't be undone asks first.
+- **New dependencies are free and permissively licensed.** After adding or
+  updating one, run `python3 tool/third_party_notices.py`: it rewrites
+  THIRD_PARTY_NOTICES.txt and the app's licence page, and stops on a licence
+  that needs a decision (such as the GPL). Bundled files that are not Dart
+  packages (fonts, icons, binaries) need an entry in that script too.
 - **Database changes need a migration** and a test that upgrades a real old
   database: see "Database changes" in [DEVELOPMENT.md](docs/DEVELOPMENT.md).
 - **Don't claim more than you tested.** If something only works on the
@@ -82,6 +87,14 @@ merged.
 - Lines up to 120 characters (`dart format` applies this), and no analyzer warnings.
 - Interface text is short, plain and specific: "Couldn't connect: the server
   refused the key", not "An error occurred".
+
+## Licence of contributions
+
+handuLINK is licensed under the [Apache License 2.0](LICENSE). Unless you say
+otherwise, anything you submit for inclusion is under that licence too
+(section 5 of the licence), so only submit work you have the right to
+license that way. Keep the copyright and licence notices in any third-party
+code you bring in, and add it to THIRD_PARTY_NOTICES.txt as described above.
 
 ## Screenshots
 

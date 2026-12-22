@@ -12,6 +12,7 @@ import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../connections/ui/profile_fields.dart';
+import 'settings_heading.dart';
 
 /// Settings → Network: the saved SOCKS5 and HTTP CONNECT proxies that SSH
 /// and SFTP connections can reach their servers through.
@@ -80,18 +81,11 @@ class NetworkSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Network').large().semiBold(),
-              const Text(
-                'Saved proxies that SSH and SFTP connections can reach their servers through. '
-                'Choose one in a connection\'s Route section.',
-              ).small().muted(),
-            ],
-          ),
+        const SettingsHeading(
+          'Network',
+          description:
+              'Proxies that SSH and SFTP connections can reach their servers through. '
+              'Choose one in a connection\'s Route section.',
         ),
         SectionCard(
           title: 'Proxies',
@@ -104,11 +98,11 @@ class NetworkSection extends ConsumerWidget {
           child: proxies.isLoading && list.isEmpty
               ? const LoadingState()
               : list.isEmpty
-              ? const Padding(
-                  padding: EdgeInsets.symmetric(vertical: Space.md),
-                  child: Text(
-                    'No proxies yet. Add a SOCKS5 proxy (such as Tor on 127.0.0.1:9050) or an HTTP CONNECT proxy.',
-                  ),
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(vertical: Space.md),
+                  child: const Text(
+                    'No proxies yet. Add a SOCKS5 proxy, such as Tor on 127.0.0.1:9050, or an HTTP CONNECT proxy.',
+                  ).small().muted(),
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -148,15 +142,37 @@ class _ProxyRow extends StatelessWidget {
                 title: Text(proxy.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().semiBold(),
                 pills: [Pill(label: proxy.type.label)],
               ),
-              Text(
-                [
-                  proxy.address,
-                  if (proxy.username.isNotEmpty) 'login ${proxy.username}',
-                  if (proxy.type == ProxyType.socks5) proxy.remoteDns ? 'names looked up by the proxy' : 'local DNS',
-                ].join(' · '),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ).xSmall().muted(),
+              const SizedBox(height: Space.xxs),
+              // The facts side by side, each on its own; the address is
+              // something to copy, so it is set in mono.
+              Wrap(
+                spacing: Space.md,
+                runSpacing: Space.xxs,
+                children: [
+                  Text(
+                    proxy.address,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontFamily: monoFont),
+                  ).xSmall().muted(),
+                  if (proxy.username.isNotEmpty)
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'Login '),
+                          TextSpan(
+                            text: proxy.username,
+                            style: const TextStyle(fontFamily: monoFont),
+                          ),
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ).xSmall().muted(),
+                  if (proxy.type == ProxyType.socks5)
+                    Text(proxy.remoteDns ? 'Names looked up by the proxy' : 'Names looked up here').xSmall().muted(),
+                ],
+              ),
             ],
           ),
         ),
@@ -227,7 +243,7 @@ class _DeleteProxyDialogState extends State<DeleteProxyDialog> {
               options: [...widget.others.map((p) => p.id), _direct],
               label: (id) => id == _direct
                   ? 'No proxy: connect directly'
-                  : widget.others.where((p) => p.id == id).map((p) => '${p.name} · ${p.address}').firstOrNull ?? id,
+                  : widget.others.where((p) => p.id == id).map((p) => '${p.name} (${p.address})').firstOrNull ?? id,
               onChanged: (v) => setState(() => _choice = v),
             ),
           ),

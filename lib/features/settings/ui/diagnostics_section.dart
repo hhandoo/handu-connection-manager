@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart' show Level;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -18,10 +17,20 @@ import '../../../core/utilities/format.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/common.dart';
+import 'settings_heading.dart';
 
 /// Settings → Diagnostics: health checks, the log of this session and of
 /// earlier ones, and a report the user can copy or save. Nothing here sends
 /// anything anywhere.
+/// What a report still holds after redaction; shown on its actions.
+const _reportNote =
+    'Secrets are removed, but the report still contains host names, user names, connection names and file '
+    'paths. Review it before posting it publicly.';
+
+/// [path] with the user's home folder written as `~`.
+String _home(String path) =>
+    homeShortened(path, Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'], windows: Platform.isWindows);
+
 class DiagnosticsSection extends ConsumerStatefulWidget {
   const DiagnosticsSection({super.key});
 
@@ -139,11 +148,11 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
       '${AppIdentity.name} ${info.version}+${info.buildNumber}',
       'OS: ${PlatformInfo.operatingSystemLabel}',
       'Dart: ${Platform.version.split(' ').first}',
-      'Database: ${info.databasePath}',
+      'Database: ${_home(info.databasePath)}',
       'Integrity: ${_integrity ?? 'not checked'}',
       'Credential store: ${_storage ?? 'not checked'}',
       'Active connections: $active',
-      'Log file: ${file == null ? 'none' : '${keep ? 'on' : 'off'}, ${file.path}'}',
+      'Log file: ${file == null ? 'none' : '${keep ? 'on' : 'off'}, ${_home(file.path)}'}',
       if (file?.failure case final failure?) 'Log file problem: $failure',
       '',
       if (file != null) ...[
@@ -162,15 +171,14 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
 
   Future<void> _copyReport() async {
     final report = await _report();
-    await Clipboard.setData(ClipboardData(text: report));
-    if (mounted) showSuccess(context, 'Diagnostic report copied');
+    if (mounted) await copyText(context, report, 'Diagnostic report copied. Review it before posting it publicly.');
   }
 
   Future<void> _saveReport() async {
     final report = await _report();
     final saved = await saveTextAs(fileName: 'handu-link-diagnostics.txt', content: report);
     await PrivateFiles.restrictSaved(saved);
-    if (saved != null && mounted) showSuccess(context, 'Saved $saved');
+    if (saved != null && mounted) showSuccess(context, 'Saved $saved. Review it before posting it publicly.');
   }
 
   @override
@@ -181,18 +189,12 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Diagnostics').large().semiBold(),
-              const Text(
-                'Logs pass through a redaction filter and stay on this computer. '
-                'A report leaves it only when you copy or save one.',
-              ).small().muted(),
-            ],
-          ),
+        const SettingsHeading(
+          'Diagnostics',
+          description:
+              'Logs pass through a redaction filter and stay on this computer. '
+              'A report leaves it only when you copy or save one. Secrets are removed, but the report still '
+              'contains host names, user names, connection names and file paths: review it before posting it publicly.',
         ),
         SectionCard(
           title: 'Health checks',
@@ -202,10 +204,10 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
             child: Text(_checking ? 'Checking…' : 'Run checks'),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Database integrity: ${_integrity ?? '—'}').small(),
-              Text('Credential store round-trip: ${_storage ?? '—'}').small(),
+              _CheckRow(label: 'Database integrity', result: _integrity),
+              _CheckRow(label: 'Credential store round trip', result: _storage),
             ],
           ),
         ),
@@ -236,22 +238,19 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
                 Row(
                   children: [
                     Expanded(
-                      child: SelectableText(
-                        file.path,
-                        style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                      ),
+                      child: SelectableText(file.path, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                     ),
                     IconAction(
                       icon: LucideIcons.copy,
                       tooltip: 'Copy log file path',
-                      onPressed: () => Clipboard.setData(ClipboardData(text: file.path)),
+                      onPressed: () => copyText(context, file.path, 'Log file path copied'),
                     ),
                   ],
                 ),
                 Text(switch ((_fileBytes, _fileCount)) {
                   (null, _) => 'Reading…',
                   (_, 0) => 'No log files.',
-                  (final bytes?, final count) => '${formatBytes(bytes)} in $count ${count == 1 ? 'file' : 'files'}',
+                  (final bytes?, final count) => '${formatBytes(bytes)} in ${plural(count, 'file')}',
                 }).xSmall().muted(),
                 // A disabled destructive button is drawn as a blank box, so
                 // the row only appears when there is something to delete.
@@ -275,8 +274,14 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GhostButton(size: ButtonSize.small, onPressed: _copyReport, child: const Text('Copy report')),
-              GhostButton(size: ButtonSize.small, onPressed: _saveReport, child: const Text('Save report…')),
+              Tooltip(
+                tooltip: (_) => const TooltipContainer(child: Text(_reportNote)),
+                child: GhostButton(size: ButtonSize.small, onPressed: _copyReport, child: const Text('Copy report')),
+              ),
+              Tooltip(
+                tooltip: (_) => const TooltipContainer(child: Text(_reportNote)),
+                child: GhostButton(size: ButtonSize.small, onPressed: _saveReport, child: const Text('Save report…')),
+              ),
             ],
           ),
           child: _LogList(entries: session, height: 360, emptyLabel: 'No log entries'),
@@ -326,6 +331,51 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
   }
 }
 
+/// One health check: its name, and its result in words beside a mark.
+class _CheckRow extends StatelessWidget {
+  const _CheckRow({required this.label, required this.result});
+  final String label;
+
+  /// 'ok', a problem in words, or null before the checks have run.
+  final String? result;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final (text, color, icon) = switch (result) {
+      null => ('Not checked', null, null),
+      'ok' => ('Passed', StatusColors.text(StatusColors.success, brightness), LucideIcons.circleCheck),
+      final problem => (problem, StatusColors.text(StatusColors.danger, brightness), LucideIcons.circleAlert),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: Text(label).small()),
+          const SizedBox(width: Space.md),
+          if (icon != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: 14, color: color),
+            ),
+            const SizedBox(width: Space.xs),
+          ],
+          Flexible(
+            child: color == null
+                ? Text(text, textAlign: TextAlign.end).small().muted()
+                : Text(
+                    text,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: color),
+                  ).small(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Log records in a small monospaced list, newest first.
 class _LogList extends StatelessWidget {
   const _LogList({required this.entries, required this.height, required this.emptyLabel, this.redactAgain = false});
@@ -354,11 +404,13 @@ class _LogList extends StatelessWidget {
                   redactAgain ? redact('$e') : '$e',
                   style: TextStyle(
                     fontFamily: monoFont,
-                    package: monoPackage,
-                    fontSize: 11,
+                    fontSize: TypeScale.chip,
+                    // Shades that stay legible as small text in both themes.
                     color: e.level >= Level.SEVERE
-                        ? theme.colorScheme.destructive
-                        : (e.level >= Level.WARNING ? StatusColors.staging : theme.colorScheme.mutedForeground),
+                        ? StatusColors.text(StatusColors.danger, theme.brightness)
+                        : (e.level >= Level.WARNING
+                              ? StatusColors.text(StatusColors.staging, theme.brightness)
+                              : theme.colorScheme.mutedForeground),
                   ),
                 );
               },

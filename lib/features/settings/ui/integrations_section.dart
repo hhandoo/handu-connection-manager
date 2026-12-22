@@ -10,6 +10,7 @@ import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/common.dart';
 import '../../cloud/ui/cloud_import_card.dart';
 import '../../launch/launch_links_card.dart';
+import 'settings_heading.dart';
 
 /// Settings → Integrations: where the programs the app can run are, and the
 /// features that use them.
@@ -49,23 +50,16 @@ class IntegrationsSection extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Integrations').large().semiBold(),
-              const Text(
-                'Programs installed on this computer that the app can run, each with your own sign-in. '
-                'The app stores no cloud keys and sends nothing anywhere itself.',
-              ).small().muted(),
-            ],
-          ),
+        const SettingsHeading(
+          'Integrations',
+          description:
+              'Programs on this computer that the app can run, each with your own sign-in. '
+              'The app stores no cloud keys and sends nothing anywhere itself.',
         ),
         SectionCard(
           title: 'Program paths',
           child: android
-              ? const Text('Android cannot run these programs.')
+              ? const Text('Android cannot run these programs.').small().muted()
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
@@ -142,7 +136,7 @@ class _PathFieldState extends State<_PathField> {
       autocorrect: false,
       enableSuggestions: false,
       placeholder: const Text('Found automatically'),
-      style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+      style: const TextStyle(fontFamily: monoFont, fontSize: 12),
       onSubmitted: (v) {
         if (v.trim() != widget.value) widget.onCommit(v);
       },

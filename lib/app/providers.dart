@@ -355,6 +355,14 @@ final effectiveConnectionProvider = Provider.family<ConnectionProfile?, String>(
   (ref, id) => ref.watch(effectiveConnectionsProvider).value?.where((c) => c.id == id).firstOrNull,
 );
 
+/// The environment of a saved connection as it is used (a group can give
+/// it); none for a quick connection (null id), while loading, or once
+/// deleted. Drives the environment rail on terminal tabs and panes.
+final connectionEnvironmentProvider = Provider.family<EnvironmentTag, String?>(
+  (ref, id) =>
+      id == null ? EnvironmentTag.none : ref.watch(effectiveConnectionProvider(id))?.environment ?? EnvironmentTag.none,
+);
+
 /// [list] with group settings applied; see [effectiveConnectionsProvider].
 List<ConnectionProfile> resolveConnections(
   List<ConnectionProfile> list, {

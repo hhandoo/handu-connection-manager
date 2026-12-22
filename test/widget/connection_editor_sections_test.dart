@@ -64,15 +64,17 @@ void main() {
 
   testApp('the editor shows its six sections in order', (tester) async {
     final env = await open(tester);
-    final tops = [for (final s in ProfileSection.values) tester.getTopLeft(find.text(s.title.toUpperCase())).dy];
+    // Section headings are in sentence case; "Login" is also a field's label.
+    Finder heading(ProfileSection s) => find.byWidgetPredicate((w) => w is FormSection && w.title == s.title);
+    final tops = [for (final s in ProfileSection.values) tester.getTopLeft(heading(s)).dy];
     expect(tops, orderedEquals([...tops]..sort()));
     // Each field sits under its section.
     double top(String label) =>
         tester.getTopLeft(find.byWidgetPredicate((w) => w is LabeledField && w.label == label)).dy;
-    double section(ProfileSection s) => tester.getTopLeft(find.text(s.title.toUpperCase())).dy;
+    double section(ProfileSection s) => tester.getTopLeft(heading(s)).dy;
     expect(top('Host'), lessThan(section(ProfileSection.login)));
     expect(top('Method'), greaterThan(section(ProfileSection.login)));
-    expect(top('Jump host (saved)'), greaterThan(section(ProfileSection.route)));
+    expect(top('Saved jump host'), greaterThan(section(ProfileSection.route)));
     expect(top('Startup command'), greaterThan(section(ProfileSection.session)));
     expect(top('Commands run without a terminal'), greaterThan(section(ProfileSection.safety)));
     expect(top('Custom fields'), greaterThan(section(ProfileSection.advanced)));

@@ -92,14 +92,9 @@ String _clock(DateTime t) {
 }
 
 /// What a server's system is, in one line: "Ubuntu 24.04 (Linux 6.8.0,
-/// x86_64) · 4 processors".
-String factsLine(HostFacts? f) {
-  if (f == null) return '';
-  return [
-    f.systemLabel,
-    if (f.cpuCount > 0) '${f.cpuCount} processor${f.cpuCount == 1 ? '' : 's'}',
-  ].where((s) => s.isNotEmpty).join(' · ');
-}
+/// x86_64)". The processor count is in the server's System section and on
+/// its load chart.
+String factsLine(HostFacts? f) => f?.systemLabel ?? '';
 
 /// The figures of one server over a span of time, ready for charts: from
 /// the live readings, or from saved history.
@@ -306,9 +301,7 @@ class MetricCharts extends StatelessWidget {
         end: d.end,
         minY: 0,
         format: (v) => v.toStringAsFixed(v >= 10 ? 0 : 2),
-        references: [
-          if (cpuCount > 0) ChartReference(cpuCount.toDouble(), '$cpuCount processor${cpuCount == 1 ? '' : 's'}'),
-        ],
+        references: [if (cpuCount > 0) ChartReference(cpuCount.toDouble(), plural(cpuCount, 'processor'))],
         maxGap: d.maxGap,
         semanticLabel: 'Load average over time',
         emptyLabel: emptyLabel,

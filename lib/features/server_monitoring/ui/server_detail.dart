@@ -4,12 +4,13 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/viz/chart_colors.dart';
-import '../../../shared/viz/stat_tile.dart';
+import '../../../shared/viz/sparkline.dart';
 import '../../../shared/viz/usage_bar.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/data_table.dart';
@@ -77,6 +78,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
     final phone = Layout.isPhone(context);
     final pad = phone ? Space.lg : Space.xl;
     final interval = Duration(seconds: settings.monitorIntervalSeconds);
+    final environment = ref.watch(connectionEnvironmentProvider(_id));
 
     if (profiles != null && profiles.every((p) => p.id != _id)) {
       return Column(
@@ -106,7 +108,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
       final history = ref.watch(monitorHistoryProvider((_id, _range)));
       final end = DateTime.now();
       data = MetricSeries.history(history.value ?? const [], start: end.subtract(_range.span), end: end);
-      historyError = history.hasError ? '${history.error}' : '';
+      historyError = history.hasError ? AppException.from(history.error!).message : '';
       historyLoading = history.isLoading && !history.hasValue;
     }
 
@@ -156,33 +158,15 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
         const SizedBox(height: Space.sm),
         ActionRow(
           actions: actions,
-          child: Row(
-            children: [
-              Flexible(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(profile?.name ?? 'Server', maxLines: 1, overflow: TextOverflow.ellipsis).large().semiBold(),
-                    Text(
-                      [
-                        if (profile != null) '${profile.username}@${profile.host}',
-                        if (s.facts != null) factsLine(s.facts),
-                      ].join(' · '),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ).xSmall().muted(),
-                  ],
-                ),
-              ),
-              const SizedBox(width: Space.md),
-              PhasePill(state: s),
-            ],
-          ),
+          child: _Heading(profile: profile, facts: s.facts, environment: environment, state: s),
         ),
         if (notice != null) ...[const SizedBox(height: Space.md), notice],
         if (r != null) ...[
-          const SizedBox(height: Space.lg),
-          _Tiles(state: s, phone: phone),
+          const SizedBox(height: Space.xl),
+          PageSection(
+            title: 'Current figures',
+            child: _Figures(state: s),
+          ),
           if (r.snapshot.problems.isNotEmpty) ...[
             const SizedBox(height: Space.md),
             NoticePanel(message: 'Some figures could not be read: ${r.snapshot.problems.join('; ')}.'),
@@ -195,48 +179,59 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
             ),
           ],
         ],
-        const SizedBox(height: Space.lg),
-        Wrap(
-          spacing: Space.xs,
-          runSpacing: Space.xs,
-          children: [
-            for (final r in MonitorRange.values)
-              r == _range
-                  ? Semantics(
-                      selected: true,
-                      child: SecondaryButton(size: ButtonSize.small, onPressed: () {}, child: Text(r.label)),
-                    )
-                  : GhostButton(
-                      size: ButtonSize.small,
-                      onPressed: () => setState(() => _range = r),
-                      child: Text(r.label),
+        const SizedBox(height: Space.xl),
+        PageSection(
+          title: 'Over time',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: Space.xs,
+                runSpacing: Space.xs,
+                children: [
+                  // One choice of several, drawn the same way as the transfer filter.
+                  for (final r in MonitorRange.values)
+                    Semantics(
+                      selected: r == _range,
+                      child: Toggle(
+                        value: r == _range,
+                        style: const ButtonStyle.ghost(size: ButtonSize.small),
+                        onChanged: (_) => setState(() => _range = r),
+                        child: Text(r.label),
+                      ),
                     ),
-          ],
-        ),
-        const SizedBox(height: Space.sm),
-        if (_range != MonitorRange.live)
-          Padding(
-            padding: const EdgeInsets.only(bottom: Space.sm),
-            child: Text(
-              historyError.isNotEmpty
-                  ? 'Saved figures could not be read: $historyError'
-                  : historyLoading
-                  ? 'Reading saved figures…'
-                  : 'Saved figures: one sample a minute while this server was monitored. '
-                        'Gaps are times nobody was watching.',
-            ).xSmall().muted(),
+                ],
+              ),
+              const SizedBox(height: Space.sm),
+              if (_range != MonitorRange.live)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: Space.sm),
+                  child: historyError.isNotEmpty
+                      ? Text(
+                          'Saved figures could not be read: $historyError',
+                          style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context)),
+                        )
+                      : Text(
+                          historyLoading
+                              ? 'Reading saved figures…'
+                              : 'Saved figures: one sample a minute while this server was monitored. '
+                                    'Gaps are times nobody was watching.',
+                        ).xSmall().muted(),
+                ),
+              MetricCharts(
+                data: data,
+                cpuCount: s.facts?.cpuCount ?? 0,
+                emptyLabel: _range == MonitorRange.live
+                    ? (s.phase == MonitorPhase.live ? 'Waiting for the next reading' : 'No readings yet')
+                    : 'No saved figures for this period',
+              ),
+            ],
           ),
-        MetricCharts(
-          data: data,
-          cpuCount: s.facts?.cpuCount ?? 0,
-          emptyLabel: _range == MonitorRange.live
-              ? (s.phase == MonitorPhase.live ? 'Waiting for the next reading' : 'No readings yet')
-              : 'No saved figures for this period',
         ),
         if (r != null) ...[
-          const SizedBox(height: Space.lg),
+          const SizedBox(height: Space.xl),
           _Resources(reading: r, facts: s.facts),
-          const SizedBox(height: Space.lg),
+          const SizedBox(height: Space.xl),
           _ProcessesSection(
             connectionId: _id,
             open: _processes,
@@ -296,83 +291,214 @@ class _BackBar extends StatelessWidget {
   );
 }
 
-/// The figures now, each with its recent course.
-class _Tiles extends StatelessWidget {
-  const _Tiles({required this.state, required this.phone});
+/// The server's name with its environment and the state of its monitor,
+/// its address and what it runs, with its environment rail along the
+/// leading edge.
+class _Heading extends StatelessWidget {
+  const _Heading({required this.profile, required this.facts, required this.environment, required this.state});
+  final ConnectionProfile? profile;
+  final HostFacts? facts;
+  final EnvironmentTag environment;
   final MonitorState state;
-  final bool phone;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final p = profile;
+    final system = factsLine(facts);
+    final name = Text(
+      p?.name ?? 'Server',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+    );
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          EnvironmentRail(environment: environment),
+          const SizedBox(width: Space.md),
+          Flexible(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // The monitor's state sits with the name it belongs to.
+                TitleWithPills(
+                  title: name,
+                  pills: [
+                    if (environment != EnvironmentTag.none)
+                      Pill(label: environment.label, color: AppTheme.environmentColor(environment.name)),
+                    PhasePill(state: state),
+                  ],
+                ),
+                if (p != null)
+                  Text(
+                    '${p.username}@${p.host}${p.port == 22 ? '' : ':${p.port}'}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+                  ),
+                if (system.isNotEmpty) Text(system, maxLines: 2, overflow: TextOverflow.ellipsis).xSmall().muted(),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// One current figure: its label, the value in tabular digits, and its
+/// recent course.
+typedef _Figure = ({String label, String value, String? detail, List<double?>? trend, double? min, double? max});
+
+/// The figures now, as rows of label and value with their recent course:
+/// two columns of rows on a wide screen, one on a narrow one.
+class _Figures extends StatelessWidget {
+  const _Figures({required this.state});
+  final MonitorState state;
 
   @override
   Widget build(BuildContext context) {
     final r = state.latest!;
     final recent = state.recent;
     final memory = r.memory;
-    final width = phone ? (MediaQuery.sizeOf(context).width - Space.lg * 2 - Space.md) / 2 - 0.5 : 176.0;
-    return Wrap(
-      spacing: Space.md,
-      runSpacing: Space.md,
-      children: [
-        StatTile(
-          width: width,
-          icon: LucideIcons.cpu,
-          label: 'CPU',
-          value: r.cpuPercent == null ? '—' : formatPercent(r.cpuPercent!),
-          trend: [for (final x in recent) x.cpuPercent],
-          trendMin: 0,
-          trendMax: 100,
+    final figures = <_Figure>[
+      (
+        label: 'CPU',
+        value: r.cpuPercent == null ? '—' : formatPercent(r.cpuPercent!),
+        detail: null,
+        trend: [for (final x in recent) x.cpuPercent],
+        min: 0,
+        max: 100,
+      ),
+      (
+        label: 'Memory',
+        value: memory == null ? '—' : formatBytes(memory.used),
+        detail: memory?.usedPercent == null ? null : formatPercent(memory!.usedPercent!),
+        trend: [for (final x in recent) x.memory?.usedPercent],
+        min: 0,
+        max: 100,
+      ),
+      if (memory != null && memory.swapTotal > 0)
+        (
+          label: 'Swap',
+          value: formatBytes(memory.swapUsed),
+          detail: formatPercent(memory.swapPercent ?? 0),
+          trend: [for (final x in recent) x.memory?.swapPercent],
+          min: 0,
+          max: 100,
         ),
-        StatTile(
-          width: width,
-          icon: LucideIcons.memoryStick,
-          label: memory?.usedPercent == null ? 'Memory' : 'Memory · ${formatPercent(memory!.usedPercent!)}',
-          value: memory == null ? '—' : formatBytes(memory.used),
-          trend: [for (final x in recent) x.memory?.usedPercent],
-          trendMin: 0,
-          trendMax: 100,
-        ),
-        if (memory != null && memory.swapTotal > 0)
-          StatTile(
-            width: width,
-            icon: LucideIcons.layers,
-            label: 'Swap · ${formatPercent(memory.swapPercent ?? 0)}',
-            value: formatBytes(memory.swapUsed),
-            trend: [for (final x in recent) x.memory?.swapPercent],
-            trendMin: 0,
-            trendMax: 100,
-          ),
-        StatTile(
-          width: width,
-          icon: LucideIcons.gauge,
-          label: 'Load (1 min)',
-          value: r.load == null ? '—' : r.load!.one.toStringAsFixed(2),
-          trend: [for (final x in recent) x.load?.one],
-          trendMin: 0,
-        ),
-        StatTile(
-          width: width,
-          icon: LucideIcons.arrowDown,
-          label: 'Received',
-          value: r.rxPerSecond == null ? '—' : formatRate(r.rxPerSecond!),
-          trend: [for (final x in recent) x.rxPerSecond],
-          trendMin: 0,
-        ),
-        StatTile(
-          width: width,
-          icon: LucideIcons.arrowUp,
-          label: 'Sent',
-          value: r.txPerSecond == null ? '—' : formatRate(r.txPerSecond!),
-          trend: [for (final x in recent) x.txPerSecond],
-          trendMin: 0,
-        ),
-        if (r.uptime != null)
-          StatTile(width: width, icon: LucideIcons.timer, label: 'Up for', value: _uptime(r.uptime!)),
-      ],
+      (
+        label: 'Load (1 min)',
+        value: r.load == null ? '—' : r.load!.one.toStringAsFixed(2),
+        detail: null,
+        trend: [for (final x in recent) x.load?.one],
+        min: 0,
+        max: null,
+      ),
+      (
+        label: 'Received',
+        value: r.rxPerSecond == null ? '—' : formatRate(r.rxPerSecond!),
+        detail: null,
+        trend: [for (final x in recent) x.rxPerSecond],
+        min: 0,
+        max: null,
+      ),
+      (
+        label: 'Sent',
+        value: r.txPerSecond == null ? '—' : formatRate(r.txPerSecond!),
+        detail: null,
+        trend: [for (final x in recent) x.txPerSecond],
+        min: 0,
+        max: null,
+      ),
+      if (r.uptime != null)
+        (label: 'Up for', value: _uptime(r.uptime!), detail: null, trend: null, min: null, max: null),
+    ];
+    return LayoutBuilder(
+      builder: (context, c) {
+        if (c.maxWidth < 720) {
+          return Column(children: [for (final f in figures) _FigureRow(figure: f)]);
+        }
+        final half = (figures.length + 1) ~/ 2;
+        Widget column(Iterable<_Figure> list) => Column(children: [for (final f in list) _FigureRow(figure: f)]);
+        return Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(child: column(figures.take(half))),
+            const SizedBox(width: Space.xl),
+            Expanded(child: column(figures.skip(half))),
+          ],
+        );
+      },
     );
   }
 
   static String _uptime(Duration d) {
     if (d.inDays >= 1) return '${d.inDays} d ${d.inHours.remainder(24)} h';
     return formatDuration(d);
+  }
+}
+
+class _FigureRow extends StatelessWidget {
+  const _FigureRow({required this.figure});
+  final _Figure figure;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final f = figure;
+    final trend = f.trend;
+    return MergeSemantics(
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: Space.xs + 2),
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: cs.border.withValues(alpha: 0.6))),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: 100,
+              child: Text(
+                f.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: TypeScale.body, color: cs.mutedForeground),
+              ),
+            ),
+            SizedBox(
+              width: 128,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: f.value,
+                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                    ),
+                    if (f.detail != null)
+                      TextSpan(
+                        text: '  ${f.detail}',
+                        style: TextStyle(fontSize: 12, color: cs.mutedForeground),
+                      ),
+                  ],
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(fontFeatures: [FontFeature.tabularFigures()]),
+              ),
+            ),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: trend == null
+                  ? const SizedBox(height: 20)
+                  : Sparkline(values: trend, min: f.min, max: f.max, height: 20),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 
@@ -399,7 +525,7 @@ class _ResourcesState extends State<_Resources> {
     ];
     final hidden = all.length - all.where((f) => !f.isPseudo).length;
 
-    final diskCard = SectionCard(
+    final diskCard = PageSection(
       title: 'Disks',
       trailing: hidden == 0
           ? null
@@ -416,15 +542,15 @@ class _ResourcesState extends State<_Resources> {
                 for (final f in disks) ...[
                   UsageBar(
                     label: printable(f.mountPoint),
+                    monoLabel: true,
                     fraction: f.usedPercent == null ? null : f.usedPercent! / 100,
-                    detail: [
-                      '${formatBytes(f.usedBytes)} used, ${formatBytes(f.availableBytes)} free',
-                      if (f.type.isNotEmpty) printable(f.type),
-                    ].join(' · '),
+                    detail:
+                        '${formatBytes(f.usedBytes)} used, ${formatBytes(f.availableBytes)} free'
+                        '${f.type.isEmpty ? '' : ' (${printable(f.type)})'}',
                   ),
                   if ((f.inodesPercent ?? 0) >= 80)
                     UsageBar(
-                      label: 'inodes',
+                      label: 'Inodes',
                       fraction: f.inodesPercent! / 100,
                       detail: '${f.inodesUsed} of ${f.inodes}',
                     ),
@@ -438,7 +564,7 @@ class _ResourcesState extends State<_Resources> {
       for (final i in r.interfaces)
         if (i.name != 'lo') i,
     ]..sort((a, b) => (b.rxPerSecond + b.txPerSecond).compareTo(a.rxPerSecond + a.txPerSecond));
-    final netCard = SectionCard(
+    final netCard = PageSection(
       title: 'Network interfaces',
       child: interfaces.isEmpty
           ? Text(r.snapshot.network.isEmpty ? 'No interfaces reported.' : 'Rates appear after the next reading.')
@@ -455,11 +581,16 @@ class _ResourcesState extends State<_Resources> {
                         Row(
                           children: [
                             Expanded(
-                              child: Text(printable(i.name), maxLines: 1, overflow: TextOverflow.ellipsis).small(),
+                              child: Text(
+                                printable(i.name),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
+                              ),
                             ),
-                            _rate('↓', i.rxPerSecond),
+                            _rate(context, received: true, i.rxPerSecond),
                             const SizedBox(width: Space.md),
-                            _rate('↑', i.txPerSecond),
+                            _rate(context, received: false, i.txPerSecond),
                           ],
                         ),
                         if (_faults(r, i.name) case final faults?) Text(faults).xSmall().muted(),
@@ -478,7 +609,7 @@ class _ResourcesState extends State<_Resources> {
     final temps = [...r.temperatures]..sort((a, b) => b.celsius.compareTo(a.celsius));
     final tempCard = temps.isEmpty
         ? null
-        : SectionCard(
+        : PageSection(
             title: 'Temperatures',
             child: Column(
               children: [
@@ -495,13 +626,23 @@ class _ResourcesState extends State<_Resources> {
                           ).small(),
                         ),
                         if (t.celsius >= 85)
-                          const Padding(
-                            padding: EdgeInsets.only(right: Space.xs),
-                            child: Icon(LucideIcons.triangleAlert, size: 13, color: StatusColors.warning),
+                          Padding(
+                            padding: const EdgeInsets.only(right: Space.xs),
+                            child: Semantics(
+                              label: 'Hot',
+                              child: Icon(
+                                LucideIcons.triangleAlert,
+                                size: 13,
+                                color: StatusColors.text(StatusColors.warning, Theme.of(context).brightness),
+                              ),
+                            ),
                           ),
                         Text(
                           '${t.celsius.toStringAsFixed(0)} °C',
-                          style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
+                          style: const TextStyle(
+                            fontSize: TypeScale.body,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ],
                     ),
@@ -515,11 +656,11 @@ class _ResourcesState extends State<_Resources> {
             ),
           );
 
-    final systemCard = _systemCard(r, widget.facts);
+    final systemCard = _systemCard(context, r, widget.facts);
     final cores = r.corePercents;
     final coresCard = cores.isEmpty
         ? null
-        : SectionCard(
+        : PageSection(
             title: 'Processors',
             child: Wrap(
               spacing: Space.sm,
@@ -535,7 +676,7 @@ class _ResourcesState extends State<_Resources> {
         Widget column(List<Widget> cards) => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            for (final (i, w) in cards.indexed) ...[if (i > 0) const SizedBox(height: Space.lg), w],
+            for (final (i, w) in cards.indexed) ...[if (i > 0) const SizedBox(height: Space.xl), w],
           ],
         );
         if (c.maxWidth < 900) return column([...left, ...right]);
@@ -543,7 +684,7 @@ class _ResourcesState extends State<_Resources> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Expanded(child: column(left)),
-            const SizedBox(width: Space.lg),
+            const SizedBox(width: Space.xl),
             Expanded(child: column(right)),
           ],
         );
@@ -552,44 +693,46 @@ class _ResourcesState extends State<_Resources> {
   }
 
   /// What the server is: names, system, processor, memory, hardware.
-  static Widget _systemCard(ServerReading r, HostFacts? f) {
+  static Widget _systemCard(BuildContext context, ServerReading r, HostFacts? f) {
     final memory = r.memory;
     final uptime = r.uptime;
-    final rows = <(String, String)>[
-      if (f != null && f.hostname.isNotEmpty) ('Host name', f.hostname),
-      if (f != null && f.systemLabel.isNotEmpty) ('Operating system', f.systemLabel),
-      if (f != null && (f.cpuModel.isNotEmpty || f.cpuCount > 0))
-        (
-          'Processor',
-          [
-            if (f.cpuModel.isNotEmpty) f.cpuModel,
-            if (f.cpuCount > 0) '${f.cpuCount} processor${f.cpuCount == 1 ? '' : 's'}',
-          ].join(' · '),
-        ),
-      if (memory != null)
-        (
-          'Memory',
-          [formatBytes(memory.total), if (memory.swapTotal > 0) '${formatBytes(memory.swapTotal)} swap'].join(' · '),
-        ),
-      if (f != null && f.hardwareLabel.isNotEmpty) ('Hardware', f.hardwareLabel),
-      if (f != null && f.biosVersion.isNotEmpty) ('Firmware', f.biosVersion),
-      if (uptime != null) ('Running since', formatDateTime(r.at.subtract(uptime))),
+    // (label, value, set in the mono face)
+    final rows = <(String, String, bool)>[
+      if (f != null && f.hostname.isNotEmpty) ('Host name', f.hostname, true),
+      if (f != null && f.systemLabel.isNotEmpty) ('Operating system', f.systemLabel, false),
+      if (f != null && f.cpuModel.isNotEmpty) ('Processor', f.cpuModel, false),
+      if (f != null && f.cpuCount > 0) ('Logical processors', '${f.cpuCount}', false),
+      if (memory != null) ('Memory', formatBytes(memory.total), false),
+      if (memory != null && memory.swapTotal > 0) ('Swap', formatBytes(memory.swapTotal), false),
+      if (f != null && f.hardwareLabel.isNotEmpty) ('Hardware', f.hardwareLabel, false),
+      if (f != null && f.biosVersion.isNotEmpty) ('Firmware', f.biosVersion, false),
+      if (uptime != null) ('Running since', formatDateTime(r.at.subtract(uptime)), false),
     ];
-    return SectionCard(
+    return PageSection(
       title: 'System',
       child: rows.isEmpty
           ? const Text('Nothing reported yet.').small().muted()
           : w.Table(
               columnWidths: const {0: w.IntrinsicColumnWidth(), 1: w.FlexColumnWidth()},
               children: [
-                for (final (label, value) in rows)
+                for (final (label, value, mono) in rows)
                   w.TableRow(
                     children: [
                       Padding(
-                        padding: const EdgeInsets.only(top: 3, bottom: 3, right: Space.lg),
+                        padding: const EdgeInsets.only(top: Space.xs, bottom: Space.xs, right: Space.lg),
                         child: Text(label).small().muted(),
                       ),
-                      Padding(padding: const EdgeInsets.symmetric(vertical: 3), child: Text(printable(value)).small()),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: Space.xs),
+                        child: Text(
+                          printable(value),
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontFamily: mono ? monoFont : null,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
               ],
@@ -611,12 +754,29 @@ class _ResourcesState extends State<_Resources> {
     return '${parts.join(', ')} since it came up';
   }
 
-  static Widget _rate(String arrow, double v) => SizedBox(
-    width: 96,
-    child: Text(
-      '$arrow ${formatRate(v)}',
-      textAlign: TextAlign.right,
-      style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
+  /// A rate with an arrow for its direction, which a screen reader hears
+  /// as a word.
+  static Widget _rate(BuildContext context, double v, {required bool received}) => Semantics(
+    label: received ? 'Received' : 'Sent',
+    value: formatRate(v),
+    excludeSemantics: true,
+    child: SizedBox(
+      width: 104,
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          Icon(
+            received ? LucideIcons.arrowDown : LucideIcons.arrowUp,
+            size: 12,
+            color: Theme.of(context).colorScheme.mutedForeground,
+          ),
+          const SizedBox(width: Space.xs),
+          Text(
+            formatRate(v),
+            style: const TextStyle(fontSize: TypeScale.body, fontFeatures: [FontFeature.tabularFigures()]),
+          ),
+        ],
+      ),
     ),
   );
 }
@@ -718,7 +878,7 @@ class _ProcessesSectionState extends State<_ProcessesSection> {
   Widget build(BuildContext context) {
     final all = widget.reading.processes;
     final open = widget.open;
-    return SectionCard(
+    return PageSection(
       title: 'Processes',
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
@@ -733,7 +893,7 @@ class _ProcessesSectionState extends State<_ProcessesSection> {
           OutlineButton(
             size: ButtonSize.small,
             onPressed: () => widget.onToggle(!open),
-            child: Text(open ? 'Hide' : 'Show processes'),
+            child: Text(open ? 'Hide processes' : 'Show processes'),
           ),
         ],
       ),
@@ -763,6 +923,12 @@ class _ProcessesSectionState extends State<_ProcessesSection> {
     final name = DataTableColumn<ProcessUsage>(
       label: 'Name',
       text: (p) => printable(p.process.name),
+      cell: (context, p) => Text(
+        printable(p.process.name),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
+      ),
       sortBy: (p) => p.process.name,
       flex: 2,
     );

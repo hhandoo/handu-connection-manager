@@ -2,7 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 
-/// The fonts shipped with the app (Geist and the icon fonts from
+/// The fonts shipped with the app (IBM Plex, bundled by the app itself;
+/// Geist and the icon fonts from
 /// shadcn_flutter, Material Icons from Flutter) have licences that must go
 /// with every copy. Flutter collects only each package's root LICENSE, so
 /// these are listed under `flutter: licenses:` and end up in the app's
@@ -42,6 +43,8 @@ void main() {
       }
     }
     final all = texts.toString();
+    expect(names, containsAll(['IBM Plex Sans font', 'IBM Plex Mono font']));
+    expect(all, contains('IBM Corp'));
     expect(names, containsAll(['Geist font', 'Geist Mono font']));
     expect(all, contains('SIL Open Font License'));
     expect(all, contains('Vercel'));

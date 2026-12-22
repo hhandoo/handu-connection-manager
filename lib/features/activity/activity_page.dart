@@ -1,10 +1,10 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/security/private_files.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
@@ -119,7 +119,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
       context,
       (ctx) => AppDialog(
         title: 'Export activity',
-        subtitle: '${events.length} event${events.length == 1 ? '' : 's'} as shown',
+        subtitle: '${plural(events.length, 'event')} as shown',
         icon: LucideIcons.fileDown,
         actions: [
           OutlineButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
@@ -176,8 +176,8 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
         PageHeader(
           title: 'Activity',
           subtitle: recording
-              ? 'What was done from this computer. Kept here for $retention days; never sent anywhere.'
-              : 'Recording is turned off in Settings → Backup & data.',
+              ? 'What was done from this computer. Kept here for ${plural(retention, 'day')}; never sent anywhere.'
+              : 'Recording is turned off. Turn it on in Settings, under Backup and data.',
           actions: [
             OutlineButton(
               size: ButtonSize.small,
@@ -188,8 +188,8 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
             OutlineButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.trash2, size: 14),
-              onPressed: _clear,
-              child: const Text('Clear'),
+              onPressed: events.isEmpty && !filtered ? null : _clear,
+              child: const Text('Clear history…'),
             ),
           ],
         ),
@@ -244,16 +244,23 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
         ),
         Expanded(
           child: switch (async) {
-            AsyncError(:final error) => Padding(
+            // Errors first: while Riverpod retries a failed read the state is
+            // also "loading", which would otherwise keep the skeleton up.
+            _ when async.hasError => Padding(
               padding: const EdgeInsets.all(Space.xl),
-              child: ErrorPanel(message: 'Could not read the activity history.', hint: '$error'),
+              // The cause goes through AppException, which redacts secrets.
+              child: ErrorPanel(
+                message: 'Could not read the activity history.',
+                hint: _cause(async.error!),
+                onRetry: () => ref.invalidate(activityEventsProvider(filter)),
+              ),
             ),
             _ when async.isLoading && events.isEmpty => const SkeletonList(),
             _ when events.isEmpty => EmptyState(
               icon: LucideIcons.history,
               title: filtered ? 'Nothing matches' : 'No activity yet',
               message: !recording
-                  ? 'Recording is turned off.'
+                  ? 'Nothing new is listed while recording is off.'
                   : filtered
                   ? 'Try a longer time range or fewer filters.'
                   : 'Connections, transfers and changes you make are listed here.',
@@ -305,29 +312,42 @@ class _EventRow extends StatelessWidget {
         onPressed: () => showActivityDetails(context, e, serverName: serverName),
         mouseCursor: const WidgetStatePropertyAll(SystemMouseCursors.click),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
+          padding: const EdgeInsets.symmetric(vertical: Space.md),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
           ),
           child: Row(
             children: [
-              Icon(activityIcon(e.category), size: 15, color: color),
+              // The category is in the icon, and in its tooltip and the row's label.
+              Tooltip(
+                tooltip: (_) => TooltipContainer(child: Text(e.category.label)),
+                child: Icon(activityIcon(e.category), size: 15, color: color),
+              ),
               const SizedBox(width: Space.md),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(e.summary, maxLines: 2, overflow: TextOverflow.ellipsis).small(),
-                    Text(
-                      [
-                        e.category.label,
-                        ?serverName,
-                        if (e.target.isNotEmpty && e.target != serverName) e.target,
-                        if (e.duration != null) formatDuration(e.duration!),
-                      ].join(' · '),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ).xSmall().muted(),
+                    const SizedBox(height: Space.xxs),
+                    Wrap(
+                      spacing: Space.md,
+                      children: [
+                        if (serverName != null) Text(serverName!, overflow: TextOverflow.ellipsis).xSmall().muted(),
+                        if (e.target.isNotEmpty && e.target != serverName)
+                          Text(
+                            e.target,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontFamily: monoFont,
+                              fontSize: 12,
+                              color: theme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                        if (e.duration != null) Text(formatDuration(e.duration!)).xSmall().muted(),
+                      ],
+                    ),
                   ],
                 ),
               ),
@@ -335,7 +355,7 @@ class _EventRow extends StatelessWidget {
               if (e.outcome != ActivityOutcome.success && e.outcome != ActivityOutcome.info)
                 Padding(
                   padding: const EdgeInsets.only(right: Space.sm),
-                  child: Pill(label: e.outcome.label.toLowerCase(), color: color),
+                  child: Pill(label: e.outcome.label, color: color),
                 ),
               Tooltip(
                 tooltip: (_) => TooltipContainer(child: Text(formatDateTime(e.at))),
@@ -370,7 +390,7 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
       width: 560,
       actions: [
         OutlineButton(
-          onPressed: () => Clipboard.setData(ClipboardData(text: text)),
+          onPressed: () => copyText(ctx, text, 'Event details copied'),
           leading: const Icon(LucideIcons.copy, size: 14),
           child: const Text('Copy'),
         ),
@@ -386,7 +406,9 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(width: 110, child: Text(k).xSmall().muted()),
-                  Expanded(child: SelectableText(v, style: const TextStyle(fontSize: 12.5))),
+                  Expanded(
+                    child: SelectableText(v, style: const TextStyle(fontSize: TypeScale.body)),
+                  ),
                 ],
               ),
             ),
@@ -394,4 +416,10 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
       ),
     ),
   );
+}
+
+/// A failed read's cause, redacted, with its hint when there is one.
+String _cause(Object error) {
+  final e = AppException.from(error);
+  return e.hint == null ? e.message : '${e.message} ${e.hint}';
 }

@@ -13,7 +13,12 @@ It reads only local files (Python 3 standard library, no network):
 - .dart_tool/package_config.json, to find each package's licence file (for a path dependency
   kept in this repository, such as one under packages/, its own LICENSE and NOTICE);
 - the Flutter SDK, for the engine's notices and the Material Icons licence;
-- the Gradle files of the app and of its Android plugins, for the Android libraries.
+- the Gradle files of the app and of its Android plugins, for the Android libraries;
+- packaging/linux/appimage-runtime/, the licence files of the AppImage runtime and the libraries
+  linked into it, copied unmodified from their projects.
+
+It also writes assets/licenses/other_components.txt, the same Part 2 texts for the app's own
+licence page, and --check checks both files.
 
 It stops on a licence it does not recognise, so a new dependency gets a human look.
 test/unit/licence_files_test.dart fails when the file no longer matches pubspec.lock.
@@ -30,6 +35,21 @@ from urllib.request import url2pathname
 
 ROOT = Path(__file__).resolve().parent.parent
 OUTPUT = ROOT / 'THIRD_PARTY_NOTICES.txt'
+# The Part 2 texts the app shows under Settings > About > Open-source licenses.
+# Flutter collects only each package's root LICENSE, so without this file the
+# Android app, which has no THIRD_PARTY_NOTICES.txt beside it, would not carry
+# them. Listed under `flutter: licenses:` in pubspec.yaml.
+APP_OUTPUT = ROOT / 'assets' / 'licenses' / 'other_components.txt'
+# Part 2 components whose licence pubspec.yaml already registers with a file of its own.
+REGISTERED_ELSEWHERE = {
+    'IBM Plex Sans and IBM Plex Mono fonts',
+    'Geist and Geist Mono fonts',
+    'Lucide icons (LucideIcons font)',
+    'Bootstrap Icons (BootstrapIcons font)',
+    'Radix Icons (RadixIcons font)',
+    'Material Icons font',
+}
+APPIMAGE = ROOT / 'packaging' / 'linux' / 'appimage-runtime'
 RULE = '=' * 80
 PART_RULE = '#' * 80
 
@@ -340,6 +360,19 @@ def other_components(runtime, nodes, dirs, lock, sdk_root, flutter_version, lice
     blocks = [
         block(
             'Component',
+            'IBM Plex Sans and IBM Plex Mono fonts',
+            'OFL-1.1',
+            'https://github.com/IBM/plex',
+            wrap(
+                'The interface and monospace fonts, bundled by the app (assets/fonts): IBM Plex Sans regular, '
+                'italic, medium, semibold and bold, and IBM Plex Mono regular, medium, semibold and bold. They are '
+                'IBM\'s own TrueType files from IBM Plex release v6.4.0 (TrueType.zip at '
+                'https://github.com/IBM/plex/releases/tag/v6.4.0), unmodified. This is the license.txt beside them.'
+            ),
+            required(ROOT / 'assets' / 'licenses' / 'ibm_plex.txt').split('\n\n', 1)[1],
+        ),
+        block(
+            'Component',
             'Geist and Geist Mono fonts',
             'OFL-1.1',
             'https://github.com/vercel/geist-font',
@@ -452,9 +485,91 @@ def other_components(runtime, nodes, dirs, lock, sdk_root, flutter_version, lice
                 'handuLINK licence.'
             ),
         ),
+        block(
+            'Component',
+            f'Code vendored in {shadcn_name}: email_validator',
+            'MIT',
+            'https://github.com/fredeil/email-validator.dart',
+            wrap(
+                f'{shadcn_name} includes a copy of the email_validator package (lib/src/vendor/email_validator). '
+                'This is its licence file there.'
+            ),
+            required(shadcn / 'lib' / 'src' / 'vendor' / 'email_validator' / 'LICENSE'),
+        ),
+        block(
+            'Component',
+            f'Code vendored in {shadcn_name}: phonecodes',
+            'BSD-3-Clause',
+            'https://pub.dev/packages/phonecodes',
+            wrap(
+                f'{shadcn_name} includes a copy of the phonecodes package (lib/src/vendor/phonecodes). This is its '
+                'licence file there.'
+            ),
+            required(shadcn / 'lib' / 'src' / 'vendor' / 'phonecodes' / 'LICENSE'),
+        ),
         android_block(runtime, dirs, lock, sdk_root, flutter_version, apache_text),
+        appimage_block(required),
     ]
     return blocks
+
+
+def appimage_block(required):
+    libraries = [
+        ('The runtime', 'MIT', 'runtime-LICENSE'),
+        ('libfuse 3.15.0', 'LGPL-2.1 (the library; the licence file says which files)', 'libfuse-LICENSE'),
+        ('libfuse 3.15.0: GNU Lesser General Public License 2.1', None, 'libfuse-LGPL2.txt'),
+        ('squashfuse 0.5.2', 'BSD-2-Clause', 'squashfuse-LICENSE'),
+        ('zstd', 'BSD-3-Clause', 'zstd-LICENSE'),
+        ('zlib', 'Zlib', 'zlib-LICENSE'),
+        ('musl libc', 'MIT', 'musl-COPYRIGHT'),
+    ]
+    texts = []
+    for name, licence, file in libraries:
+        head = f'--- {name}' + (f' ({licence})' if licence else '') + ' ---'
+        texts.append(f'{head}\n\n{required(APPIMAGE / file).strip()}')
+    return block(
+        'Component',
+        'AppImage runtime (Linux .AppImage only)',
+        'MIT AND LGPL-2.1-only AND BSD-2-Clause AND BSD-3-Clause AND Zlib',
+        'https://github.com/AppImage/type2-runtime',
+        wrap(
+            'Every .AppImage of handuLINK begins with the AppImage runtime, the program that mounts the image and '
+            'starts the app: release 20251108 of AppImage/type2-runtime (commit '
+            'dd6cebedcbddde9c82f89b011e8e1d40b6e43868), used unmodified (tool/fetch_appimage_tools.sh). It is '
+            'statically linked with libfuse 3.15.0, squashfuse 0.5.2, zstd, zlib and musl libc. The other '
+            'packages (.deb, .rpm, .tar.gz) and the other systems do not contain it.'
+        ),
+        wrap(
+            'libfuse is under the GNU Lesser General Public License 2.1, and the runtime applies a patch to it '
+            '(patches/libfuse/mount.c.diff in the runtime\'s source). The complete source code of the runtime and '
+            'of that libfuse is published with every release that has an .AppImage, as '
+            'handu-link-<version>-appimage-runtime-source.tar.gz (made by tool/appimage_runtime_source.sh), and '
+            'its README says how to rebuild and relink the runtime. It is also at '
+            'https://github.com/AppImage/type2-runtime/tree/dd6cebedcbddde9c82f89b011e8e1d40b6e43868 and '
+            'https://github.com/libfuse/libfuse/releases/tag/fuse-3.15.0.'
+        ),
+        'The licence files of the runtime and of each library follow, copied from their projects.',
+        '\n\n'.join(texts),
+    )
+
+
+def app_licences(part2, notice):
+    """assets/licenses/other_components.txt: Flutter's licence format, blocks of names, a blank line, then text."""
+    entries = [f'{notice_name()}\n\n{notice.strip()}']
+    for text in part2:
+        lines = text.split('\n')
+        title = lines[1].split(': ', 1)[1]
+        if title in REGISTERED_ELSEWHERE:
+            continue
+        end = lines.index(RULE, 1)
+        details = '\n'.join(lines[2:end])
+        body = '\n'.join(lines[end + 1 :]).strip()
+        entries.append(f'{title}\n\n{details}\n\n{body}')
+    return f'\n{"-" * 80}\n'.join(entries) + '\n'
+
+
+def notice_name():
+    return 'handuLINK NOTICE file'
 
 
 def generate():
@@ -498,7 +613,7 @@ def generate():
             'also shows the notices of its Dart and Flutter packages and of the Flutter engine under:'
         ),
         '',
-        '    Settings > About > Open-source licences',
+        '    Settings > About > Open-source licenses',
         '',
         wrap(
             'This file is generated by tool/third_party_notices.py from pubspec.lock. Do not edit it by hand. After '
@@ -523,7 +638,8 @@ def generate():
     out += ['']
     out += [
         wrap(
-            'No package is under the GPL, LGPL or AGPL.'
+            'No Dart package is under the GPL, LGPL or AGPL. The .AppImage alone also contains libfuse, under the '
+            'LGPL-2.1, in its AppImage runtime: Part 2 has its licence and says where its source code is.'
             + (
                 f' Under the file-level copyleft MPL-2.0: {", ".join(copyleft)}, used unmodified; Part 2 says where '
                 'the source code is.'
@@ -541,7 +657,8 @@ def generate():
         notice = notice and f'NOTICE file of {name}:\n\n{notice}'
         out.append(block('Package', f'{name} {version}', licences[name], source, notice, text))
     out += ['', PART_RULE, 'Part 2. Other components', PART_RULE, '']
-    out += other_components(runtime, nodes, dirs, lock, sdk_root, flutter_version, licences, apache_text)
+    part2 = other_components(runtime, nodes, dirs, lock, sdk_root, flutter_version, licences, apache_text)
+    out += part2
     out += ['', PART_RULE, 'Part 3. The Flutter engine', PART_RULE, '']
     version, source, text, _ = entries['sky_engine']
     out.append(
@@ -558,23 +675,25 @@ def generate():
             text,
         )
     )
-    return '\n'.join(out)
+    return '\n'.join(out), app_licences(part2, read_text(ROOT / 'NOTICE'))
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     parser.add_argument('--check', action='store_true', help='exit 1 if THIRD_PARTY_NOTICES.txt is out of date')
     args = parser.parse_args()
-    text = generate()
+    outputs = dict(zip((OUTPUT, APP_OUTPUT), generate()))
     if args.check:
-        current = OUTPUT.read_text(encoding='utf-8').replace('\r\n', '\n') if OUTPUT.exists() else ''
-        if current != text:
-            fail('THIRD_PARTY_NOTICES.txt is out of date; run python3 tool/third_party_notices.py')
-        print('THIRD_PARTY_NOTICES.txt is up to date.')
+        for path, text in outputs.items():
+            current = path.read_text(encoding='utf-8').replace('\r\n', '\n') if path.exists() else ''
+            if current != text:
+                fail(f'{path.relative_to(ROOT)} is out of date; run python3 tool/third_party_notices.py')
+        print('THIRD_PARTY_NOTICES.txt and the app\'s licence file are up to date.')
         return
-    with open(OUTPUT, 'w', encoding='utf-8', newline='\n') as f:
-        f.write(text)
-    print(f'Wrote {OUTPUT.relative_to(ROOT)} ({len(text) // 1024} KB).')
+    for path, text in outputs.items():
+        with open(path, 'w', encoding='utf-8', newline='\n') as f:
+            f.write(text)
+        print(f'Wrote {path.relative_to(ROOT)} ({len(text) // 1024} KB).')
 
 
 if __name__ == '__main__':

@@ -153,7 +153,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
           size: ButtonSize.small,
           leading: const Icon(LucideIcons.plus, size: 14),
           onPressed: () => showConnectionEditor(context, ref, groupId: _groupId),
-          child: const Text('New'),
+          child: const Text('New SSH connection'),
         ),
       ],
     );
@@ -167,7 +167,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
     final filters = [
       if (tags.isNotEmpty) ...[
         SizedBox(
-          width: 140,
+          width: 150,
           child: AppSelect<String?>(
             value: _tag,
             options: [null, ...tags],
@@ -178,11 +178,13 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
         const SizedBox(width: Space.sm),
       ],
       SizedBox(
-        width: 150,
+        width: 170,
         child: AppSelect<EnvironmentTag?>(
           value: _env,
           options: [null, ...EnvironmentTag.values.where((e) => e != EnvironmentTag.none)],
-          label: (e) => e == null ? 'Any environment' : e.label,
+          label: (e) => e == null ? 'All environments' : e.label,
+          icon: (e) =>
+              e == null ? const SizedBox(width: 7) : StatusDot(color: AppTheme.environmentColor(e.name), size: 7),
           onChanged: (v) => setState(() => _env = v),
         ),
       ),
@@ -256,23 +258,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
     } else if (asyncConnections.isLoading && all.isEmpty) {
       listView = const SkeletonList();
     } else if (list.isEmpty) {
-      listView = EmptyState(
-        icon: widget.filter == ConnectionFilter.favorites ? LucideIcons.star : LucideIcons.server,
-        title: all.isEmpty ? 'No connections yet' : 'Nothing matches',
-        message: all.isEmpty
-            ? PlatformInfo.isAndroid
-                  ? 'Create a connection or import an SSH config file.'
-                  : 'Create a connection or import your ~/.ssh/config.'
-            : (widget.filter == ConnectionFilter.favorites
-                  ? 'Star connections to see them here.'
-                  : 'Try a different search or filter.'),
-        action: all.isEmpty
-            ? PrimaryButton(
-                onPressed: () => showConnectionEditor(context, ref),
-                child: const Text('New SSH connection'),
-              )
-            : null,
-      );
+      listView = _emptyList(all.isEmpty, tree);
     } else {
       listView = ListView.builder(
         padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.lg),
@@ -283,7 +269,8 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
             key: ValueKey(p.id),
             profile: p,
             selected: p.id == _selected,
-            showGroup: tree.path(p.groupId),
+            // Not when the list is that group already: the tree shows it.
+            showGroup: p.groupId == null || p.groupId == _groupId ? null : tree.path(p.groupId),
             health: ConnectionHealth.fromHistory(history.where((h) => h.connectionId == p.id).toList()),
             onTap: () => setState(() => _selected = p.id),
           );
@@ -331,46 +318,120 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       children: [
         header,
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (showTree) ...[
-                SizedBox(
-                  width: 230,
-                  child: _GroupTreePanel(
-                    groups: groups,
-                    connections: all,
-                    selected: _groupId,
-                    onSelect: (id) => setState(() => _groupId = id),
-                  ),
-                ),
-                Container(width: 1, color: theme.colorScheme.border),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    toolbar,
-                    Expanded(child: listView),
+          // Laid out by the room the page has, not the window: with a
+          // connection open on a narrow page the tree steps aside so the list
+          // keeps a usable width, and the details narrow down to a floor.
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 900;
+              final withTree = showTree && !(narrow && selected != null);
+              final detailsWidth = (constraints.maxWidth * 0.35).clamp(280.0, 340.0);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (withTree) ...[
+                    SizedBox(
+                      width: 230,
+                      child: _GroupTreePanel(
+                        groups: groups,
+                        connections: all,
+                        selected: _groupId,
+                        onSelect: (id) => setState(() => _groupId = id),
+                      ),
+                    ),
+                    Container(width: 1, color: theme.colorScheme.border),
                   ],
-                ),
-              ),
-              if (selected != null) ...[
-                Container(width: 1, color: theme.colorScheme.border),
-                SizedBox(
-                  width: 340,
-                  child: _ConnectionDetails(
-                    profile: selected,
-                    tree: tree,
-                    onClose: () => setState(() => _selected = null),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        toolbar,
+                        Expanded(child: listView),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ],
+                  if (selected != null) ...[
+                    Container(width: 1, color: theme.colorScheme.border),
+                    SizedBox(
+                      width: detailsWidth,
+                      child: _ConnectionDetails(
+                        profile: selected,
+                        tree: tree,
+                        onClose: () => setState(() => _selected = null),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ],
     );
+  }
+
+  bool get _filtering => _search.text.trim().isNotEmpty || _tag != null || _env != null;
+
+  void _clearFilters() => setState(() {
+    _search.clear();
+    _tag = null;
+    _env = null;
+  });
+
+  /// What an empty list says, by why it is empty: no connections at all, a
+  /// search or filter that leaves nothing, or a view with nothing in it yet.
+  Widget _emptyList(bool none, GroupTree tree) {
+    if (none) {
+      return EmptyState(
+        icon: LucideIcons.server,
+        title: 'No connections yet',
+        message: PlatformInfo.isAndroid
+            ? 'Create a connection or import an SSH config file.'
+            : 'Create a connection or import your ~/.ssh/config.',
+        action: PrimaryButton(
+          leading: const Icon(LucideIcons.plus, size: 14),
+          onPressed: () => showConnectionEditor(context, ref),
+          child: const Text('New SSH connection'),
+        ),
+      );
+    }
+    if (_filtering) {
+      return EmptyState(
+        icon: LucideIcons.searchX,
+        title: 'Nothing matches',
+        message: 'Try another search, or clear the filters.',
+        action: OutlineButton(
+          leading: const Icon(LucideIcons.x, size: 14),
+          onPressed: _clearFilters,
+          child: const Text('Clear filters'),
+        ),
+      );
+    }
+    switch (widget.filter) {
+      case ConnectionFilter.favorites:
+        return const EmptyState(
+          icon: LucideIcons.star,
+          title: 'No favorites yet',
+          message: 'Add a connection to your favorites from its menu to see it here.',
+        );
+      case ConnectionFilter.recent:
+        return const EmptyState(
+          icon: LucideIcons.history,
+          title: 'No recent connections',
+          message: 'Connections you open appear here.',
+        );
+      case ConnectionFilter.all || ConnectionFilter.groups:
+        return EmptyState(
+          icon: LucideIcons.folderOpen,
+          title: 'No connections in this group',
+          message: 'Create one here, or choose "${tree.path(_groupId)}" as the group in a connection\'s editor.',
+          action: PrimaryButton(
+            leading: const Icon(LucideIcons.plus, size: 14),
+            onPressed: () => showConnectionEditor(context, ref, groupId: _groupId),
+            child: const Text('New connection here'),
+          ),
+        );
+    }
   }
 
   /// The group tree in a dialog, for screens without room for a side list.
@@ -455,29 +516,32 @@ class _ImportChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          padding: const EdgeInsets.all(Space.md),
-          decoration: BoxDecoration(
-            border: Border.all(color: theme.colorScheme.border),
-            borderRadius: BorderRadius.circular(theme.radiusMd),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 18, color: theme.colorScheme.primary),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(title).small().medium(), Text(body).xSmall().muted()],
-                ),
+    return PressableRow(
+      label: '$title. $body',
+      onPressed: onTap,
+      builder: (context, s) => Container(
+        padding: const EdgeInsets.all(Space.md),
+        decoration: BoxDecoration(
+          color: s.hovered ? theme.colorScheme.muted.withValues(alpha: 0.45) : null,
+          border: Border.all(color: theme.colorScheme.border),
+          borderRadius: BorderRadius.circular(theme.radiusMd),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 18, color: AppTheme.accentText(context)),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(title).small().medium(),
+                  const SizedBox(height: Space.xxs),
+                  Text(body).xSmall().muted(),
+                ],
               ),
-              const Icon(LucideIcons.chevronRight, size: 14),
-            ],
-          ),
+            ),
+            Icon(LucideIcons.chevronRight, size: 14, color: theme.colorScheme.mutedForeground),
+          ],
         ),
       ),
     );
@@ -547,22 +611,13 @@ class _GroupTreePanel extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(Space.md, Space.md, Space.xs, Space.xs),
-          child: Row(
-            children: [
-              Expanded(
-                child: const Text(
-                  'GROUPS',
-                  style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600),
-                ).muted(),
-              ),
-              IconAction(
-                icon: LucideIcons.folderPlus,
-                tooltip: 'New group',
-                onPressed: () => editGroup(context, ref, groups: groups, parentId: selected),
-              ),
-            ],
+        SectionLabel(
+          'Groups',
+          padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.xs, Space.xs),
+          trailing: IconAction(
+            icon: LucideIcons.folderPlus,
+            tooltip: 'New group',
+            onPressed: () => editGroup(context, ref, groups: groups, parentId: selected),
           ),
         ),
         Expanded(
@@ -571,7 +626,7 @@ class _GroupTreePanel extends ConsumerWidget {
             children: [
               _GroupRowBase(
                 icon: LucideIcons.layers,
-                label: 'All',
+                label: 'All connections',
                 count: connections.length,
                 selected: selected == null,
                 depth: 0,
@@ -582,7 +637,8 @@ class _GroupTreePanel extends ConsumerWidget {
                 Padding(
                   padding: const EdgeInsets.all(Space.md),
                   child: Text(
-                    'Groups can be nested. ${Layout.isTouch(context) ? 'Hold' : 'Right-click'} a group for more actions.',
+                    'Add a group to sort your servers. Groups can be nested; '
+                    '${Layout.isTouch(context) ? 'hold' : 'right-click'} one for more actions.',
                   ).xSmall().muted(),
                 ),
             ],
@@ -605,7 +661,7 @@ Future<void> editGroup(
     title: existing == null ? 'New group' : 'Rename group',
     label: 'Name',
     initial: existing?.name ?? '',
-    confirmLabel: existing == null ? 'Create' : 'Rename',
+    confirmLabel: existing == null ? 'Create group' : 'Rename',
   );
   if (name == null || name.trim().isEmpty || !context.mounted) return;
   final repo = ref.read(groupRepositoryProvider);
@@ -653,7 +709,7 @@ class _GroupRow extends ConsumerWidget {
         MenuButton(
           leading: const Icon(LucideIcons.pencil, size: 14),
           onPressed: (_) => editGroup(context, ref, groups: groups, existing: group),
-          child: const Text('Rename'),
+          child: const Text('Rename…'),
         ),
         MenuButton(
           leading: const Icon(LucideIcons.folderCog, size: 14),
@@ -665,12 +721,20 @@ class _GroupRow extends ConsumerWidget {
           subMenu: [
             MenuButton(
               enabled: group.parentId != null,
-              onPressed: (_) => repo.upsert(group.copyWith(parentId: () => null)),
+              onPressed: (_) => guarded(
+                context,
+                () => repo.upsert(group.copyWith(parentId: () => null)),
+                errorTitle: 'Could not move the group',
+              ),
               child: const Text('Top level'),
             ),
             for (final target in groups.where((g) => g.id != group.id && !tree.wouldCycle(group.id, g.id)))
               MenuButton(
-                onPressed: (_) => repo.upsert(group.copyWith(parentId: () => target.id)),
+                onPressed: (_) => guarded(
+                  context,
+                  () => repo.upsert(group.copyWith(parentId: () => target.id)),
+                  errorTitle: 'Could not move the group',
+                ),
                 child: Text(tree.path(target.id)),
               ),
           ],
@@ -690,7 +754,7 @@ class _GroupRow extends ConsumerWidget {
               );
             }
           },
-          child: const Text('Delete group'),
+          child: const Text('Delete group…'),
         ),
       ],
       child: _GroupRowBase(
@@ -727,27 +791,33 @@ class _GroupRowBase extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return GestureDetector(
-      onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          height: Layout.isTouch(context) ? 42 : 28,
-          padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm),
-          decoration: BoxDecoration(
-            color: selected ? theme.colorScheme.muted : null,
-            borderRadius: BorderRadius.circular(theme.radiusMd),
-          ),
-          child: Row(
-            children: [
-              Icon(icon, size: 14, color: iconColor ?? theme.colorScheme.mutedForeground),
-              const SizedBox(width: Space.sm),
-              Expanded(
-                child: Text(label, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5)),
+    final cs = theme.colorScheme;
+    return PressableRow(
+      label: '$label, ${plural(count, 'connection')}',
+      selected: selected,
+      onPressed: onTap,
+      builder: (context, s) => Container(
+        height: Layout.isTouch(context) ? 42 : 30,
+        padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm),
+        decoration: BoxDecoration(
+          color: selected ? cs.muted : (s.hovered ? cs.muted.withValues(alpha: 0.45) : null),
+          borderRadius: BorderRadius.circular(theme.radiusMd),
+        ),
+        child: Row(
+          children: [
+            Icon(icon, size: 14, color: iconColor ?? cs.mutedForeground),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
               ),
-              Text('$count').xSmall().muted(),
-            ],
-          ),
+            ),
+            const SizedBox(width: Space.sm),
+            Text('$count', style: TextStyle(fontSize: 12, color: cs.mutedForeground)),
+          ],
         ),
       ),
     );
@@ -786,34 +856,58 @@ class _ConnectionDetails extends ConsumerWidget {
         children: [
           SizedBox(width: 110, child: Text(k).xSmall().muted()),
           Expanded(
-            child: SelectableText(
-              v,
-              style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null, package: mono ? monoPackage : null),
-            ),
+            child: SelectableText(v, style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null)),
           ),
         ],
       ),
     );
 
+    final cs = Theme.of(context).colorScheme;
     return ListView(
       padding: const EdgeInsets.all(Space.lg),
       children: [
         Row(
           children: [
-            if (Layout.isPhone(context)) IconAction(icon: LucideIcons.arrowLeft, tooltip: 'Back', onPressed: onClose),
-            Expanded(child: Text(p.name).semiBold()),
+            if (Layout.isPhone(context)) ...[
+              IconAction(icon: LucideIcons.arrowLeft, tooltip: 'Back', onPressed: onClose),
+              const SizedBox(width: Space.xs),
+            ],
+            // The server's environment, on the leading edge as in the list.
+            EnvironmentRail(environment: p.environment, height: 40),
+            const SizedBox(width: Space.sm + 2),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  TitleWithPills(
+                    title: Text(
+                      p.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    ),
+                    pills: [
+                      if (p.environment != EnvironmentTag.none)
+                        Pill(label: p.environment.label, color: AppTheme.environmentColor(p.environment.name)),
+                    ],
+                  ),
+                  const SizedBox(height: Space.xxs),
+                  Text(
+                    p.displayAddress,
+                    style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+                  ),
+                ],
+              ),
+            ),
             if (Layout.isPhone(context))
-              MenuIconButton(items: () => connectionMenu(context, ref, p))
+              MenuIconButton(items: () => connectionMenu(context, ref, p), tooltip: 'More actions for ${p.name}')
             else
               IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: onClose),
           ],
         ),
-        Text(
-          p.displayAddress,
-          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-        ).muted(),
-        if (p.description.isNotEmpty) ...[const SizedBox(height: Space.sm), Text(p.description).small()],
-        const SizedBox(height: Space.md),
+        if (p.description.isNotEmpty) ...[const SizedBox(height: Space.md), Text(p.description).small()],
+        const SizedBox(height: Space.lg),
         Row(
           children: [
             Expanded(
@@ -829,37 +923,39 @@ class _ConnectionDetails extends ConsumerWidget {
             OutlineButton(onPressed: () => editProfile(context, ref, p), child: const Text('Edit')),
           ],
         ),
-        const SizedBox(height: Space.lg),
-        SectionCard(
+        _DetailSection(
           title: 'Health',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               kv('Attempts', '${health.attempts} (${health.failures} failed)'),
-              kv('Last success', health.lastSuccess == null ? 'never' : formatRelative(health.lastSuccess!)),
+              kv('Last success', health.lastSuccess == null ? 'Never' : formatRelative(health.lastSuccess!)),
               if (health.lastFailure != null) kv('Last failure', formatRelative(health.lastFailure!)),
               if (health.lastError != null) kv('Last error', health.lastError!),
               if (health.averageLatencyMs != null) kv('Avg. handshake', '${health.averageLatencyMs} ms'),
             ],
           ),
         ),
-        const SizedBox(height: Space.md),
-        SectionCard(
+        _DetailSection(
           title: 'Configuration',
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              kv('Group', p.groupId == null ? '—' : tree.path(p.groupId)),
+              kv('Group', p.groupId == null ? 'None' : tree.path(p.groupId)),
               kv('Auth', p.authMethod.label),
               if (p.authMethod == AuthMethod.publicKey)
-                kv('Key', key == null ? 'missing — edit to select a key' : '${key.label} (${key.algorithm})'),
+                kv(
+                  'Key',
+                  key == null ? 'Missing. Edit the connection to choose a key.' : '${key.label} (${key.algorithm})',
+                ),
               if (p.authMethod == AuthMethod.password)
-                kv('Password', cred == null ? 'asked when connecting' : 'saved: ${cred.label}'),
+                kv('Password', cred == null ? 'Asked when connecting' : 'Saved as ${cred.label}'),
               if (jump != null) kv('Jump host', jump.name),
               if (p.proxyJump.isNotEmpty) kv('ProxyJump', p.proxyJump, mono: true),
               kv('Timeout', '${p.connectTimeoutSeconds} s'),
-              kv('Keep-alive', p.keepAliveSeconds == 0 ? 'off' : '${p.keepAliveSeconds} s'),
-              if (p.proxyId != null) kv('Proxy', proxy == null ? 'missing — edit to choose one' : proxy.name),
+              kv('Keep-alive', p.keepAliveSeconds == 0 ? 'Off' : '${p.keepAliveSeconds} s'),
+              if (p.proxyId != null)
+                kv('Proxy', proxy == null ? 'Missing. Edit the connection to choose one.' : proxy.name),
               kv('App commands', p.executionPolicy.label),
               if (p.agentForwarding != AgentForwarding.off) kv('Agent forwarding', p.agentForwarding.label),
               if (p.envVars.isNotEmpty) kv('Variables', p.envVars.map((v) => v.name).join(', '), mono: true),
@@ -872,21 +968,19 @@ class _ConnectionDetails extends ConsumerWidget {
                   ].join(', '),
                 ),
               if (p.startupCommand.isNotEmpty) kv('Startup', p.startupCommand, mono: true),
-              if (p.tags.isNotEmpty) kv('Tags', p.tags.join(', ')),
+              if (p.tags.isNotEmpty) kv('Tags', p.tags.map((t) => '#$t').join(' ')),
               for (final e in p.metadata.entries) kv(e.key, e.value),
               kv('Added', formatDateTime(p.createdAt)),
             ],
           ),
         ),
         if (forwards.isNotEmpty) ...[
-          const SizedBox(height: Space.md),
-          SectionCard(
+          _DetailSection(
             title: 'Port forwarding',
             child: Column(children: [for (final f in forwards) kv(f.type.label, f.summary, mono: true)]),
           ),
         ],
-        const SizedBox(height: Space.md),
-        SectionCard(
+        _DetailSection(
           title: 'History',
           child: history.isEmpty
               ? const Text('No sessions yet.').xSmall().muted()
@@ -925,4 +1019,28 @@ class _ConnectionDetails extends ConsumerWidget {
       ],
     );
   }
+}
+
+/// A part of the details: a quiet heading over a line, set off by space
+/// rather than drawn in a box.
+class _DetailSection extends StatelessWidget {
+  const _DetailSection({required this.title, required this.child});
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: Space.xl),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SectionLabel(title),
+        const SizedBox(height: Space.xs),
+        Container(height: 1, color: Theme.of(context).colorScheme.border),
+        const SizedBox(height: Space.sm),
+        child,
+      ],
+    ),
+  );
 }

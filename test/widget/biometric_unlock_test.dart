@@ -140,7 +140,7 @@ void main() {
       await tester.tap(biometricButton);
       await work(tester, 300);
       expect(locked, findsOneWidget);
-      expect(find.text('Not recognised. Try again or use the passphrase.'), findsOneWidget);
+      expect(find.text('Not recognized. Try again or use the passphrase.'), findsOneWidget);
 
       await tester.tap(biometricButton);
       await work(tester, 300);
@@ -285,7 +285,7 @@ void main() {
       expect(find.text('Incorrect passphrase.'), findsOneWidget);
       expect(auth.prompts, isEmpty);
       expect(await tester.runAsync(() => env.secrets.read(recordRef)), isNull);
-      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(ToastDurations.error + const Duration(seconds: 1));
 
       // A cancelled prompt: nothing written, nothing to report.
       auth.answers.add(BiometricOutcome.cancelled);
@@ -303,10 +303,10 @@ void main() {
       await settle(tester);
       await answerPrompt(tester, passphrase);
       expect(auth.prompts, hasLength(2));
-      expect(find.text('Biometric unlock stays off: Not recognised.'), findsOneWidget);
+      expect(find.text('Biometric unlock stays off: Not recognized.'), findsOneWidget);
       expect(containerOf(tester).read(settingsProvider).appLockBiometric, isFalse);
       expect(await tester.runAsync(() => env.secrets.read(recordRef)), isNull);
-      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(ToastDurations.error + const Duration(seconds: 1));
 
       // Passphrase and Touch ID: on, with a wrapped key that holds no passphrase.
       await tester.tap(toggle);
@@ -318,7 +318,7 @@ void main() {
       expect(raw, isNot(contains(passphrase)));
       expect(tester.widget<Switch>(switchFor('Unlock with Touch ID')).value, isTrue);
       expect(find.text('Also accept the device PIN or password'), findsOneWidget);
-      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(ToastDurations.error + const Duration(seconds: 1));
 
       // Off needs nothing and deletes the key.
       await tester.tap(switchFor('Unlock with Touch ID'));
@@ -338,7 +338,7 @@ void main() {
         before: turnedOnEarlier,
       );
       expect(tester.widget<Switch>(switchFor('Unlock with Touch ID')).value, isTrue);
-      await tester.tap(find.text('Change…'));
+      await tester.tap(find.text('Change passphrase…'));
       await settle(tester);
       await answerPrompt(tester, passphrase);
       expect(find.textContaining('Biometric unlock turns off'), findsOneWidget);

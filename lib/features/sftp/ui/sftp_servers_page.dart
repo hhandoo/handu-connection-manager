@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -8,6 +7,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
@@ -19,6 +19,7 @@ import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
 import '../../launch/launch_links.dart';
 import '../../launch/launch_request.dart';
+import '../../ssh/ssh_connector.dart' show ConnectCancellation;
 import '../../ssh/ui/connection_test.dart';
 import 'sftp_editor.dart';
 import 'sftp_page.dart' show sftpOpenServerProvider;
@@ -103,7 +104,7 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
                 placeholder: 'Choose an SSH connection',
                 label: (id) {
                   final c = connections.firstWhere((c) => c.id == id);
-                  return '${c.name} — ${c.displayAddress}';
+                  return '${c.name} (${c.displayAddress})';
                 },
                 onChanged: (v) => setLocal(() => chosen = v),
               ),
@@ -175,15 +176,19 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
     final body = switch (async) {
       AsyncError(:final error) => Padding(
         padding: const EdgeInsets.all(Space.xl),
-        child: ErrorPanel(message: 'Could not read the SFTP servers.', hint: '$error'),
+        child: ErrorPanel(
+          message: 'Could not read the saved SFTP connections.',
+          hint: _hint(AppException.from(error)),
+          onRetry: () => ref.invalidate(sftpProfilesProvider),
+        ),
       ),
       _ when async.isLoading && all.isEmpty => const SkeletonList(),
       _ when all.isEmpty => EmptyState(
         icon: LucideIcons.hardDrive,
         title: 'No SFTP connections yet',
         message:
-            'Save a server to browse and transfer files. SFTP servers are kept apart from SSH connections; '
-            'you can copy the settings of an SSH connection to start one.',
+            'Save a server to browse and transfer files. You can start from the settings of an SSH connection; '
+            'the two stay separate.',
         // Stacked, the same width and centred: side by side they don't fit
         // the empty state's width.
         action: IntrinsicWidth(
@@ -208,8 +213,8 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
       ),
       _ when visible.isEmpty => const EmptyState(
         icon: LucideIcons.searchX,
-        title: 'Nothing matches',
-        message: 'Change the search or the filter.',
+        title: 'No SFTP connections match',
+        message: 'Try another search or filter.',
       ),
       _ => ListView.builder(
         padding: EdgeInsets.fromLTRB(phone ? Space.lg : Space.xl, 0, phone ? Space.lg : Space.xl, Space.xl),
@@ -241,6 +246,9 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
     );
   }
 
+  /// The cause, redacted, and what to do about it when known.
+  static String _hint(AppException e) => e.hint == null ? e.message : '${e.message} ${e.hint}';
+
   static String? _groupLabel(GroupTree tree, SftpProfile s) => s.groupId == null ? null : tree.path(s.groupId!);
 }
 
@@ -255,11 +263,18 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
     onPressed: (_) => showSftpEditor(context, ref, existing: s),
     child: const Text('Edit…'),
   ),
-  MenuButton(
-    leading: const Icon(LucideIcons.plugZap, size: 14),
-    onPressed: (_) => unawaited(_test(context, ref, s)),
-    child: const Text('Test connection'),
-  ),
+  if (_tests[s.id] case final running?)
+    MenuButton(
+      leading: const Icon(LucideIcons.x, size: 14),
+      onPressed: (_) => running.cancel(),
+      child: const Text('Stop testing'),
+    )
+  else
+    MenuButton(
+      leading: const Icon(LucideIcons.plugZap, size: 14),
+      onPressed: (_) => unawaited(_test(context, ref, s)),
+      child: const Text('Test connection'),
+    ),
   MenuButton(
     leading: const Icon(LucideIcons.copyPlus, size: 14),
     onPressed: (_) => showSftpEditor(
@@ -284,13 +299,13 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
   if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
     MenuButton(
       leading: const Icon(LucideIcons.squareTerminal, size: 14),
-      onPressed: (_) => _copy(context, launchCommandLine(s.id, kind: LaunchKind.sftp), 'Command line copied'),
+      onPressed: (_) => copyText(context, launchCommandLine(s.id, kind: LaunchKind.sftp), 'Command line copied'),
       child: const Text('Copy command line'),
     ),
   if (ref.read(settingsProvider).launchLinksUrls && (PlatformInfo.isLinux || PlatformInfo.isWindows))
     MenuButton(
       leading: const Icon(LucideIcons.link, size: 14),
-      onPressed: (_) => _copy(context, LaunchRequestParser.linkFor(LaunchKind.sftp, s.id), 'Launch link copied'),
+      onPressed: (_) => copyText(context, LaunchRequestParser.linkFor(LaunchKind.sftp, s.id), 'Launch link copied'),
       child: const Text('Copy launch link'),
     ),
   const MenuDivider(),
@@ -301,18 +316,28 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
   ),
 ];
 
-Future<void> _copy(BuildContext context, String text, String done) async {
-  await Clipboard.setData(ClipboardData(text: text));
-  if (context.mounted) showSuccess(context, done);
-}
+/// The connection tests running now, by SFTP connection id, so a second
+/// request for the same one is not started alongside it.
+final _tests = <String, ConnectCancellation>{};
 
 Future<void> _test(BuildContext context, WidgetRef ref, SftpProfile s) async {
-  final result = await guarded(context, () async {
-    final target = await ref.read(targetResolverProvider).resolveSftp(s, ref.read(settingsProvider));
-    return testConnection(ref, target, sftp: true);
-  });
+  if (_tests.containsKey(s.id)) return showInfo(context, 'Already testing ${s.name}…');
+  final cancel = _tests[s.id] = ConnectCancellation();
+  // Connecting can take until the timeout: say at once that it has started.
+  showInfo(context, 'Testing ${s.name}…');
+  final ConnectionTestResult? result;
+  try {
+    result = await guarded(context, () async {
+      final target = await ref.read(targetResolverProvider).resolveSftp(s, ref.read(settingsProvider));
+      return testConnection(ref, target, sftp: true, cancellation: cancel);
+    });
+  } finally {
+    _tests.remove(s.id);
+  }
   if (result == null || !context.mounted) return;
-  if (result.ok) {
+  if (result.error?.kind == FailureKind.cancelled) {
+    showInfo(context, 'Stopped testing ${s.name}');
+  } else if (result.ok) {
     showSuccess(context, '${s.name}: connected in ${formatLatency(result.latency!)}, SFTP available');
   } else {
     showError(context, result.error!, title: 'Could not connect to ${s.name}');
@@ -360,13 +385,14 @@ class _ServerRow extends ConsumerWidget {
     final cs = Theme.of(context).colorScheme;
     final phone = Layout.isPhone(context);
     final open = ref.watch(sftpOpenServerProvider) == s.id;
+    final opened = s.lastConnectedAt == null ? 'Never opened' : 'Opened ${formatRelative(s.lastConnectedAt!)}';
     return ContextMenu(
       items: sftpServerMenu(context, ref, s),
       child: GestureDetector(
         onDoubleTap: () => context.go('/sftp?server=${s.id}'),
         child: Container(
-          height: phone ? 60 : 44,
-          padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+          height: phone ? 60 : 48,
+          padding: const EdgeInsets.symmetric(horizontal: Space.xs),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: cs.border)),
           ),
@@ -374,46 +400,46 @@ class _ServerRow extends ConsumerWidget {
             children: [
               IconAction(
                 icon: LucideIcons.star,
-                color: s.favorite ? StatusColors.warning : cs.mutedForeground.withValues(alpha: 0.5),
+                // Quiet either way: the gold is for the selection, and
+                // amber would read as it.
+                color: s.favorite ? cs.foreground : cs.mutedForeground.withValues(alpha: 0.5),
                 tooltip: s.favorite ? 'Remove from favorites' : 'Add to favorites',
                 size: 14,
                 onPressed: () => _setFavorite(context, ref, s),
               ),
               const SizedBox(width: Space.xs),
-              StatusDot(color: open ? StatusColors.online : StatusColors.offline, size: 7),
-              const SizedBox(width: Space.sm),
+              StatusDot(
+                color: open ? StatusColors.online : StatusColors.offline,
+                size: 7,
+                semanticLabel: open ? 'Open' : 'Not open',
+              ),
+              const SizedBox(width: Space.md),
               Expanded(
                 flex: 3,
                 child: Column(
                   mainAxisAlignment: MainAxisAlignment.center,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().semiBold(),
+                    Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium(),
                     Text(
                       s.address,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: monoFont,
-                        package: monoPackage,
-                        fontSize: 11,
-                        color: cs.mutedForeground,
-                      ),
+                      style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
                     ),
+                    if (phone) Text(opened, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted(),
                   ],
                 ),
               ),
               if (!phone) ...[
+                const SizedBox(width: Space.md),
                 Expanded(
                   flex: 2,
                   child: Text(groupPath ?? '', maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted(),
                 ),
                 SizedBox(
                   width: 130,
-                  child: Text(
-                    s.lastConnectedAt == null ? 'Never opened' : 'Opened ${formatRelative(s.lastConnectedAt!)}',
-                    maxLines: 1,
-                  ).xSmall().muted(),
+                  child: Text(opened, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted(),
                 ),
               ],
               OutlineButton(
@@ -421,9 +447,9 @@ class _ServerRow extends ConsumerWidget {
                 density: ButtonDensity.compact,
                 leading: const Icon(LucideIcons.folderOpen, size: 13),
                 onPressed: () => context.go('/sftp?server=${s.id}'),
-                child: const Text('Open'),
+                child: Semantics(label: 'Open ${s.name}', excludeSemantics: true, child: const Text('Open')),
               ),
-              MenuIconButton(items: () => sftpServerMenu(context, ref, s)),
+              MenuIconButton(items: () => sftpServerMenu(context, ref, s), tooltip: 'More actions for ${s.name}'),
             ],
           ),
         ),

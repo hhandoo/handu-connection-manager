@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:drift/drift.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../database/app_database.dart';
@@ -1004,7 +1005,7 @@ class DriftNetworkProxyRepository implements NetworkProxyRepository {
     if (!usage.isEmpty) {
       throw AppException(
         FailureKind.validation,
-        'The proxy is still used by ${usage.total} saved ${usage.total == 1 ? 'record' : 'records'}.',
+        'The proxy is still used by ${plural(usage.total, 'saved record')}.',
         hint: 'Choose another proxy for them, or to connect them directly, when deleting it.',
       );
     }

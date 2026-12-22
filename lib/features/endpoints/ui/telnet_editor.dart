@@ -139,7 +139,7 @@ class _TelnetEditorState extends ConsumerState<TelnetEditor> {
               Expanded(
                 child: LabeledField(
                   label: 'Host',
-                  help: _hostError,
+                  error: _hostError,
                   child: TextField(
                     key: const Key('telnet-host'),
                     controller: _host,
@@ -148,7 +148,7 @@ class _TelnetEditorState extends ConsumerState<TelnetEditor> {
                     enableSuggestions: false,
                     keyboardType: TextInputType.url,
                     placeholder: const Text('switch.lan or 192.168.1.2'),
-                    style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+                    style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
                     border: errorBorder(_hostError),
                     onSubmitted: (_) => _save(),
                   ),
@@ -159,7 +159,7 @@ class _TelnetEditorState extends ConsumerState<TelnetEditor> {
                 width: 96,
                 child: LabeledField(
                   label: 'Port',
-                  help: _portError,
+                  error: _portError,
                   child: TextField(
                     key: const Key('telnet-port'),
                     controller: _port,
@@ -225,12 +225,11 @@ class _TelnetEditorState extends ConsumerState<TelnetEditor> {
           ),
           LabeledField(
             label: 'Route',
-            help:
-                _viaError ??
-                (_throughSsh
-                    ? 'The SSH server opens the connection to the device, like "ssh -L". The line is never '
-                          'opened directly from this computer, also if that SSH connection is deleted.'
-                    : 'Connects from this computer.'),
+            help: _throughSsh
+                ? 'The SSH server opens the connection to the device, like "ssh -L". The line is never '
+                      'opened directly from this computer, also if that SSH connection is deleted.'
+                : 'Connects from this computer.',
+            error: _viaError,
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               mainAxisSize: MainAxisSize.min,

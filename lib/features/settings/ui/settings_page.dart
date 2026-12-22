@@ -17,6 +17,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/utilities/format.dart';
 import '../../../data/database/database_opener.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -34,6 +35,7 @@ import 'diagnostics_section.dart';
 import 'integrations_section.dart';
 import 'network_section.dart';
 import 'platform_section.dart';
+import 'settings_heading.dart';
 
 enum SettingsSection {
   general('General', LucideIcons.settings),
@@ -86,39 +88,17 @@ class SettingsPage extends ConsumerWidget {
                 children: [
                   Padding(
                     padding: const EdgeInsets.fromLTRB(Space.sm, Space.sm, Space.sm, Space.md),
-                    child: const Text('Settings').semiBold(),
+                    child: Semantics(header: true, child: const Text('Settings').semiBold()),
                   ),
                   for (final s in SettingsSection.values)
                     // Shortcuts need a keyboard.
                     if (!phone || s != SettingsSection.shortcuts)
-                      GestureDetector(
-                        onTap: () => context.go('/settings?section=${s.name}'),
-                        child: MouseRegion(
-                          cursor: SystemMouseCursors.click,
-                          child: Container(
-                            height: phone ? 46 : 30,
-                            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-                            decoration: BoxDecoration(
-                              color: !phone && s == current ? theme.colorScheme.muted : null,
-                              borderRadius: BorderRadius.circular(theme.radiusMd),
-                            ),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  s.icon,
-                                  size: 14,
-                                  color: s == current ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
-                                ),
-                                const SizedBox(width: Space.sm),
-                                Expanded(
-                                  child: Text(s.label, style: TextStyle(fontSize: phone ? 15 : 13)),
-                                ),
-                                if (phone)
-                                  Icon(LucideIcons.chevronRight, size: 16, color: theme.colorScheme.mutedForeground),
-                              ],
-                            ),
-                          ),
-                        ),
+                      _SectionLink(
+                        section: s,
+                        // On a phone the list is a page of its own: nothing is chosen in it.
+                        selected: !phone && s == current,
+                        phone: phone,
+                        onOpen: () => context.go('/settings?section=${s.name}'),
                       ),
                 ],
               ),
@@ -177,17 +157,64 @@ class SettingsPage extends ConsumerWidget {
 
 Widget _fit({required bool expand, required Widget child}) => expand ? Expanded(child: child) : child;
 
+/// One section in the list of sections: reached by pointer or keyboard,
+/// with a visible focus ring, and read as a link that is or is not the
+/// section shown.
+class _SectionLink extends StatelessWidget {
+  const _SectionLink({required this.section, required this.selected, required this.phone, required this.onOpen});
+  final SettingsSection section;
+  final bool selected;
+  final bool phone;
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.xxs),
+      child: PressableRow(
+        label: section.label,
+        selected: selected,
+        onPressed: onOpen,
+        builder: (context, s) => Container(
+          // A minimum, not a fixed height, so large text sizes do not clip the label.
+          constraints: BoxConstraints(minHeight: phone ? 48 : 32),
+          padding: const EdgeInsets.symmetric(horizontal: Space.sm + Targets.focusRingWidth),
+          decoration: BoxDecoration(
+            color: selected || (s.hovered && !phone) ? cs.muted : null,
+            borderRadius: BorderRadius.circular(theme.radiusMd),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                section.icon,
+                size: phone ? 16 : 14,
+                color: selected ? AppTheme.accentText(context) : cs.mutedForeground,
+              ),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Text(
+                  section.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: TypeScale.body, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
+                ),
+              ),
+              if (phone) Icon(LucideIcons.chevronRight, size: 16, color: cs.mutedForeground),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 typedef _Update = Future<void> Function(AppSettings Function(AppSettings));
 
 _Update _updater(WidgetRef ref) => ref.read(settingsProvider.notifier).update;
 
-Widget _title(String t, [String? sub]) => Padding(
-  padding: const EdgeInsets.only(bottom: Space.lg),
-  child: Column(
-    crossAxisAlignment: CrossAxisAlignment.start,
-    children: [Text(t).large().semiBold(), if (sub != null) Text(sub).small().muted()],
-  ),
-);
+Widget _title(String t, [String? sub]) => SettingsHeading(t, description: sub);
 
 /// Integer field that commits on submit or focus loss, clamped.
 class _IntField extends StatefulWidget {
@@ -345,7 +372,7 @@ class _Appearance extends ConsumerWidget {
               if (AppWindow.hasDesktopWindow)
                 SettingRow(
                   title: 'Title bar',
-                  description: 'The app\'s own title bar and window buttons, or the ones your system draws.',
+                  description: 'The app\'s own title bar and window buttons, or your system\'s.',
                   control: SizedBox(
                     width: 160,
                     child: AppSelect<bool>(
@@ -357,31 +384,17 @@ class _Appearance extends ConsumerWidget {
                   ),
                 ),
               SettingRow(
-                title: 'Accent colour',
+                title: 'Accent color',
+                description: 'Buttons, the current selection and keyboard focus.',
                 control: Wrap(
-                  runSpacing: 6,
+                  spacing: Space.xs,
+                  runSpacing: Space.xs,
                   children: [
                     for (final a in AccentColor.values)
-                      GestureDetector(
-                        onTap: () => update((x) => x.copyWith(accent: a)),
-                        child: Tooltip(
-                          tooltip: (_) => TooltipContainer(child: Text(a.label)),
-                          child: Container(
-                            width: 22,
-                            height: 22,
-                            margin: const EdgeInsets.only(left: 6),
-                            decoration: BoxDecoration(
-                              color: Color(a.argb),
-                              shape: BoxShape.circle,
-                              border: Border.all(
-                                color: s.accent == a
-                                    ? Theme.of(context).colorScheme.foreground
-                                    : const Color(0x00000000),
-                                width: 2,
-                              ),
-                            ),
-                          ),
-                        ),
+                      _AccentSwatch(
+                        accent: a,
+                        selected: s.accent == a,
+                        onSelect: () => update((x) => x.copyWith(accent: a)),
                       ),
                   ],
                 ),
@@ -403,6 +416,66 @@ class _Appearance extends ConsumerWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// One accent to choose: a round swatch that names its colour to screen
+/// readers and in a tooltip. The chosen one has a ring set off by a gap
+/// and a check mark, so it shows in either theme and not by colour alone.
+class _AccentSwatch extends StatefulWidget {
+  const _AccentSwatch({required this.accent, required this.selected, required this.onSelect});
+  final AccentColor accent;
+  final bool selected;
+  final VoidCallback onSelect;
+
+  @override
+  State<_AccentSwatch> createState() => _AccentSwatchState();
+}
+
+class _AccentSwatchState extends State<_AccentSwatch> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final color = Color(widget.accent.argb);
+    // Focus takes the ring while it is there; the check still marks the choice.
+    final ring = _focused ? cs.ring : (widget.selected ? cs.foreground : const Color(0x00000000));
+    return Semantics(
+      button: true,
+      selected: widget.selected,
+      label: '${widget.accent.label} accent',
+      excludeSemantics: true,
+      child: Tooltip(
+        tooltip: (_) => TooltipContainer(child: Text(widget.accent.label)),
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onSelect())},
+          child: GestureDetector(
+            onTap: widget.onSelect,
+            child: Container(
+              width: 30,
+              height: 30,
+              padding: const EdgeInsets.all(Space.xxs),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: ring, width: 2),
+              ),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: color,
+                  shape: BoxShape.circle,
+                  // Keeps a pale swatch from melting into a light page.
+                  border: Border.all(color: cs.border),
+                ),
+                child: widget.selected ? Icon(LucideIcons.check, size: 14, color: AppTheme.onAccent(color)) : null,
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -516,7 +589,7 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
             key: ValueKey('terminal-${custom?.id}'),
             children: [
               SettingRow(
-                title: 'Colour scheme',
+                title: 'Color scheme',
                 control: SizedBox(
                   width: 200,
                   child: AppSelect<String>(
@@ -604,7 +677,7 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
         ),
         const SizedBox(height: Space.md),
         SectionCard(
-          title: 'Behaviour in all terminals',
+          title: 'Behavior in all terminals',
           child: Column(
             children: [
               SettingRow(
@@ -887,7 +960,7 @@ class _SshSettings extends ConsumerWidget {
               ),
               SettingRow(
                 title: 'Unknown host keys',
-                description: 'Changed keys always require an explicit decision, whatever this setting.',
+                description: 'A changed key always asks you first, whatever this says.',
                 control: SizedBox(
                   width: 260,
                   child: AppSelect<HostKeyPolicy>(
@@ -908,13 +981,13 @@ class _SshSettings extends ConsumerWidget {
             children: [
               Expanded(
                 child: const Text(
-                  'Create connections from ~/.ssh/config, including Include files, ProxyJump and IdentityFile.',
-                ).small(),
+                  'Create connections from ~/.ssh/config, following Include, ProxyJump and IdentityFile.',
+                ).small().muted(),
               ),
               OutlineButton(
                 size: ButtonSize.small,
                 onPressed: () => showSshConfigImport(context, ref),
-                child: const Text('Import…'),
+                child: const Text('Import connections…'),
               ),
             ],
           ),
@@ -935,7 +1008,7 @@ class _SecurityState extends ConsumerState<_Security> {
     final pass = await promptText(
       context,
       title: 'Set app passphrase',
-      label: 'Passphrase (min. 6 characters)',
+      label: 'Passphrase (at least 6 characters)',
       obscure: true,
       confirmLabel: 'Next',
     );
@@ -994,7 +1067,7 @@ class _SecurityState extends ConsumerState<_Security> {
     final pass = await promptText(
       context,
       title: 'New app passphrase',
-      label: 'Passphrase (min. 6 characters)',
+      label: 'Passphrase (at least 6 characters)',
       obscure: true,
       help: ref.read(settingsProvider).appLockBiometric
           ? 'Biometric unlock turns off; turn it on again afterwards.'
@@ -1041,7 +1114,7 @@ class _SecurityState extends ConsumerState<_Security> {
     }
     // Closing the prompt is the user's own answer; nothing to report.
     final why = outcome == BiometricOutcome.failed
-        ? 'Not recognised.'
+        ? 'Not recognized.'
         : outcomeText(outcome, ref.read(biometricOsProvider))?.replaceAll(' Use the passphrase.', '');
     if (why != null) {
       showError(context, AppException(FailureKind.notAllowed, why), title: 'Biometric unlock stays off');
@@ -1160,11 +1233,12 @@ class _SecurityState extends ConsumerState<_Security> {
                   control: OutlineButton(
                     size: ButtonSize.small,
                     onPressed: _changePassphrase,
-                    child: const Text('Change…'),
+                    child: const Text('Change passphrase…'),
                   ),
                 ),
                 SettingRow(
                   title: 'Lock now',
+                  description: 'Open sessions keep running.',
                   control: OutlineButton(
                     size: ButtonSize.small,
                     onPressed: () => ref.read(appLockProvider.notifier).lock(),
@@ -1207,7 +1281,7 @@ class _DaysSelect extends StatelessWidget {
       child: AppSelect<int>(
         value: value,
         options: options,
-        label: (d) => d == 1 ? '1 day' : (d % 365 == 0 ? '${d ~/ 365} year${d == 365 ? '' : 's'}' : '$d days'),
+        label: (d) => d % 365 == 0 ? plural(d ~/ 365, 'year') : plural(d, 'day'),
         onChanged: (d) {
           if (d != null) onChanged(d);
         },
@@ -1315,7 +1389,7 @@ class _Data extends ConsumerWidget {
             children: [
               SettingRow(
                 title: 'Export',
-                description: 'JSON (optionally encrypted, optionally with credentials) or OpenSSH config.',
+                description: 'JSON, encrypted or not and with or without credentials, or an OpenSSH config.',
                 control: OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => showExportDialog(context, ref),
@@ -1341,7 +1415,7 @@ class _Data extends ConsumerWidget {
             children: [
               SettingRow(
                 title: 'Back up database',
-                description: 'A consistent SQLite copy (no secrets inside).',
+                description: 'A consistent SQLite copy. Passwords and keys are not in it.',
                 control: OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => _backupDb(context, ref),
@@ -1350,7 +1424,7 @@ class _Data extends ConsumerWidget {
               ),
               SettingRow(
                 title: 'Restore database',
-                description: 'Validated first; applied at next start.',
+                description: 'Checked first, then applied the next time the app starts.',
                 control: OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => _restoreDb(context, ref),
@@ -1369,7 +1443,7 @@ class _Data extends ConsumerWidget {
                 title: 'Record activity',
                 description:
                     'Keeps a local, redacted list of connections, transfers and changes, shown under Activity. '
-                    'It never leaves this computer unless you export it.',
+                    'It stays on this computer unless you export it or back up the database.',
                 control: Switch(
                   value: s.recordActivity,
                   onChanged: (v) => update((x) => x.copyWith(recordActivity: v)),
@@ -1399,16 +1473,16 @@ class _Data extends ConsumerWidget {
                   onPressed: () async {
                     final ok = await confirmDialog(
                       context,
-                      title: 'Clear history?',
-                      message: 'All session history entries are deleted. This cannot be undone.',
-                      confirmLabel: 'Clear',
+                      title: 'Clear connection history?',
+                      message: 'Every session history entry is deleted. Connections are kept. This cannot be undone.',
+                      confirmLabel: 'Clear history',
                       destructive: true,
                     );
                     if (ok && context.mounted) {
                       await guarded(context, () => ref.read(historyRepositoryProvider).clear());
                     }
                   },
-                  child: const Text('Clear'),
+                  child: const Text('Clear history…'),
                 ),
               ),
             ],
@@ -1416,19 +1490,16 @@ class _Data extends ConsumerWidget {
         ),
         const SizedBox(height: Space.md),
         SectionCard(
-          title: 'Location',
+          title: 'Database file',
           child: Row(
             children: [
               Expanded(
-                child: SelectableText(
-                  info.databasePath,
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                ),
+                child: SelectableText(info.databasePath, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
               ),
               IconAction(
                 icon: LucideIcons.copy,
-                tooltip: 'Copy path',
-                onPressed: () => Clipboard.setData(ClipboardData(text: info.databasePath)),
+                tooltip: 'Copy database path',
+                onPressed: () => copyText(context, info.databasePath, 'Database path copied'),
               ),
             ],
           ),
@@ -1460,7 +1531,7 @@ class _Shortcuts extends ConsumerWidget {
                     children: [
                       Expanded(child: Text(c.label).small()),
                       if (keymap.labelFor(c).isEmpty)
-                        const Text('command palette').xSmall().muted()
+                        const Text('In the command palette').xSmall().muted()
                       else
                         KeyHint(keymap.labelFor(c)),
                     ],
@@ -1514,11 +1585,18 @@ class _About extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(AppIdentity.name).large().semiBold(),
-                    Text(
-                      info.buildNumber.isEmpty
-                          ? 'Version ${info.version}'
-                          : 'Version ${info.version} (${info.buildNumber})',
+                    Semantics(header: true, child: const Text(AppIdentity.name).large().semiBold()),
+                    const SizedBox(height: Space.xxs),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          const TextSpan(text: 'Version '),
+                          TextSpan(
+                            text: info.buildNumber.isEmpty ? info.version : '${info.version} (${info.buildNumber})',
+                            style: const TextStyle(fontFamily: monoFont),
+                          ),
+                        ],
+                      ),
                     ).small().muted(),
                     const Text('Licensed under the ${AppIdentity.licenseName}').small().muted(),
                   ],
@@ -1541,6 +1619,7 @@ class _About extends ConsumerWidget {
             ],
           ),
         ),
+        const SizedBox(height: Space.md),
         const UpdateSection(),
         const SizedBox(height: Space.md),
         const ReleaseNotesSection(),
@@ -1550,7 +1629,7 @@ class _About extends ConsumerWidget {
           child: Column(
             children: [
               _LinkRow(icon: LucideIcons.code, label: 'Source code', url: AppIdentity.repositoryUrl),
-              _LinkRow(icon: LucideIcons.scale, label: 'Licence', url: AppIdentity.licenseUrl),
+              _LinkRow(icon: LucideIcons.scale, label: 'License', url: AppIdentity.licenseUrl),
               _LinkRow(icon: LucideIcons.download, label: 'Downloads and new versions', url: AppIdentity.releasesUrl),
               _LinkRow(icon: LucideIcons.bug, label: 'Report a problem', url: AppIdentity.issuesUrl),
             ],
@@ -1564,7 +1643,8 @@ class _About extends ConsumerWidget {
             children: [
               const Text(
                 'An offline-first SSH client. No account, no cloud sync and no telemetry. '
-                'Connections, groups and settings live in a local SQLite database; passwords and keys are kept encrypted by the operating system.\n\n'
+                'Connections, groups and settings live in a local SQLite database; passwords and keys are kept in the system\'s secure storage '
+                '(Keychain, Secret Service, Keystore-protected storage, or a DPAPI-encrypted file on Windows).\n\n'
                 'Built with Flutter, shadcn_flutter, dartssh2 and xterm.',
               ),
               const SizedBox(height: Space.md),
@@ -1572,7 +1652,7 @@ class _About extends ConsumerWidget {
                 size: ButtonSize.small,
                 leading: const Icon(LucideIcons.scale, size: 14),
                 onPressed: () => showAppDialog<void>(context, (_) => const _LicensesDialog()),
-                child: const Text('Open-source licences'),
+                child: const Text('Open-source licenses'),
               ),
             ],
           ),
@@ -1604,24 +1684,21 @@ class _LinkRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final link = text ?? url.replaceFirst('https://', '');
     if (Layout.isPhone(context)) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _open(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.sm),
-          child: Row(
-            children: [
-              Icon(icon, size: 18),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(label).small(), Text(link).xSmall().muted()],
-                ),
+      return _PhoneLinkRow(
+        label: label,
+        onOpen: () => _open(context),
+        child: Row(
+          children: [
+            Icon(icon, size: 18),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(label).small(), Text(link).xSmall().muted()],
               ),
-              const Icon(LucideIcons.externalLink, size: 15),
-            ],
-          ),
+            ),
+            const Icon(LucideIcons.externalLink, size: 15),
+          ],
         ),
       );
     }
@@ -1634,6 +1711,55 @@ class _LinkRow extends StatelessWidget {
           Expanded(child: Text(label).small()),
           LinkButton(size: ButtonSize.small, onPressed: () => _open(context), child: Text(link)),
         ],
+      ),
+    );
+  }
+}
+
+/// A whole-row link on phones: announced as a link that opens the browser,
+/// reachable by keyboard, with a visible focus ring.
+class _PhoneLinkRow extends StatefulWidget {
+  const _PhoneLinkRow({required this.label, required this.onOpen, required this.child});
+  final String label;
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  State<_PhoneLinkRow> createState() => _PhoneLinkRowState();
+}
+
+class _PhoneLinkRowState extends State<_PhoneLinkRow> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      link: true,
+      button: true,
+      label: '${widget.label}, opens in browser',
+      excludeSemantics: true,
+      onTap: widget.onOpen,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onOpen())},
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onOpen,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: Space.sm, horizontal: Space.xs),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+              border: Border.all(
+                color: _focused ? theme.colorScheme.ring : const Color(0x00000000),
+                width: Targets.focusRingWidth,
+              ),
+            ),
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }
@@ -1674,7 +1800,7 @@ limitations under the License.''',
   @override
   Widget build(BuildContext context) {
     return AppDialog(
-      title: 'Open-source licences',
+      title: 'Open-source licenses',
       width: 680,
       actions: [OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
       child: SizedBox(
@@ -1682,7 +1808,7 @@ limitations under the License.''',
         child: FutureBuilder(
           future: _entries,
           builder: (context, snapshot) {
-            if (snapshot.hasError) return const Center(child: Text('The licence list could not be read.'));
+            if (snapshot.hasError) return const Center(child: Text('The license list could not be read.'));
             final entries = snapshot.data;
             if (entries == null) return const Center(child: CircularProgressIndicator());
             return ListView.builder(

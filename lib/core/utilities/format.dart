@@ -13,6 +13,10 @@ String formatBytes(int bytes, {int decimals = 1}) {
   return '${value.toStringAsFixed(value >= 100 ? 0 : decimals)} ${units[unit]}';
 }
 
+/// [n] and the noun that goes with it: `1 connection`, `3 connections`,
+/// `0 entries` (with [many] for a plural that is not [one] plus `s`).
+String plural(int n, String one, [String? many]) => '$n ${n == 1 ? one : (many ?? '${one}s')}';
+
 String formatRelative(DateTime time, {DateTime? now}) {
   final diff = (now ?? DateTime.now()).difference(time);
   if (diff.isNegative || diff.inSeconds < 45) return 'just now';
@@ -83,6 +87,26 @@ String formatPercent(double percent) {
   if (percent > 0 && percent < 0.5) return '<1%';
   final whole = percent == percent.roundToDouble();
   return whole || percent.abs() >= 10 ? '${percent.round()}%' : '${percent.toStringAsFixed(1)}%';
+}
+
+/// [path] with the [home] folder at its start written as `~`, so a report
+/// does not carry the user's account name. Unchanged when [path] is not
+/// inside [home], or [home] is empty or the root. Windows paths compare
+/// without regard to case and accept either slash.
+String homeShortened(String path, String? home, {bool windows = false}) {
+  if (home == null) return path;
+  var h = home;
+  while (h.length > 1 && (h.endsWith('/') || (windows && h.endsWith(r'\')))) {
+    h = h.substring(0, h.length - 1);
+  }
+  if (h.isEmpty || h == '/' || (windows && RegExp(r'^[A-Za-z]:\\?$').hasMatch(h))) return path;
+  if (path.length < h.length) return path;
+  final head = path.substring(0, h.length);
+  if (windows ? head.toLowerCase() != h.toLowerCase() : head != h) return path;
+  if (path.length == h.length) return '~';
+  final next = path[h.length];
+  if (next != '/' && !(windows && next == r'\')) return path;
+  return '~${path.substring(h.length)}';
 }
 
 /// [text] with control characters, and the invisible characters that

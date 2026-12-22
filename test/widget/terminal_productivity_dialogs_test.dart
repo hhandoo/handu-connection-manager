@@ -88,7 +88,7 @@ void main() {
       await settle(tester);
       expect(find.text('Run "Clean cache" on…'), findsOneWidget);
       expect(find.text('0 servers chosen'), findsOneWidget);
-      await tester.tap(find.text('Production'));
+      await tester.tap(find.text('Production').first); // The group's button, above the list.
       await settle(tester);
       expect(find.text('3 servers chosen'), findsOneWidget);
       await tester.tap(find.text('Review…'));
@@ -284,7 +284,7 @@ void main() {
         expect(await tester.runAsync(() => env.commandHistory.count()), delete ? 0 : 1);
         if (!delete) {
           // Still listed, so it can be cleared on its own later.
-          expect(find.text('1 remembered earlier · no longer remembering'), findsOneWidget);
+          expect(find.text('1 remembered earlier, none new'), findsOneWidget);
           expect(find.text('Stop remembering'), findsNothing);
           await tester.tap(find.text('Clear'));
           await settle(tester);
@@ -385,7 +385,7 @@ void main() {
         matching: find.byType(EditableText),
       );
       await tester.enterText(field, 'mysql');
-      await tester.tap(find.text('Add'));
+      await tester.tap(find.text('Add pattern'));
       await settle(tester);
       expect(container.read(settingsProvider).commandHistoryIgnorePatterns, ['mysql']);
       await tester.tap(find.byWidgetPredicate((w) => w is IconAction && w.tooltip == 'Remove mysql'));

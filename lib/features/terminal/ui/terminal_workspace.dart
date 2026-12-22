@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:xterm2/xterm.dart' hide CursorStyle, TerminalThemes;
 
@@ -10,6 +11,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../domain/entities/app_settings.dart';
+import '../../../domain/entities/connection_profile.dart' show EnvironmentTag;
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/layout.dart';
 import '../../../shared/shell/app_shell.dart' show sessionColor;
@@ -80,10 +82,27 @@ class TerminalWorkspace extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(workspaceProvider);
     if (state.tabs.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: LucideIcons.squareTerminal,
         title: 'No open terminals',
         message: 'Connect to a saved server or use quick connect to open a terminal.',
+        action: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            PrimaryButton(
+              leading: const Icon(LucideIcons.zap, size: 14),
+              onPressed: () => ref.read(commandDispatcherProvider).run(AppCommand.quickConnect),
+              child: Text(AppCommand.quickConnect.label),
+            ),
+            OutlineButton(
+              leading: const Icon(LucideIcons.server, size: 14),
+              onPressed: () => context.go('/connections'),
+              child: const Text('Open SSH connections'),
+            ),
+          ],
+        ),
       );
     }
     final index = state.tabs.indexWhere((t) => t.id == state.activeTabId).clamp(0, state.tabs.length - 1);
@@ -476,7 +495,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       if (live && settings.autocompleteMode != AutocompleteMode.off)
         MenuButton(
           leading: const Icon(LucideIcons.sparkles, size: 14),
-          trailing: shortcut('Ctrl+Space'),
+          trailing: shortcut(completionShortcutLabel()),
           onPressed: (_) => unawaited(_completion.open()),
           child: const Text('Suggest commands'),
         ),
@@ -618,7 +637,11 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       builder: (context, _) => ContextMenu(enabled: menuOn, items: menuOn ? _menuItems() : const [], child: body),
     );
 
-    return Container(
+    final environment = ref.watch(connectionEnvironmentProvider(_profileId));
+    final production = environment == EnvironmentTag.production;
+    final column = Container(
+      // The focused pane of a split tab is outlined in the accent, inside
+      // the production frame when there is one, so the two never merge.
       decoration: BoxDecoration(
         border: widget.showHeader
             ? Border.all(
@@ -629,7 +652,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (widget.showHeader) _header(context),
+          if (widget.showHeader) _header(context, environment),
           if (findOpen)
             _FindBar(
               session: s,
@@ -650,7 +673,27 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
         ],
       ),
     );
+    // The environment rail runs down the pane's leading edge; production is
+    // also framed in its colour, so typing into it is never a surprise. The
+    // tree keeps its shape either way: the terminal view below has a global
+    // key and is not moved when a connection's environment changes.
+    return Container(
+      decoration: production ? BoxDecoration(border: Border.all(color: StatusColors.production)) : null,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (environment != EnvironmentTag.none) EnvironmentRail(environment: environment),
+          Expanded(child: column),
+        ],
+      ),
+    );
   }
+
+  /// The saved connection this pane's shell came from, for its environment.
+  String? get _profileId => switch (s.origin) {
+    SshOrigin(:final target) => target.profileId,
+    _ => null,
+  };
 
   /// Copies once the selection stops changing: a drag over a large
   /// scrollback would otherwise read the buffer on every pointer move.
@@ -662,24 +705,23 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     });
   }
 
-  Widget _header(BuildContext context) {
+  Widget _header(BuildContext context, EnvironmentTag environment) {
     final theme = Theme.of(context);
     final ws = ref.read(workspaceProvider.notifier);
     return GestureDetector(
       onTap: () => _focusNode.requestFocus(),
       child: Container(
-        height: 26,
+        height: 28,
         color: widget.focused ? theme.colorScheme.muted : theme.colorScheme.card,
         padding: const EdgeInsets.only(left: Space.sm),
         child: ListenableBuilder(
           listenable: s,
           builder: (context, _) => Row(
             children: [
-              StatusDot(color: sessionColor(s.status), size: 6),
-              const SizedBox(width: 6),
               Expanded(
-                child: Text(s.displayTitle, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5)),
+                child: TerminalSessionTitle(session: s, environment: environment, dotSize: 6),
               ),
+              const SizedBox(width: Space.xs),
               IconAction(
                 icon: LucideIcons.columns2,
                 tooltip: s.splitBlockedReason ?? 'Split right',
@@ -741,7 +783,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
               Icon(
                 failed ? LucideIcons.circleAlert : LucideIcons.power,
                 size: 16,
-                color: failed ? theme.colorScheme.destructive : theme.colorScheme.mutedForeground,
+                color: failed ? AppTheme.destructiveText(context) : theme.colorScheme.mutedForeground,
               ),
             const SizedBox(width: Space.md),
             Flexible(
@@ -775,6 +817,72 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The state of [s] in a word: shown beside its title, and read out with
+/// its status dot.
+String terminalStatusWord(TerminalSession s) => switch (s.status) {
+  TerminalStatus.connected => 'Connected',
+  TerminalStatus.connecting => 'Connecting',
+  TerminalStatus.exited => s.statusMessage ?? 'Ended',
+  TerminalStatus.disconnected => s.isReconnecting ? 'Reconnecting' : 'Disconnected',
+  TerminalStatus.failed => 'Failed',
+};
+
+/// A terminal's title line, for a pane header and the toolbar: status dot,
+/// the title the shell set ('root@vm: ~', in mono) or the connection's
+/// name, the state in a word when it is not the usual "connected", and
+/// "Production" for a production server.
+class TerminalSessionTitle extends StatelessWidget {
+  const TerminalSessionTitle({super.key, required this.session, required this.environment, this.dotSize = 7});
+  final TerminalSession session;
+  final EnvironmentTag environment;
+  final double dotSize;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final s = session;
+    final word = terminalStatusWord(s);
+    final quiet = theme.colorScheme.mutedForeground;
+    return Row(
+      children: [
+        StatusDot(color: sessionColor(s.status), size: dotSize, semanticLabel: word),
+        const SizedBox(width: Space.sm),
+        Flexible(
+          child: Text(
+            s.displayTitle,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w500,
+              // The shell's title is user@host and a path.
+              fontFamily: s.remoteTitle != null ? monoFont : null,
+            ),
+          ),
+        ),
+        if (s.status != TerminalStatus.connected) ...[
+          const SizedBox(width: Space.sm),
+          ExcludeSemantics(
+            child: Text(word, maxLines: 1, style: TextStyle(fontSize: 12, color: quiet)),
+          ),
+        ],
+        if (environment == EnvironmentTag.production) ...[
+          const SizedBox(width: Space.sm),
+          Text(
+            environment.label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: StatusColors.text(StatusColors.production, theme.brightness),
+            ),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -881,26 +989,14 @@ class _FindBarState extends State<_FindBar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget toggle(String label, bool value, String tip, ValueChanged<bool> set) => Tooltip(
-      tooltip: (_) => TooltipContainer(child: Text(tip)),
-      child: GestureDetector(
-        onTap: () {
-          set(!value);
-          _search();
-        },
-        child: Container(
-          margin: const EdgeInsets.only(left: 2),
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-          decoration: BoxDecoration(
-            color: value ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
-            borderRadius: BorderRadius.circular(theme.radiusSm),
-          ),
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 11.5, fontFamily: monoFont, package: monoPackage),
-          ),
-        ),
-      ),
+    Widget toggle(String label, bool value, String tip, ValueChanged<bool> set) => _FindToggle(
+      label: label,
+      value: value,
+      tooltip: tip,
+      onChanged: (v) {
+        set(v);
+        _search();
+      },
     );
     return Container(
       height: Layout.isTouch(context) ? 46 : 38,
@@ -984,7 +1080,7 @@ class SettingsChangedHint extends ConsumerWidget {
             },
             child: const Text('Open with new settings'),
           ),
-          IconButton.ghost(size: ButtonSize.small, icon: const Icon(LucideIcons.x, size: 13), onPressed: onDismiss),
+          IconAction(icon: LucideIcons.x, tooltip: 'Dismiss', size: 13, onPressed: onDismiss),
         ],
       ),
     );
@@ -1028,4 +1124,78 @@ List<MenuItem> serialMenuItems(BuildContext context, TerminalSession s) {
     ),
     const MenuDivider(),
   ];
+}
+
+/// A find option (Match case, Whole word, Regular expression): focusable,
+/// works with Enter and Space, shows a ring when focused, and marks the on
+/// state with a border as well as a tint so it does not rest on colour alone.
+class _FindToggle extends StatefulWidget {
+  const _FindToggle({required this.label, required this.value, required this.tooltip, required this.onChanged});
+  final String label;
+  final bool value;
+  final String tooltip;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_FindToggle> createState() => _FindToggleState();
+}
+
+class _FindToggleState extends State<_FindToggle> {
+  bool _focused = false;
+
+  void _toggle() => widget.onChanged(!widget.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final on = widget.value;
+    final accent = AppTheme.accentText(context);
+    return Tooltip(
+      tooltip: (_) => TooltipContainer(child: Text(widget.tooltip)),
+      child: Semantics(
+        button: true,
+        toggled: on,
+        label: widget.tooltip,
+        excludeSemantics: true,
+        onTap: _toggle,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _toggle();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggle,
+            child: Container(
+              margin: const EdgeInsets.only(left: 2),
+              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: on ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
+                borderRadius: BorderRadius.circular(theme.radiusSm),
+                border: _focused
+                    ? Border.all(color: theme.colorScheme.ring, width: Targets.focusRingWidth)
+                    : Border.all(color: on ? accent : const Color(0x00000000)),
+              ),
+              child: Text(
+                widget.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontFamily: monoFont,
+                  color: on ? theme.colorScheme.foreground : theme.colorScheme.mutedForeground,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

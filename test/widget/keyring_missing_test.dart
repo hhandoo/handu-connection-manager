@@ -5,7 +5,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:go_router/go_router.dart';
 import 'package:handu_link/app/app.dart';
 import 'package:handu_link/app/bootstrap.dart';
 import 'package:handu_link/app/providers.dart';
@@ -58,9 +57,10 @@ void main() {
   testApp('the app opens, and Settings says why nothing can be saved and how to fix it', (tester) async {
     final env = await pumpWithoutKeyring(tester);
     expect(find.textContaining('could not start'), findsNothing);
-    expect(find.text('Keychain unavailable'), findsOneWidget);
+    expect(find.text('Passwords cannot be saved'), findsOneWidget);
 
-    rootNavigatorKey.currentContext!.go('/settings?section=security');
+    // The status bar warning opens the settings that explain it.
+    await tester.tap(find.text('Passwords cannot be saved'));
     await settle(tester);
     expect(find.text('Credential store unavailable'), findsOneWidget);
     expect(find.textContaining('KeePassXC'), findsOneWidget);

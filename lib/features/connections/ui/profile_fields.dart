@@ -44,6 +44,7 @@ class InheritableRow<T> extends StatelessWidget {
     required this.label,
     required this.child,
     this.help,
+    this.error,
     this.trailing,
     this.inheritance,
     this.onInheritChanged,
@@ -58,6 +59,9 @@ class InheritableRow<T> extends StatelessWidget {
   /// The connection's own value editor.
   final Widget child;
   final String? help;
+
+  /// What is wrong with the connection's own value, if anything.
+  final String? error;
   final Widget? trailing;
   final Inheritance<T>? inheritance;
   final ValueChanged<bool>? onInheritChanged;
@@ -67,7 +71,7 @@ class InheritableRow<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final from = inheritance;
-    if (from == null) return LabeledField(label: label, help: help, trailing: trailing, child: child);
+    if (from == null) return LabeledField(label: label, help: help, error: error, trailing: trailing, child: child);
     final toggle = onInheritChanged == null
         ? null
         : GhostButton(
@@ -79,6 +83,7 @@ class InheritableRow<T> extends StatelessWidget {
       return LabeledField(
         label: label,
         help: help ?? 'Overrides "${from.groupName}" (${from.valueLabel}).',
+        error: error,
         trailing: _trailing(toggle),
         child: child,
       );
@@ -121,7 +126,7 @@ class InheritableRow<T> extends StatelessWidget {
 
 /// A text field of the profile forms: no autocorrect or suggestions (host
 /// names and commands must arrive exactly as typed), an error drawn in the
-/// border and shown instead of the help.
+/// border and written under the field, above the help.
 class ProfileTextField extends StatelessWidget {
   const ProfileTextField({
     super.key,
@@ -149,7 +154,8 @@ class ProfileTextField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => LabeledField(
     label: label,
-    help: error ?? help,
+    help: help,
+    error: error,
     child: TextField(
       controller: controller,
       autofocus: autofocus,
@@ -158,7 +164,7 @@ class ProfileTextField extends StatelessWidget {
       keyboardType: number ? TextInputType.number : null,
       placeholder: placeholder == null ? null : Text(placeholder!),
       maxLines: maxLines,
-      style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 14) : null,
       border: error != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
     ),
   );
@@ -180,4 +186,23 @@ class ProfileCheckbox extends StatelessWidget {
       trailing: Text(label).small(),
     ),
   );
+}
+
+/// Puts the cursor in the first text field under [context], if there is
+/// one: after a failed save, the field to fix takes the keyboard.
+void focusFirstTextField(BuildContext context) {
+  if (context is! Element) return;
+  var done = false;
+  void visit(Element e) {
+    if (done) return;
+    final widget = e.widget;
+    if (widget is EditableText) {
+      widget.focusNode.requestFocus();
+      done = true;
+      return;
+    }
+    e.visitChildren(visit);
+  }
+
+  context.visitChildren(visit);
 }

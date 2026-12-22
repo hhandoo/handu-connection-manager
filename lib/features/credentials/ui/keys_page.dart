@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -11,6 +10,7 @@ import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_certificate.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
@@ -33,19 +33,19 @@ class KeysPage extends ConsumerWidget {
         PageHeader(
           title: 'SSH keys',
           subtitle:
-              'Private keys are kept in ${PlatformInfo.credentialStoreName}; only public keys and fingerprints are in the database.',
+              'Private keys stay in ${PlatformInfo.credentialStoreName}. Only public keys and fingerprints are kept in the database.',
           actions: [
             OutlineButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.download, size: 14),
               onPressed: storage.isAvailable ? () => showImportKeyDialog(context, ref) : null,
-              child: const Text('Import'),
+              child: const Text('Import key'),
             ),
             PrimaryButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.plus, size: 14),
               onPressed: storage.isAvailable ? () => showGenerateKeyDialog(context, ref) : null,
-              child: const Text('Generate'),
+              child: const Text('Generate key'),
             ),
           ],
         ),
@@ -53,29 +53,53 @@ class KeysPage extends ConsumerWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, 0),
             child: ErrorPanel(
-              message: 'The system credential store is unavailable, so keys cannot be stored.',
+              message: 'The system credential store is not available, so keys cannot be stored.',
               hint: storage.detail,
             ),
           ),
         Expanded(
-          child: async.isLoading && keys.isEmpty
+          // Errors first: while a failed read is retried it is also
+          // "loading". The empty state would wrongly say there are no keys.
+          child: async.hasError
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Layout.isPhone(context) ? Space.lg : Space.xl,
+                    Space.md,
+                    Layout.isPhone(context) ? Space.lg : Space.xl,
+                    0,
+                  ),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ErrorPanel(
+                      message: 'Could not read the SSH keys.',
+                      hint: AppException.from(async.error!).message,
+                      onRetry: () => ref.invalidate(sshKeysProvider),
+                    ),
+                  ),
+                )
+              : async.isLoading && keys.isEmpty
               ? const SkeletonList()
               : keys.isEmpty
               ? EmptyState(
                   icon: LucideIcons.key,
                   title: 'No SSH keys',
-                  message: 'Import an existing private key (for example id_ed25519) or generate a new one.',
-                  action: PrimaryButton(
-                    onPressed: () => showGenerateKeyDialog(context, ref),
-                    child: const Text('Generate a key'),
-                  ),
+                  message: 'Import a private key you already have, such as id_ed25519, or generate a new one.',
+                  action: storage.isAvailable
+                      ? OutlineButton(
+                          onPressed: () => showGenerateKeyDialog(context, ref),
+                          child: const Text('Generate key'),
+                        )
+                      : null,
                 )
               : ListView.separated(
-                  padding: const EdgeInsets.all(Space.xl),
+                  padding: EdgeInsets.symmetric(
+                    vertical: Space.sm,
+                    horizontal: Layout.isPhone(context) ? Space.lg : Space.xl,
+                  ),
                   itemCount: keys.length,
-                  separatorBuilder: (_, _) => const SizedBox(height: Space.sm),
+                  separatorBuilder: (_, _) => const Divider(),
                   itemBuilder: (context, i) =>
-                      _KeyCard(sshKey: keys[i], usedBy: connections.where((c) => c.keyId == keys[i].id).toList()),
+                      _KeyRow(sshKey: keys[i], usedBy: connections.where((c) => c.keyId == keys[i].id).toList()),
                 ),
         ),
       ],
@@ -83,8 +107,8 @@ class KeysPage extends ConsumerWidget {
   }
 }
 
-class _KeyCard extends ConsumerWidget {
-  const _KeyCard({required this.sshKey, required this.usedBy});
+class _KeyRow extends ConsumerWidget {
+  const _KeyRow({required this.sshKey, required this.usedBy});
   final SshKeyMetadata sshKey;
   final List<ConnectionProfile> usedBy;
 
@@ -93,13 +117,9 @@ class _KeyCard extends ConsumerWidget {
     final k = sshKey;
     final theme = Theme.of(context);
     final vault = ref.read(credentialVaultProvider);
-    return Container(
-      padding: const EdgeInsets.all(Space.lg),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.card,
-        border: Border.all(color: theme.colorScheme.border),
-        borderRadius: BorderRadius.circular(theme.radiusLg),
-      ),
+    final quietMono = TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.md),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -108,10 +128,7 @@ class _KeyCard extends ConsumerWidget {
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy public key',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: k.publicKey));
-                  if (context.mounted) showSuccess(context, 'Public key copied');
-                },
+                onPressed: () => copyText(context, k.publicKey, 'Public key copied'),
               ),
               IconAction(
                 icon: LucideIcons.fileDown,
@@ -172,7 +189,10 @@ class _KeyCard extends ConsumerWidget {
                     context,
                     title: 'Delete key "${k.label}"?',
                     message:
-                        '${usedBy.isEmpty ? 'No connection uses this key.' : '${usedBy.length} connection(s) use this key and will need another key.'} '
+                        '${switch (usedBy.length) {
+                          0 => 'No connection uses this key.',
+                          final n => '${plural(n, 'connection')} ${n == 1 ? 'uses' : 'use'} this key and will need another key.',
+                        }} '
                         '${k.source == SshKeySource.securityKey ? 'Only the reference is removed: the key stays on the device and in the agent.' : 'The private key is removed from ${PlatformInfo.credentialStoreName}. Make sure you have another copy if you still need it — this cannot be undone.'}',
                     confirmLabel: 'Delete key',
                     destructive: true,
@@ -183,18 +203,14 @@ class _KeyCard extends ConsumerWidget {
             ],
             child: Row(
               children: [
-                Icon(LucideIcons.key, size: 16, color: theme.colorScheme.primary),
+                Icon(LucideIcons.key, size: 16, color: theme.colorScheme.mutedForeground),
                 const SizedBox(width: Space.md),
                 Expanded(
                   child: TitleWithPills(
-                    title: Text(k.label, overflow: TextOverflow.ellipsis).small().semiBold(),
+                    title: Text(k.label, overflow: TextOverflow.ellipsis).small().medium(),
                     pills: [
                       Pill(label: k.algorithm),
-                      if (k.encrypted)
-                        Pill(
-                          label: k.passphraseRef != null ? 'passphrase saved' : 'passphrase protected',
-                          color: StatusColors.staging,
-                        ),
+                      if (k.encrypted) Pill(label: k.passphraseRef != null ? 'Passphrase saved' : 'Passphrase'),
                       Pill(label: k.source.label),
                     ],
                   ),
@@ -202,49 +218,42 @@ class _KeyCard extends ConsumerWidget {
               ],
             ),
           ),
-          const SizedBox(height: Space.sm),
-          SelectableText(
-            k.fingerprint,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+          Padding(
+            padding: const EdgeInsets.only(left: 16 + Space.md),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(height: Space.xs),
+                SelectableText(k.fingerprint, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
+                const SizedBox(height: Space.xxs),
+                SelectableText(k.publicKey, maxLines: 1, style: quietMono.copyWith(fontSize: TypeScale.chip)),
+                if (k.hasCertificate) _CertificateLine(sshKey: k),
+                if (k.source == SshKeySource.securityKey)
+                  Padding(
+                    padding: const EdgeInsets.only(top: Space.xs),
+                    child: const Text(
+                      'A FIDO2 security key: only its public part is saved. It signs through the SSH agent (add it with '
+                      'ssh-add), and you touch the key when a server asks.',
+                    ).xSmall().muted(),
+                  ),
+                const SizedBox(height: Space.xs),
+                Wrap(
+                  spacing: Space.md,
+                  runSpacing: Space.xxs,
+                  children: [
+                    if (k.comment.isNotEmpty) Text(k.comment, style: quietMono.copyWith(fontSize: TypeScale.chip)),
+                    Text(
+                      usedBy.isEmpty
+                          ? 'Not used by any connection'
+                          : 'Used by ${usedBy.map((u) => u.name).take(4).join(', ')}${usedBy.length > 4 ? ' and ${usedBy.length - 4} more' : ''}',
+                    ).xSmall().muted(),
+                    Text('Added ${formatRelative(k.createdAt)}').xSmall().muted(),
+                    if (k.lastUsedAt != null) Text('Last used ${formatRelative(k.lastUsedAt!)}').xSmall().muted(),
+                  ],
+                ),
+              ],
+            ),
           ),
-          const SizedBox(height: Space.xs),
-          Container(
-            padding: const EdgeInsets.all(Space.sm),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.muted,
-              borderRadius: BorderRadius.circular(theme.radiusMd),
-            ),
-            child: SelectableText(
-              k.publicKey,
-              maxLines: 2,
-              style: TextStyle(
-                fontFamily: monoFont,
-                package: monoPackage,
-                fontSize: 11,
-                color: theme.colorScheme.mutedForeground,
-              ),
-            ),
-          ),
-          if (k.hasCertificate) _CertificateLine(sshKey: k),
-          if (k.source == SshKeySource.securityKey)
-            Padding(
-              padding: const EdgeInsets.only(top: Space.xs),
-              child: const Text(
-                'A FIDO2 security key: only its public part is saved. It signs through the SSH agent (add it with '
-                'ssh-add), and you touch the key when a server asks.',
-              ).xSmall().muted(),
-            ),
-          const SizedBox(height: Space.sm),
-          Text(
-            [
-              if (k.comment.isNotEmpty) k.comment,
-              usedBy.isEmpty
-                  ? 'not used by any connection'
-                  : 'used by ${usedBy.map((u) => u.name).take(4).join(', ')}${usedBy.length > 4 ? ' +${usedBy.length - 4}' : ''}',
-              'added ${formatRelative(k.createdAt)}',
-              if (k.lastUsedAt != null) 'last used ${formatRelative(k.lastUsedAt!)}',
-            ].join('  ·  '),
-          ).xSmall().muted(),
         ],
       ),
     );
@@ -277,24 +286,54 @@ class _CertificateLineState extends State<_CertificateLine> {
   Widget build(BuildContext context) => FutureBuilder<SshCertificate?>(
     future: _cert,
     builder: (context, snap) {
-      final destructive = Theme.of(context).colorScheme.destructive;
+      final destructive = AppTheme.destructiveText(context);
+      final theme = Theme.of(context);
       final String text;
+      String? principals;
       var ok = true;
       if (snap.hasError) {
         text = 'Certificate: ${AppException.from(snap.error!).message}';
         ok = false;
       } else if (snap.data case final cert?) {
         final (status, usable) = certificateStatus(cert, DateTime.now());
-        text =
-            'Certificate: $status · ${cert.principals.isEmpty ? 'any principal' : cert.principals.join(', ')}'
-            '${widget.sshKey.certificatePath != null ? ' · from ${widget.sshKey.certificatePath}' : ''}';
+        text = 'Certificate: $status';
+        principals = cert.principals.isEmpty ? 'For any principal' : 'For ${cert.principals.join(', ')}';
         ok = usable;
       } else {
         text = 'Certificate: reading…';
       }
+      final path = widget.sshKey.certificatePath;
       return Padding(
         padding: const EdgeInsets.only(top: Space.xs),
-        child: Text(text, style: ok ? null : TextStyle(color: destructive)).xSmall(),
+        child: Wrap(
+          spacing: Space.md,
+          runSpacing: Space.xxs,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  ok ? LucideIcons.badgeCheck : LucideIcons.circleAlert,
+                  size: 12,
+                  color: ok ? theme.colorScheme.mutedForeground : destructive,
+                ),
+                const SizedBox(width: Space.xs),
+                Text(text, style: TextStyle(color: ok ? theme.colorScheme.foreground : destructive)).xSmall(),
+              ],
+            ),
+            if (principals != null) Text(principals).xSmall().muted(),
+            if (path != null)
+              Text(
+                path,
+                style: TextStyle(
+                  fontFamily: monoFont,
+                  fontSize: TypeScale.chip,
+                  color: theme.colorScheme.mutedForeground,
+                ),
+              ),
+          ],
+        ),
       );
     },
   );

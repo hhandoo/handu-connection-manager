@@ -127,14 +127,14 @@ SQLite through Drift, in WAL mode. Migrations live in
 | Revoked keys | A key marked `@revoked` is rejected on every host |
 | Secrets in logs and reports | `AppException` messages, log entries and diagnostics pass through `core/security/redaction.dart`. This is a safety net; code must not log secrets to begin with |
 | Log file | The redacted log is also written to `logs/` in the data folder (at most 3 files of 1 MB, off switch and delete button in Settings → Diagnostics). It sits next to the database with the same file permissions, and holds host and user names like the database does. Reports include it only when the user copies or saves one |
-| Exports | Plain exports have no secrets. Secrets require encryption: AES-256-GCM with an Argon2id key (19 MiB, 2 passes) |
+| Exports | Plain exports have no stored secrets (free text the user typed is exported as written). Secrets require encryption: AES-256-GCM with an Argon2id key (19 MiB, 2 passes) |
 | Destructive snippets and pastes | Confirmation for commands that look destructive and for multi-line pastes |
 | Commands the app runs for the user | Each saved server has a policy for commands run without a terminal: ask before changes (default), read-only, or off. It is checked when the user starts the command and again just before it is sent; an approval covers one run, and an import cannot loosen it. See [project/ARCHITECTURE_EVOLUTION.md](project/ARCHITECTURE_EVOLUTION.md) |
 | Text from servers | Names and messages that a server, or other people on it, choose (process names, mount points, SSH greetings, HTTP status text, the error output of a failed command) are shown without control characters or characters that reorder text (`printable` in `core/utilities/format.dart`). Parsers do not let such a name pass for another entry: monitoring output is split at markers carrying a random value per poll, a process line needs more numbers than a name can hold, and df rows are checked against /proc/mounts |
 | Unattended computer | App lock with an Argon2id verifier in the credential store. It hides and blocks the window; sessions keep running and the database is not encrypted. Biometric unlock is allowed only after the passphrase was typed once since start, and only while a passphrase-sealed record in the credential store says it is on |
 | Proxies | The proxy carries the first hop; host keys are still checked end to end. Failure is an error, never a direct connection |
 | Agent forwarding | Off by default; Ask confirms each key; the server can list and sign only; signatures go to Activity; forwarding connections are never pooled |
-| Command history | Off by default, per server, encrypted, never in backups; Clear all deletes the key |
+| Command history | Off by default, per server, encrypted, never in user backups or exports (the pre-upgrade and aside copies of the database keep it, encrypted); Clear all deletes the key |
 | External programs | Run only on request, without a shell, with their own sign-in; the app stores no cloud keys. Ansible keys go through a per-run agent |
 | Launch links | Name a saved record only; app lock first, then a confirmation |
 
@@ -155,6 +155,7 @@ Not covered: malware running as the same user, and a compromised server.
   arbitrary files. Distribute with Developer ID, not the App Store.
 - **macOS uses the login keychain.** The data-protection keychain needs a
   provisioning profile.
-- **GeistMono must be used with its `package`.** The shadcn base style names its
-  package, and Flutter resolves merged font families inside it
-  (see `monoFont` in `app_theme.dart`).
+- **The interface fonts are the app's own.** IBM Plex Sans and Mono are
+  bundled in `assets/fonts` and set as the theme's typography, so
+  `monoFont` needs no `package`. See `docs/DESIGN.md` for the design
+  system.

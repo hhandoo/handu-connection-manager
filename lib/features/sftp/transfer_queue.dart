@@ -68,7 +68,7 @@ class TransferTask {
     final n = skipped.length;
     if (n == 0) return null;
     final special = skipped.every((s) => s.reason == notRegularFile);
-    return 'skipped $n ${special ? 'special file' : 'item'}${n == 1 ? '' : 's'}';
+    return 'skipped ${plural(n, special ? 'special file' : 'item')}';
   }
 
   /// A line for each skipped entry, its name and why; the first [limit].

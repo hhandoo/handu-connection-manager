@@ -5,6 +5,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/capabilities.dart';
 import '../../../shared/widgets/common.dart';
+import 'settings_heading.dart';
 
 /// Settings → Platform support: what works on this computer and why the
 /// rest does not.
@@ -27,18 +28,11 @@ class _PlatformSupportSectionState extends ConsumerState<PlatformSupportSection>
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Platform support').large().semiBold(),
-              Text(
-                'What works on ${registry.os.label}, and what a feature needs. Programs are found by '
-                'looking through PATH; nothing is run or downloaded.',
-              ).small().muted(),
-            ],
-          ),
+        SettingsHeading(
+          'Platform support',
+          description:
+              'What works on ${registry.os.label}, and what a feature needs. Programs are found by '
+              'looking through PATH; nothing is run or downloaded.',
         ),
         SectionCard(
           title: 'Features',

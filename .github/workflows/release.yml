@@ -105,7 +105,7 @@ jobs:
       - name: Every platform is present
         run: |
           cd dist
-          for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*.tar.gz' '*.dmg' '*.apk'; do
+          for pattern in '*-setup.exe' '*.deb' '*.rpm' '*.AppImage' '*-linux-*.tar.gz' '*-appimage-runtime-source.tar.gz' '*.dmg' '*.apk'; do
             compgen -G "$pattern" > /dev/null || { echo "::error::No $pattern was built"; exit 1; }
           done
           sha256sum handu-link-* > SHA256SUMS

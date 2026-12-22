@@ -5,6 +5,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
@@ -63,6 +64,38 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
   List<String> _envProblems = const [];
   final _errors = <String, String>{};
   bool _saving = false;
+
+  /// The error key of each row that can have one, in form order: Save
+  /// brings the first row with an error into view.
+  static const _errorKeys = {
+    InheritableField.username: 'user',
+    InheritableField.port: 'port',
+    InheritableField.login: 'key',
+    InheritableField.jump: 'jump',
+    InheritableField.proxy: 'proxy',
+    InheritableField.connectTimeout: 'timeout',
+    InheritableField.keepAlive: 'keepAlive',
+    InheritableField.envVars: 'env',
+  };
+  final _anchors = <String, GlobalKey>{};
+
+  GlobalKey _anchorFor(String errorKey) => _anchors.putIfAbsent(errorKey, () => GlobalKey(debugLabel: errorKey));
+
+  void _revealFirstError() {
+    final first = [..._errorKeys.values, 'save'].where(_errors.containsKey).firstOrNull;
+    if (first == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = _anchors[first]?.currentContext;
+      if (target == null || !target.mounted) return;
+      Scrollable.ensureVisible(
+        target,
+        alignment: 0.2,
+        duration: Motion.duration(target, const Duration(milliseconds: 200)),
+        curve: Curves.easeOut,
+      );
+      focusFirstTextField(target);
+    });
+  }
 
   @override
   void initState() {
@@ -172,7 +205,11 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
   }
 
   Future<void> _save() async {
-    if (_saving || !_validate()) return;
+    if (_saving) return;
+    if (!_validate()) {
+      _revealFirstError();
+      return;
+    }
     final defaults = _defaults();
     final app = ref.read(settingsProvider);
     final service = ref.read(groupServiceProvider);
@@ -183,7 +220,8 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       if (impact.isNotEmpty && mounted) {
         final ok = await confirmDialog(
           context,
-          title: 'This changes how ${_count(impact)} connection(s) behave',
+          title:
+              'This changes how ${plural(_count(impact), 'connection')} ${_count(impact) == 1 ? 'behaves' : 'behave'}',
           message: [
             for (final i in impact)
               '${i.message} (${i.connections.take(4).join(', ')}${i.connections.length > 4 ? ' and ${i.connections.length - 4} more' : ''})',
@@ -196,7 +234,10 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       final saved = await service.save(saving, app, previous: _before);
       if (mounted) Navigator.of(context).pop(saved);
     } on AppException catch (e) {
-      if (mounted) setState(() => _errors['save'] = e.message);
+      if (mounted) {
+        setState(() => _errors['save'] = e.message);
+        _revealFirstError();
+      }
     } on Object catch (e) {
       if (mounted) showError(context, e, title: 'Could not save');
     } finally {
@@ -229,7 +270,9 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       context,
       () => ref.read(groupServiceProvider).applyToExisting(members.map((c) => c.id), chosen),
     );
-    if (n != null && mounted) showSuccess(context, '$n connection(s) now use these settings');
+    if (n != null && mounted) {
+      showSuccess(context, '${plural(n, 'connection')} now ${n == 1 ? 'uses' : 'use'} these settings');
+    }
   }
 
   @override
@@ -269,24 +312,30 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
                 ).xSmall().muted(),
                 const SizedBox(height: Space.md),
                 const FormSection('Login'),
-                _row(InheritableField.username, 'Username', _input(_user, 'user'), help: _errors['user']),
-                _row(InheritableField.port, 'Port', _input(_port, 'port', number: true), help: _errors['port']),
-                _row(InheritableField.login, 'Login', _login(), help: _errors['key']),
+                _row(InheritableField.username, 'Username', _input(_user, 'user', mono: true), error: _errors['user']),
+                _row(
+                  InheritableField.port,
+                  'Port',
+                  _input(_port, 'port', number: true, mono: true),
+                  error: _errors['port'],
+                ),
+                _row(InheritableField.login, 'Login', _login(), error: _errors['key']),
                 const FormSection('Route'),
-                _row(InheritableField.jump, 'Jump', _jump(), help: _errors['jump']),
-                _row(InheritableField.proxy, 'Proxy', _proxy(), help: _errors['proxy']),
+                _row(InheritableField.jump, 'Jump', _jump(), error: _errors['jump']),
+                _row(InheritableField.proxy, 'Proxy', _proxy(), error: _errors['proxy']),
                 const FormSection('Session'),
                 _row(
                   InheritableField.connectTimeout,
                   'Connect timeout (s)',
                   _input(_timeout, 'timeout', number: true),
-                  help: _errors['timeout'],
+                  error: _errors['timeout'],
                 ),
                 _row(
                   InheritableField.keepAlive,
                   'Keep-alive interval (s)',
                   _input(_keepAlive, 'keepAlive', number: true),
-                  help: _errors['keepAlive'] ?? '0 disables',
+                  help: '0 disables',
+                  error: _errors['keepAlive'],
                 ),
                 _row(
                   InheritableField.compression,
@@ -315,7 +364,13 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
                 _row(InheritableField.executionPolicy, 'Commands run without a terminal', _policySelect()),
                 _row(InheritableField.environment, 'Environment', _environmentSelect()),
                 if (_errors['save'] case final error?)
-                  Text(error, style: TextStyle(color: Theme.of(context).colorScheme.destructive)).small(),
+                  KeyedSubtree(
+                    key: _anchorFor('save'),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(error, style: TextStyle(color: AppTheme.destructiveText(context))).small(),
+                    ),
+                  ),
               ],
             ),
     );
@@ -323,7 +378,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
 
   /// A setting the group sets, or leaves to its parent (shown with the
   /// parent's value).
-  Widget _row(InheritableField field, String label, Widget child, {String? help}) {
+  Widget _row(InheritableField field, String label, Widget child, {String? help, String? error}) {
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final parent = groupSetting(
       field,
@@ -352,15 +407,18 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
         note = 'Not set: ${label.toLowerCase()}. Choose another, or leave it to the parent.';
       }
     }
-    return InheritableRow<Object?>(
+    final row = InheritableRow<Object?>(
       key: ValueKey('group-${field.name}'),
       label: label,
       help: note ?? help,
+      error: error,
       inheritance: from,
       inheritLabel: 'Leave to the parent',
       onInheritChanged: (inherit) => setState(() => inherit ? _set.remove(field) : _set.add(field)),
       child: child,
     );
+    final errorKey = _errorKeys[field];
+    return errorKey == null ? row : KeyedSubtree(key: _anchorFor(errorKey), child: row);
   }
 
   GroupValueLookups _lookups() => GroupValueLookups(
@@ -376,7 +434,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
     autocorrect: false,
     enableSuggestions: false,
     keyboardType: number ? TextInputType.number : null,
-    style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+    style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 14) : null,
     border: _errors[key] != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
   );
 
@@ -399,7 +457,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
             options: [null, ...creds.map((c) => c.id)],
             label: (id) => id == null
                 ? 'Ask every time'
-                : creds.where((c) => c.id == id).map((c) => 'Saved: ${c.label}').firstOrNull ?? 'Missing credential',
+                : creds.where((c) => c.id == id).map((c) => 'Saved as ${c.label}').firstOrNull ?? 'Missing credential',
             onChanged: (v) => setState(() => _credentialId = v),
           ),
         if (_auth == AuthMethod.publicKey)
@@ -407,7 +465,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
             value: keys.any((k) => k.id == _keyId) ? _keyId : null,
             options: keys.map((k) => k.id).toList(),
             placeholder: 'Select a key',
-            label: (id) => keys.where((k) => k.id == id).map((k) => '${k.label} · ${k.algorithm}').first,
+            label: (id) => keys.where((k) => k.id == id).map((k) => '${k.label} (${k.algorithm})').first,
             onChanged: (v) => setState(() => _keyId = v),
           ),
       ],
@@ -433,8 +491,8 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
           autocorrect: false,
           enableSuggestions: false,
           enabled: _jumpHostId == null,
-          placeholder: const Text('or ProxyJump: user@bastion:22'),
-          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+          placeholder: const Text('Or a ProxyJump value: user@bastion:22'),
+          style: const TextStyle(fontFamily: monoFont, fontSize: 14),
         ),
       ],
     );
@@ -448,7 +506,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       placeholder: 'Select a proxy',
       label: (id) => id == null
           ? 'Select a proxy'
-          : proxies.where((p) => p.id == id).map((p) => '${p.name} · ${p.address}').firstOrNull ?? 'Missing proxy',
+          : proxies.where((p) => p.id == id).map((p) => '${p.name} (${p.address})').firstOrNull ?? 'Missing proxy',
       onChanged: (v) => setState(() => _proxyId = v),
     );
   }
@@ -510,7 +568,7 @@ class _ApplyDialogState extends State<_ApplyDialog> {
       OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
       PrimaryButton(
         onPressed: _chosen.isEmpty || widget.members.isEmpty ? null : () => Navigator.of(context).pop({..._chosen}),
-        child: Text('Apply to ${widget.members.length} connection(s)'),
+        child: Text('Apply to ${plural(widget.members.length, 'connection')}'),
       ),
     ],
     child: Column(
@@ -519,7 +577,7 @@ class _ApplyDialogState extends State<_ApplyDialog> {
         Text(
           widget.members.isEmpty
               ? 'No connection is in this group.'
-              : 'The ${widget.members.length} connection(s) in "${widget.group.name}" and its subgroups will take the '
+              : '${widget.members.length == 1 ? 'The connection' : 'The ${widget.members.length} connections'} in "${widget.group.name}" and its subgroups will take the '
                     'ticked settings from their group. Their own values stay saved, for when they stop.',
         ).small(),
         const SizedBox(height: Space.sm),
@@ -558,7 +616,9 @@ class _DeleteGroupDialogState extends State<DeleteGroupDialog> {
   @override
   Widget build(BuildContext context) => AppDialog(
     title: 'Delete group "${widget.group.name}"?',
-    icon: LucideIcons.trash2,
+    // As every other confirmation of a deletion.
+    icon: LucideIcons.triangleAlert,
+    iconColor: AppTheme.destructiveText(context),
     actions: [
       OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
       DestructiveButton(onPressed: () => Navigator.of(context).pop(_keep), child: const Text('Delete group')),
@@ -594,3 +654,5 @@ class _DeleteGroupDialogState extends State<DeleteGroupDialog> {
     ),
   );
 }
+
+/// "1 connection", "3 connections".

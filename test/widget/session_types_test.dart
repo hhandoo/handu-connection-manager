@@ -232,7 +232,8 @@ void main() {
     expect(saved.protocol, 'serial');
     expect(saved.name, 'FTDI FT232R');
     expect(saved.serial.baudRate, 115200);
-    expect(find.text('/dev/serial/by-id/usb-FTDI_A1  ·  115200 8N1'), findsOneWidget);
+    expect(find.text('/dev/serial/by-id/usb-FTDI_A1'), findsOneWidget);
+    expect(find.text('115200 8N1'), findsOneWidget);
     expect(find.text('Not encrypted'), findsNothing, reason: 'a cable on this computer is not a network');
     expect(find.bySemanticsLabel('Check "FTDI FT232R"'), findsNothing, reason: 'a serial line has no check');
 

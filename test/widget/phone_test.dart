@@ -129,7 +129,7 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.text('Active sessions'), findsOneWidget, reason: 'back goes to the home page');
+    expect(find.textContaining('active session'), findsOneWidget, reason: 'back goes to the home page');
     await finish(tester, env);
   });
 
@@ -154,7 +154,7 @@ void main() {
       await settle(tester);
       expect(exits, 0, reason: '${d.path}: back goes to the home page');
       // The phone bar also says 'Overview', so look for the page itself.
-      expect(find.text('Active sessions'), findsOneWidget, reason: d.path);
+      expect(find.textContaining('active session'), findsOneWidget, reason: d.path);
     }
     await tester.binding.handlePopRoute();
     await settle(tester);
@@ -202,7 +202,7 @@ void main() {
 
   testPhone('the connection form fits above the keyboard and hides ssh-agent', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2, location: '/connections');
-    await tester.tap(find.text('New'));
+    await tester.tap(find.text('New SSH connection'));
     await settle(tester);
     await shot(tester, 'editor');
     expectNoOverflow(tester);
@@ -284,13 +284,13 @@ void main() {
   testPhone('every dialog fits a phone', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2);
     for (final (path, button) in [
-      ('/connections', 'New'),
+      ('/connections', 'New SSH connection'),
       ('/connections', 'Import'),
       ('/connections', 'Export'),
       ('/connections', 'All groups'),
       ('/credentials', 'Add password'),
-      ('/keys', 'Import'),
-      ('/keys', 'Generate'),
+      ('/keys', 'Import key'),
+      ('/keys', 'Generate key'),
       ('/known-hosts', 'Import known_hosts'),
       ('/forwarding', 'New rule'),
       ('/snippets', 'New snippet'),
