@@ -340,4 +340,23 @@ void main() {
       expect(port.uri.toString(), 'serial:/dev/ttyUSB0');
     });
   });
+
+  group('EnvironmentTag', () {
+    test('production is the most severe; none when there is nothing', () {
+      expect(EnvironmentTag.mostSevere(const []), EnvironmentTag.none);
+      expect(
+        EnvironmentTag.mostSevere(const [
+          EnvironmentTag.development,
+          EnvironmentTag.production,
+          EnvironmentTag.staging,
+        ]),
+        EnvironmentTag.production,
+      );
+      expect(EnvironmentTag.mostSevere(const [EnvironmentTag.testing, EnvironmentTag.staging]), EnvironmentTag.staging);
+      expect(
+        EnvironmentTag.mostSevere(const [EnvironmentTag.none, EnvironmentTag.development]),
+        EnvironmentTag.development,
+      );
+    });
+  });
 }

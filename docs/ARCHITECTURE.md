@@ -155,6 +155,7 @@ Not covered: malware running as the same user, and a compromised server.
   arbitrary files. Distribute with Developer ID, not the App Store.
 - **macOS uses the login keychain.** The data-protection keychain needs a
   provisioning profile.
-- **GeistMono must be used with its `package`.** The shadcn base style names its
-  package, and Flutter resolves merged font families inside it
-  (see `monoFont` in `app_theme.dart`).
+- **The interface fonts are the app's own.** IBM Plex Sans and Mono are
+  bundled in `assets/fonts` and set as the theme's typography, so
+  `monoFont` needs no `package`. See `docs/DESIGN.md` for the design
+  system.

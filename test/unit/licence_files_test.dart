@@ -146,6 +146,7 @@ void main() {
       multiLine: true,
     ).allMatches(text).map((m) => m.group(1)!).join('\n');
     for (final name in [
+      'IBM Plex',
       'Geist',
       'Lucide',
       'Bootstrap Icons',
