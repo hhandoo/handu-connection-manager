@@ -9,6 +9,12 @@ screenshots, the app does not show them.
 
 ## 0.4.2
 
+### A new logo
+
+- A new crest: a blue shield with a gold eagle. It is the app icon on every
+  system, the splash screen and the About page; the smallest Windows icon
+  sizes use their own sharper drawings.
+
 ### A refined look
 
 - A new accent, crest gold, taken from the logo. It is the default for new
@@ -28,7 +34,7 @@ screenshots, the app does not show them.
   way of laying out their sections.
 - Connections: the address is in mono and keeps most of the width on
   narrow screens; the group shows behind a folder icon; tags read
-  `#tag`. "New connection" and "All environments" replace the older
+  `#tag`. "New SSH connection" and "All environments" replace the older
   labels.
 - Overview: counts that link to their pages, then quick connect, recent
   connections and favorites, with SFTP, groups and activity beside them.
@@ -37,6 +43,62 @@ screenshots, the app does not show them.
 - Server monitor: compact current figures with sparklines, and the
   monitor's state beside the server's name.
 - Proxies read "name (address)" in lists.
+
+### Easier to use with a keyboard, a screen reader or large text
+
+- Focus is always visible: a solid ring with enough contrast in every
+  accent, light and dark. Field borders, error text and the violet accent's
+  buttons now have enough contrast too.
+- More can be reached with the keyboard: the tab bar and its close buttons,
+  the search box, the command palette's launcher, row actions in the
+  connection list (they appear when the row has focus), the terminal's
+  find options and the Dismiss button on messages.
+- Fields are announced with their name, and a problem with a value is
+  announced when it appears. Save takes you to the first field that needs
+  attention.
+- A failed connection shows an alert icon, and selected files are marked
+  by more than a tint.
+- Bars, rows and the status bar grow with large text instead of cutting it
+  off, and the connections page fits small windows by hiding the group
+  tree while a connection is open.
+- Small buttons are at least 24 pixels, and larger on phones.
+- With reduced motion turned on in your system, the app stops sliding,
+  fading and pulsing.
+- Error messages stay for 15 seconds (hold the pointer over one to keep
+  it), and each is also written to the log in Settings → Diagnostics.
+
+### Clearer when something goes wrong
+
+- A page that cannot read its data says so, with Retry, instead of
+  looking empty. A failed database read no longer shows the welcome screen.
+- Empty lists say why: "Clear filters" when a search hides everything,
+  "New connection here" in an empty group.
+- Connecting, testing a connection and deleting several files show their
+  progress; deleting can be stopped between files.
+- In the file browser, typing Backspace or Delete in the path field edits
+  the path instead of going up a folder or deleting the selection.
+- Transfers count completed, failed and cancelled separately, a failed
+  transfer shows its whole error, and Retry is offered again after you
+  reconnect.
+- Copying anything confirms it. Counts read "1 connection", not
+  "connection(s)". The same action has the same name everywhere
+  ("Duplicate tab", "Delete…").
+- Importing known hosts: Cancel now cancels.
+- The command palette lists only commands that work where you are.
+
+### Privacy and licences
+
+- A one-time note on the overview says the app checks GitHub for new
+  versions once a day, and where to turn that off.
+- The diagnostics report and the export dialog say what they still
+  contain (names and paths; text you typed), so you can check before you
+  share them. Saved Ansible logs are now readable only by you on Linux and
+  macOS, like the app's other saved files.
+- PRIVACY.md lists what the app keeps, for how long, what leaves your
+  device and how to remove it.
+- The app's licence page now also lists the fonts' and other components'
+  licences on Android, and the AppImage's runtime is credited, with its
+  source code published next to each AppImage.
 
 ## 0.4.1
 
