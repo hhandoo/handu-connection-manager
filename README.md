@@ -259,7 +259,7 @@ handuLINK is licensed under the [Apache License 2.0](LICENSE); see also
 [NOTICE](NOTICE). It is built from, and ships, other people's open-source
 software, fonts and icons, each under its own licence:
 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt) lists them all, and the app
-shows them under **Settings → About → Open-source licences**. The licence does
+shows them under **Settings → About → Open-source licenses**. The licence does
 not grant permission to use the handuLINK name or logo (section 6).
 
 ## Author

@@ -12,7 +12,7 @@ record, not legal advice. It was last reviewed in December 2026, for version
 | `LICENSE` | Apache License 2.0, unmodified | |
 | `NOTICE` | The product's copyright line, and the NOTICE text of each runtime package that has one (Apache-2.0 section 4(d)) | By hand; `test/unit/licence_files_test.dart` checks it |
 | `THIRD_PARTY_NOTICES.txt` | Part 1: every Dart package the app depends on at run time. Part 2: fonts, icons, platform libraries, vendored code, the AppImage runtime, source-code offers. Part 3: the Flutter engine | `python3 tool/third_party_notices.py`, from `pubspec.lock` and local files only. It stops on a licence it does not recognise or on any GPL-family licence |
-| The app's **Settings → About → Open-source licences** | Flutter's list (each package's LICENSE and the engine's notices), the font licences, and `assets/licenses/other_components.txt`: Part 2 and the NOTICE file | The same script writes `other_components.txt`; `pubspec.yaml` registers it |
+| The app's **Settings → About → Open-source licenses** | Flutter's list (each package's LICENSE and the engine's notices), the font licences, and `assets/licenses/other_components.txt`: Part 2 and the NOTICE file | The same script writes `other_components.txt`; `pubspec.yaml` registers it |
 | Desktop packages | `LICENSE`, `NOTICE` and `THIRD_PARTY_NOTICES.txt` beside the program | `tool/package_*.sh`; `tool/check_linux_packages.sh` checks the Linux ones |
 | Android | No files beside the APK; the in-app list carries everything above | |
 | AppImage | The runtime's source, published with each release as `handu-link-<version>-appimage-runtime-source.tar.gz` | `tool/appimage_runtime_source.sh`, in the Linux CI job |

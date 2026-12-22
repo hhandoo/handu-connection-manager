@@ -73,7 +73,7 @@ void main() {
     final notice = _read('NOTICE');
     expect(notice, startsWith('handuLINK\nCopyright 2026 Harsh Handoo\n'));
     expect(notice, contains('THIRD_PARTY_NOTICES.txt'));
-    expect(notice, contains('Settings > About > Open-source licences'));
+    expect(notice, contains('Settings > About > Open-source licenses'));
   });
 
   test('NOTICE repeats the NOTICE file of every runtime package that has one', () {
