@@ -31,17 +31,25 @@ void main() {
       for (final accent in AccentColor.values) {
         test('${accent.name} reaches its contrast targets (${brightness.name})', () {
           final scheme = AppTheme.build(AppSettings(accent: accent), brightness).colorScheme;
+          final accentText = AccentShades.of(accent)?.on(brightness) ?? scheme.primary;
           final surfaces = {
             'page': scheme.background,
             'card': scheme.card,
             'popover': scheme.popover,
             'muted': scheme.muted,
+            'hover': scheme.accent,
           };
           for (final MapEntry(key: name, value: surface) in surfaces.entries) {
-            // Focus rings and field outlines are non-text: 3:1.
+            // Focus rings and field outlines are non-text: 3:1, both as the
+            // app draws a ring (opaque) and as shadcn does (half opacity).
             expect(AppTheme.contrast(scheme.ring, surface), greaterThanOrEqualTo(3), reason: 'ring on $name');
+            final halfRing = Color.alphaBlend(scheme.ring.withValues(alpha: 0.5), surface);
+            expect(AppTheme.contrast(halfRing, surface), greaterThanOrEqualTo(3), reason: 'half-opacity ring on $name');
+            // The rest are promised on the page, a card, a popover and a muted
+            // row; the hover surface is checked for rings only.
+            if (name == 'hover') continue;
             // The accent as text, and destructive text: 4.5:1.
-            expect(AppTheme.contrast(scheme.ring, surface), greaterThanOrEqualTo(4.5), reason: 'accent text on $name');
+            expect(AppTheme.contrast(accentText, surface), greaterThanOrEqualTo(4.5), reason: 'accent text on $name');
             final destructive = StatusColors.text(StatusColors.error, brightness);
             expect(AppTheme.contrast(destructive, surface), greaterThanOrEqualTo(4.5), reason: 'error text on $name');
             if (name != 'muted') {
@@ -64,8 +72,10 @@ void main() {
       final dark = AppTheme.build(const AppSettings(), Brightness.dark).colorScheme;
       expect(light.primary, Crest.gold);
       expect(light.primaryForeground, Crest.ink);
-      expect(light.ring, Crest.goldOnLight);
-      expect(dark.ring, Crest.goldOnDark);
+      // The focus ring is a deeper gold than the text, so that shadcn's
+      // half-opacity outline still reaches 3:1.
+      expect(light.ring, const Color(0xFF291D05));
+      expect(dark.ring, const Color(0xFFE2B85E));
     });
 
     testWidgets('accent text and destructive text follow the mode', (tester) async {
@@ -85,6 +95,29 @@ void main() {
       expect(accent, Crest.goldOnLight);
       expect(destructive, StatusColors.text(StatusColors.error, Brightness.light));
     }, variant: linux);
+
+    for (final brightness in Brightness.values) {
+      testWidgets('accent text is the accent\'s text shade, not the ring (${brightness.name})', (tester) async {
+        for (final accent in AccentColor.values) {
+          final theme = AppTheme.build(AppSettings(accent: accent), brightness);
+          late Color text;
+          await tester.pumpWidget(
+            ShadcnApp(
+              // A new app per accent: one app would animate between themes.
+              key: ValueKey(accent),
+              theme: theme,
+              home: Builder(
+                builder: (context) {
+                  text = AppTheme.accentText(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          );
+          expect(text, AccentShades.of(accent)?.on(brightness) ?? theme.colorScheme.primary, reason: accent.name);
+        }
+      }, variant: linux);
+    }
   });
 
   testWidgets('focus outlines are opaque and 2 px in the ring colour', (tester) async {
@@ -104,6 +137,71 @@ void main() {
     expect(outline?.border?.top.color, ring);
     expect(outline?.border?.top.width, Targets.focusRingWidth);
   }, variant: linux);
+
+  // shadcn's buttons and text fields draw their own focus outline, `ring` at
+  // half opacity, whatever the component theme says. What is drawn must
+  // still reach 3:1 on every surface.
+  for (final brightness in Brightness.values) {
+    testWidgets('the rendered focus outline reaches 3:1 for every accent (${brightness.name})', (tester) async {
+      Color outline(Finder of) {
+        final boxes = tester.widgetList<DecoratedBox>(
+          find.descendant(of: of, matching: find.byWidgetPredicate((w) => w is DecoratedBox)),
+        );
+        final sides = [
+          for (final b in boxes)
+            if (b.decoration case ShapeDecoration(shape: OutlinedBorder(:final side)) when side.width > 0) side,
+        ];
+        expect(sides, hasLength(1), reason: 'one focus outline');
+        expect(sides.single.width, greaterThanOrEqualTo(Targets.focusRingWidth));
+        return sides.single.color;
+      }
+
+      for (final accent in AccentColor.values) {
+        final theme = AppTheme.build(AppSettings(accent: accent), brightness);
+        final cs = theme.colorScheme;
+        await tester.pumpWidget(
+          ShadcnApp(
+            key: ValueKey('$accent'),
+            theme: theme,
+            home: AppComponentThemes(
+              child: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    PrimaryButton(onPressed: () {}, child: const Text('Save')),
+                    const SizedBox(width: 200, child: TextField()),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        final button = outline(find.byType(PrimaryButton));
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pumpAndSettle();
+        expect(find.descendant(of: find.byType(PrimaryButton), matching: find.byType(FocusOutline)), findsOneWidget);
+        final field = outline(find.byType(TextField));
+        for (final (name, surface) in [
+          ('page', cs.background),
+          ('card', cs.card),
+          ('popover', cs.popover),
+          ('muted', cs.muted),
+          ('hover', cs.accent),
+        ]) {
+          for (final (what, colour) in [('button', button), ('text field', field)]) {
+            final drawn = Color.alphaBlend(colour, surface);
+            expect(
+              AppTheme.contrast(drawn, surface),
+              greaterThanOrEqualTo(3),
+              reason: '${accent.name} ${brightness.name}: $what ring on $name',
+            );
+          }
+        }
+      }
+    }, variant: linux);
+  }
 
   testWidgets('a text field is outlined at 3:1', (tester) async {
     await tester.pumpWidget(app(const SizedBox(width: 200, child: TextField())));

@@ -79,39 +79,67 @@ class PageHeader extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [Text(title).large().semiBold(), if (subtitle != null) Text(subtitle!).small().muted()],
     );
+    // The title above the actions, which wrap onto as many lines as they
+    // need.
+    Widget stacked({Widget? leading}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (leading == null)
+          text
+        else
+          Row(
+            children: [
+              leading,
+              Expanded(child: text),
+            ],
+          ),
+        if (actions.isNotEmpty) ...[
+          const SizedBox(height: Space.sm),
+          Wrap(spacing: Space.sm, runSpacing: Space.sm, children: actions),
+        ],
+      ],
+    );
     if (Layout.isPhone(context)) {
       return Container(
         padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.md),
         decoration: decoration,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            text,
-            if (actions.isNotEmpty) ...[
-              const SizedBox(height: Space.sm),
-              Wrap(spacing: Space.sm, runSpacing: Space.sm, children: actions),
-            ],
-          ],
-        ),
+        child: stacked(),
       );
     }
+    final leading = icon == null
+        ? null
+        : Padding(
+            padding: const EdgeInsets.only(right: Space.sm),
+            child: Icon(icon, size: 18, color: theme.colorScheme.mutedForeground),
+          );
     return Container(
       padding: const EdgeInsets.fromLTRB(Space.xl, Space.lg, Space.xl, Space.md),
       decoration: decoration,
-      child: Row(
-        children: [
-          if (icon != null) ...[
-            Icon(icon, size: 18, color: theme.colorScheme.mutedForeground),
-            const SizedBox(width: Space.sm),
-          ],
-          Expanded(child: text),
-          for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: Space.sm), actions[i]],
-        ],
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Beside the title while there is room; below it in a narrow pane
+          // or with large text, where one line of actions would squeeze the
+          // title into a column taller than the page.
+          if (actions.isNotEmpty && (constraints.maxWidth < 600 || largeText(context))) {
+            return stacked(leading: leading);
+          }
+          return Row(
+            children: [
+              ?leading,
+              Expanded(child: text),
+              for (var i = 0; i < actions.length; i++) ...[if (i > 0) const SizedBox(width: Space.sm), actions[i]],
+            ],
+          );
+        },
       ),
     );
   }
 }
+
+/// True when text is drawn at more than 1.5 times its size: where desktop
+/// rows of buttons stop fitting beside their text and stack below it.
+bool largeText(BuildContext context) => MediaQuery.textScalerOf(context).scale(TypeScale.body) / TypeScale.body > 1.5;
 
 /// Friendly empty state with an optional call to action.
 class EmptyState extends StatelessWidget {
@@ -192,23 +220,40 @@ class ErrorPanel extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.destructive.withValues(alpha: 0.4)),
         borderRadius: BorderRadius.circular(theme.radiusMd),
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Icon(LucideIcons.circleAlert, size: 16, color: AppTheme.destructiveText(context)),
-          const SizedBox(width: Space.sm),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [Text(message).small().medium(), if (hint != null) Text(hint!).xSmall().muted()],
+      // Read out as it appears, since it replaces content without moving
+      // focus. Retry stays outside, a button of its own.
+      child: Semantics(
+        container: true,
+        liveRegion: true,
+        label: hint == null ? 'Error: $message' : 'Error: ${_sentence(message)} $hint',
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ExcludeSemantics(child: Icon(LucideIcons.circleAlert, size: 16, color: AppTheme.destructiveText(context))),
+            const SizedBox(width: Space.sm),
+            Expanded(
+              child: ExcludeSemantics(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [Text(message).small().medium(), if (hint != null) Text(hint!).xSmall().muted()],
+                ),
+              ),
             ),
-          ),
-          if (onRetry != null) GhostButton(size: ButtonSize.small, onPressed: onRetry, child: const Text('Retry')),
-        ],
+            if (onRetry != null)
+              Semantics(
+                container: true,
+                button: true,
+                child: GhostButton(size: ButtonSize.small, onPressed: onRetry, child: const Text('Retry')),
+              ),
+          ],
+        ),
       ),
     );
   }
 }
+
+/// [text] ending with a full stop, unless it already ends a sentence.
+String _sentence(String text) => RegExp(r'[.!?:]$').hasMatch(text.trimRight()) ? text.trimRight() : '$text.';
 
 enum NoticeTone { info, warning }
 

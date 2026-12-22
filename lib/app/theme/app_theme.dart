@@ -97,16 +97,17 @@ class StatusColors {
 
   /// [c] for text. The bright colours suit dots, tints and borders but fall
   /// short of WCAG AA (4.5:1) as small text, most of all on white; these
-  /// shades reach at least 4.5:1 on a card and on a pill's tint.
+  /// shades reach at least 4.5:1 on the page, a card, a popover, a muted
+  /// (selected) row and the hover surface, bare and under a pill's tint.
   static Color text(Color c, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     // Same values as several names above (production is error), so compare
     // by colour; any other colour is returned as it is.
-    if (c == online) return dark ? const Color(0xFF4CC38A) : const Color(0xFF18794E);
+    if (c == online) return dark ? const Color(0xFF4CC38A) : const Color(0xFF146C44);
     if (c == connecting) return dark ? connecting : const Color(0xFF8F5300);
     if (c == offline) return dark ? const Color(0xFFA1A1AA) : const Color(0xFF55555E);
     if (c == error) return dark ? const Color(0xFFFF6369) : const Color(0xFFB42318);
-    if (c == staging) return dark ? staging : const Color(0xFFB54708);
+    if (c == staging) return dark ? staging : const Color(0xFF9C3D06);
     if (c == development) return dark ? const Color(0xFF70B8FF) : const Color(0xFF1D5FC2);
     if (c == testing) return dark ? const Color(0xFFB9A4FF) : const Color(0xFF6941C6);
     return c;
@@ -117,7 +118,7 @@ class StatusColors {
 class Crest {
   const Crest._();
 
-  /// Fills: the primary button, the selection marker, focus rings.
+  /// Fills: the primary button and the selection marker.
   static const gold = Color(0xFFC9962B);
 
   /// Gold as text or an icon on the dark surfaces (9:1).
@@ -131,45 +132,90 @@ class Crest {
 }
 
 /// The shades of one accent: its [fill] for buttons and selection markers,
-/// and the shades that read as text, an icon or a focus ring on the page's
-/// surfaces, at least 4.5:1 on the page, a card, a popover and a muted row.
+/// the shades that read as text or an icon, at least 4.5:1 on the page, a
+/// card, a popover and a muted row, and the focus-ring shades.
+///
+/// shadcn draws its own focus outline (every button, text field, switch and
+/// select) in `colorScheme.ring` at half opacity, whatever the component
+/// theme says. The ring shades are chosen so that even at half opacity, over
+/// the page, a card, a popover, a muted row and the hover surface, the ring
+/// reaches 3:1 (3.08 at worst); drawn opaque they reach 7.9:1 or more. They
+/// keep the accent's hue, which in light mode means a very deep shade.
 class AccentShades {
-  const AccentShades({required this.fill, required this.onLight, required this.onDark});
+  const AccentShades({
+    required this.fill,
+    required this.onLight,
+    required this.onDark,
+    required this.ringOnLight,
+    required this.ringOnDark,
+  });
   final Color fill;
   final Color onLight;
   final Color onDark;
+  final Color ringOnLight;
+  final Color ringOnDark;
 
+  /// The accent as text or an icon.
   Color on(Brightness brightness) => brightness == Brightness.dark ? onDark : onLight;
+
+  /// The accent as a focus ring (`colorScheme.ring`).
+  Color ring(Brightness brightness) => brightness == Brightness.dark ? ringOnDark : ringOnLight;
+
+  /// The accent whose fill is [primary], if any: how [AppTheme.accentText]
+  /// finds the accent from the theme alone.
+  static AccentShades? ofFill(Color primary) {
+    for (final accent in AccentColor.values) {
+      final shades = of(accent);
+      if (shades != null && shades.fill == primary) return shades;
+    }
+    return null;
+  }
 
   /// The stored accent is kept as it is; only how it is drawn changes.
   /// Neutral has none: it uses the zinc theme's own primary.
   static AccentShades? of(AccentColor accent) => switch (accent) {
-    AccentColor.gold => const AccentShades(fill: Crest.gold, onLight: Crest.goldOnLight, onDark: Crest.goldOnDark),
+    AccentColor.gold => const AccentShades(
+      fill: Crest.gold,
+      onLight: Crest.goldOnLight,
+      onDark: Crest.goldOnDark,
+      ringOnLight: Color(0xFF291D05),
+      ringOnDark: Color(0xFFE2B85E),
+    ),
     AccentColor.blue => const AccentShades(
       fill: Color(0xFF3B82F6),
       onLight: Color(0xFF0B5EE7),
       onDark: Color(0xFF4C8DF7),
+      ringOnLight: Color(0xFF042050),
+      ringOnDark: Color(0xFF9ABFFA),
     ),
     // White on #8B5CF6 is 4.23:1; the deeper violet takes white at 5.7:1.
     AccentColor.violet => const AccentShades(
       fill: Color(0xFF7C3AED),
       onLight: Color(0xFF763FF4),
       onDark: Color(0xFF9E77F7),
+      ringOnLight: Color(0xFF320892),
+      ringOnDark: Color(0xFFC8B1FA),
     ),
     AccentColor.emerald => const AccentShades(
       fill: Color(0xFF10B981),
       onLight: Color(0xFF0A7753),
       onDark: Color(0xFF10B981),
+      ringOnLight: Color(0xFF03261B),
+      ringOnDark: Color(0xFF13DB99),
     ),
     AccentColor.amber => const AccentShades(
       fill: Color(0xFFF59E0B),
       onLight: Color(0xFF8F5C06),
       onDark: Color(0xFFF59E0B),
+      ringOnLight: Color(0xFF2C1C02),
+      ringOnDark: Color(0xFFF7B13A),
     ),
     AccentColor.rose => const AccentShades(
       fill: Color(0xFFF43F5E),
       onLight: Color(0xFFD00C2E),
       onDark: Color(0xFFF55570),
+      ringOnLight: Color(0xFF630616),
+      ringOnDark: Color(0xFFFAA7B5),
     ),
     AccentColor.neutral => null,
   };
@@ -208,9 +254,9 @@ class AppTheme {
       destructiveForeground: () => const Color(0xFFFFFFFF),
       primary: shades == null ? null : () => shades.fill,
       primaryForeground: shades == null ? null : () => onAccent(shades.fill),
-      // Opaque and in the accent's text shade, so a focus ring reaches 3:1
-      // against every surface in both modes; neutral uses its primary.
-      ring: () => shades?.on(brightness) ?? base.primary,
+      // Deep enough that shadcn's half-opacity outline still reaches 3:1 on
+      // every surface (see [AccentShades]); neutral's primary already does.
+      ring: () => shades?.ring(brightness) ?? base.primary,
     );
     return ThemeData(
       colorScheme: scheme,
@@ -233,8 +279,12 @@ class AppTheme {
   }
 
   /// The accent as text or an icon on the page's surfaces, at least 4.5:1 in
-  /// both modes. It is the same shade as the focus ring.
-  static Color accentText(BuildContext context) => Theme.of(context).colorScheme.ring;
+  /// both modes: the accent's text shade ([AccentShades.on]), or neutral's
+  /// primary. Not the focus ring, which is deeper.
+  static Color accentText(BuildContext context) {
+    final theme = Theme.of(context);
+    return AccentShades.ofFill(theme.colorScheme.primary)?.on(theme.brightness) ?? theme.colorScheme.primary;
+  }
 
   /// The destructive red as text: the fill (`colorScheme.destructive`) is
   /// below 4.5:1 on the dark surfaces. Keep the fill for buttons, borders
@@ -264,9 +314,11 @@ class AppTheme {
 
 /// The component themes the app's colour scheme alone cannot express:
 ///
-/// * focus rings: shadcn draws its focus outline in `ring` at half opacity,
-///   below 3:1 on every surface; here it is opaque and [Targets.focusRingWidth]
-///   wide;
+/// * focus rings, for the few shadcn widgets that read the ambient theme:
+///   opaque and [Targets.focusRingWidth] wide. Buttons, clickables, text
+///   fields and switches pass their own outline theme and draw `ring` at half
+///   opacity, 3 px wide, instead; the ring shades are chosen so that this
+///   still reaches 3:1 (see [AccentShades]);
 /// * text field and select outlines in [AppTheme.fieldBorder], at least 3:1.
 ///
 /// Placed above every page (the shell and each dialog go through `MenuHost`,
