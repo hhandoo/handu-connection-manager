@@ -85,6 +85,43 @@ class _RecordingSource implements FileSource {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// A folder of files whose deletes finish when the test says so.
+class _DeletingSource implements FileSource {
+  _DeletingSource(this.names);
+
+  final List<String> names;
+  final deleted = <String>[];
+
+  /// While set, each delete waits for it.
+  Completer<void>? hold;
+
+  @override
+  Future<List<FileEntry>> list(String dir) async => [
+    for (final n in names)
+      if (!deleted.contains(n)) FileEntry(name: n, path: p.posix.join(dir, n), isDirectory: false),
+  ];
+  @override
+  Future<void> delete(FileEntry e) async {
+    await hold?.future;
+    deleted.add(e.name);
+  }
+
+  @override
+  Future<String> home() async => '/';
+  @override
+  bool get isRemote => true;
+  @override
+  p.Context get pathContext => p.posix;
+  @override
+  String? get root => null;
+  @override
+  bool get hasPermissions => false;
+  @override
+  String get cacheId => 'deleting';
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
   setUpAll(loadAppFonts);
 
@@ -292,5 +329,102 @@ void main() {
     await drag('mine.txt', find.text('server.csv'));
     expect(received, ['Local receives (server.csv)', 'Remote receives (mine.txt)']);
     addTearDown(env.dispose);
+  });
+
+  Finder pathField() => find.descendant(of: find.byType(FilePane), matching: find.byType(TextField));
+
+  testWidgets('keys typed in the path field edit the path, not the file list', (tester) async {
+    final src = _SlowSource({
+      '/': ['etc', 'a.txt'],
+      '/etc': ['hosts.txt'],
+    });
+    final env = await pumpPane(tester, src);
+    FilePaneState pane() => tester.state<FilePaneState>(find.byType(FilePane));
+    // A file is selected, so Delete would offer to delete it.
+    await tester.tap(find.text('a.txt'));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+
+    await tester.enterText(pathField(), '/etc');
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pump();
+    expect(tester.widget<TextField>(pathField()).controller!.text, '/et');
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+    expect(find.byType(AppDialog), findsNothing, reason: 'Delete in the field does not offer to delete files');
+    expect(pane().currentDir, '/', reason: 'Backspace in the field does not go to the parent folder');
+
+    // In the list, the keys still act on the files.
+    await tester.tap(find.text('etc'));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pump();
+    await tester.pump();
+    expect(pane().currentDir, '/etc');
+    await tester.sendKeyEvent(LogicalKeyboardKey.backspace);
+    await tester.pump();
+    await tester.pump();
+    expect(pane().currentDir, '/');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await env.dispose();
+  });
+
+  testWidgets('the path field and the rows tell a screen reader what they are, and which rows are selected', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    final src = _SlowSource({
+      '/': ['etc', 'a.txt'],
+    });
+    final env = await pumpPane(tester, src);
+    expect(find.text('Folder path'), findsOneWidget, reason: 'shown as a placeholder once the field is empty');
+    expect(tester.getSemantics(find.bySemanticsLabel('Folder path')), isSemantics(isTextField: true));
+
+    expect(
+      tester.getSemantics(find.bySemanticsLabel('File a.txt')),
+      isSemantics(isButton: true, hasSelectedState: true, isSelected: false),
+    );
+    expect(tester.getSemantics(find.bySemanticsLabel('Folder etc')), isSemantics(isButton: true));
+    await tester.tap(find.text('a.txt'));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+    expect(tester.getSemantics(find.bySemanticsLabel('File a.txt')), isSemantics(isSelected: true));
+    expect(tester.getSemantics(find.bySemanticsLabel('Folder etc')), isSemantics(isSelected: false));
+    await tester.pumpWidget(const SizedBox.shrink());
+    await env.dispose();
+    semantics.dispose();
+  });
+
+  testWidgets('a delete of several items shows its progress and can stop before the next one', (tester) async {
+    final src = _DeletingSource(['a.txt', 'b.txt', 'c.txt']);
+    final env = await pumpPane(tester, src);
+    await tester.tap(find.text('a.txt'));
+    await tester.pump(kDoubleTapTimeout + const Duration(milliseconds: 50));
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await tester.sendKeyEvent(LogicalKeyboardKey.keyA);
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await tester.pump();
+
+    src.hold = Completer<void>();
+    await tester.sendKeyEvent(LogicalKeyboardKey.delete);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Delete 3 items?'), findsOneWidget, reason: 'the confirmation stays');
+    await tester.tap(find.descendant(of: find.byType(AppDialog), matching: find.text('Delete')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Deleting 1 of 3: a.txt'), findsOneWidget);
+
+    await tester.tap(find.byIcon(LucideIcons.x));
+    await tester.pump();
+    expect(find.text('Stopping after a.txt…'), findsOneWidget);
+    src.hold!.complete();
+    await tester.pump();
+    await tester.pump();
+    expect(src.deleted, ['a.txt'], reason: 'the rest are left alone');
+    expect(find.text('Stopped. Deleted 1 of 3 items; the rest are still there.'), findsOneWidget);
+    expect(find.textContaining('Deleting'), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 8));
+    await env.dispose();
   });
 }
