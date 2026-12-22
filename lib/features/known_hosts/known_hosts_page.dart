@@ -13,6 +13,7 @@ import '../../domain/entities/entities.dart';
 import '../../domain/services/known_hosts.dart';
 import '../../shared/dialogs/app_dialogs.dart';
 import '../../shared/files/user_files.dart';
+import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
 
@@ -38,7 +39,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
       final useDefault = await confirmDialog(
         context,
         title: 'Import known hosts',
-        message: 'Import trusted host keys from $defaultFile?\n\nChoose "Other file…" to pick a different file.',
+        message: 'Import the host keys trusted in $defaultFile?\n\nTo pick a different file instead, choose Cancel.',
         confirmLabel: 'Import',
       );
       path = useDefault ? defaultFile : null;
@@ -69,11 +70,22 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('${result.entries.length - fresh.length} already present.').small(),
+              Text('${result.entries.length - fresh.length} were already in the list.').small(),
               if (result.skipped.isNotEmpty) ...[
                 const SizedBox(height: Space.md),
-                Text('${result.skipped.length} line(s) skipped:').small().medium(),
-                for (final s in result.skipped.take(20)) Text('• $s').xSmall().muted(),
+                Text('${result.skipped.length} line(s) could not be read and were skipped:').small().medium(),
+                const SizedBox(height: Space.xs),
+                for (final s in result.skipped.take(20))
+                  Text(
+                    s,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: monoFont,
+                      fontSize: 11,
+                      color: Theme.of(ctx).colorScheme.mutedForeground,
+                    ),
+                  ),
               ],
             ],
           ),
@@ -99,13 +111,14 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     }).toList()..sort((a, b) => (b.lastSeenAt ?? b.createdAt).compareTo(a.lastSeenAt ?? a.createdAt));
     final theme = Theme.of(context);
     final policy = ref.watch(settingsProvider.select((s) => s.hostKeyPolicy));
+    final side = Layout.isPhone(context) ? Space.lg : Space.xl;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Known hosts',
-          subtitle: 'Host keys you have trusted. Policy: ${policy.label.toLowerCase()}.',
+          subtitle: 'Host keys you have trusted. ${policy.label}.',
           actions: [
             OutlineButton(
               size: ButtonSize.small,
@@ -116,7 +129,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
           ],
         ),
         Padding(
-          padding: const EdgeInsets.fromLTRB(Space.xl, Space.md, Space.xl, Space.sm),
+          padding: EdgeInsets.fromLTRB(side, Space.md, side, Space.sm),
           child: TextField(
             controller: _search,
             placeholder: const Text('Search host, fingerprint or key type'),
@@ -130,17 +143,21 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                   icon: LucideIcons.fingerprint,
                   title: all.isEmpty ? 'No trusted hosts yet' : 'Nothing matches',
                   message: all.isEmpty
-                      ? 'Host keys are added when you approve them on first connection, or imported from OpenSSH.'
+                      ? 'A host key is added when you trust it on the first connection. You can also import the keys '
+                            'OpenSSH already trusts.'
+                      : 'Try a host name, part of a fingerprint or a key type.',
+                  action: all.isEmpty
+                      ? OutlineButton(onPressed: _import, child: const Text('Import known_hosts'))
                       : null,
                 )
               : ListView.builder(
-                  padding: const EdgeInsets.fromLTRB(Space.xl, 0, Space.xl, Space.xl),
+                  padding: EdgeInsets.fromLTRB(side, 0, side, Space.xl),
                   itemCount: list.length,
                   itemBuilder: (context, i) {
                     final h = list[i];
                     final hashed = h.hostPattern.startsWith('|1|');
                     return Container(
-                      padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
+                      padding: const EdgeInsets.symmetric(vertical: Space.md),
                       decoration: BoxDecoration(
                         border: Border(bottom: BorderSide(color: theme.colorScheme.border)),
                       ),
@@ -148,24 +165,28 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                         actions: [
                           Text(
                             h.lastSeenAt == null
-                                ? 'added ${formatRelative(h.createdAt)}'
-                                : 'seen ${formatRelative(h.lastSeenAt!)}',
+                                ? 'Added ${formatRelative(h.createdAt)}'
+                                : 'Last seen ${formatRelative(h.lastSeenAt!)}',
                           ).xSmall().muted(),
                           const SizedBox(width: Space.sm),
                           IconAction(
                             icon: LucideIcons.copy,
                             tooltip: 'Copy fingerprint',
-                            onPressed: () => Clipboard.setData(ClipboardData(text: h.fingerprint)),
+                            onPressed: () async {
+                              await Clipboard.setData(ClipboardData(text: h.fingerprint));
+                              if (context.mounted) showSuccess(context, 'Fingerprint copied');
+                            },
                           ),
                           IconAction(
                             icon: LucideIcons.trash2,
-                            tooltip: 'Remove',
+                            tooltip: 'Remove trusted key',
                             onPressed: () async {
                               final ok = await confirmDialog(
                                 context,
-                                title: 'Remove trusted key?',
+                                title: 'Remove this trusted key?',
                                 message:
-                                    'The next connection to ${hashed ? 'this host' : h.hostPattern} will ask you to verify its ${h.keyType} key again.',
+                                    'The next connection to ${hashed ? 'this host' : h.hostPattern} will ask you to verify '
+                                    'its ${h.keyType} key again.',
                                 confirmLabel: 'Remove',
                                 destructive: true,
                               );
@@ -176,11 +197,15 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                           ),
                         ],
                         child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            Icon(
-                              h.revoked ? LucideIcons.shieldOff : LucideIcons.shieldCheck,
-                              size: 15,
-                              color: h.revoked ? theme.colorScheme.destructive : StatusColors.online,
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Icon(
+                                h.revoked ? LucideIcons.shieldOff : LucideIcons.shieldCheck,
+                                size: 15,
+                                color: h.revoked ? theme.colorScheme.destructive : theme.colorScheme.mutedForeground,
+                              ),
                             ),
                             const SizedBox(width: Space.md),
                             Expanded(
@@ -191,19 +216,26 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                                     title: Text(
                                       hashed ? 'Hashed host entry' : h.hostPattern,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontFamily: monoFont, fontSize: 12.5),
+                                      style: hashed
+                                          ? const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)
+                                          : const TextStyle(
+                                              fontFamily: monoFont,
+                                              fontSize: 13,
+                                              fontWeight: FontWeight.w500,
+                                            ),
                                     ),
                                     pills: [
                                       Pill(label: h.keyType),
-                                      if (h.revoked) Pill(label: 'revoked', color: theme.colorScheme.destructive),
-                                      if (h.source == KnownHostSource.imported) const Pill(label: 'imported'),
+                                      if (h.revoked) const Pill(label: 'Revoked', color: StatusColors.error),
+                                      if (h.source == KnownHostSource.imported) const Pill(label: 'Imported'),
                                     ],
                                   ),
+                                  const SizedBox(height: Space.xxs),
                                   SelectableText(
                                     h.fingerprint,
                                     style: TextStyle(
                                       fontFamily: monoFont,
-                                      fontSize: 11.5,
+                                      fontSize: 12,
                                       color: theme.colorScheme.mutedForeground,
                                     ),
                                   ),

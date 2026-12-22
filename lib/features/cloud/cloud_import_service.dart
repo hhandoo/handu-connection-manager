@@ -101,7 +101,7 @@ class CloudImportService {
     throw AppException(
       FailureKind.notFound,
       found.problem ?? '${provider.tool.program} was not found on this computer.',
-      hint: 'Install the ${provider.tool.label} or set its path in Settings → Integrations.',
+      hint: 'Install the ${provider.tool.label} or set its path in Settings, under Integrations.',
     );
   }
 

@@ -9,6 +9,7 @@ import '../../../core/security/validators.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
@@ -28,12 +29,16 @@ class ForwardingPage extends ConsumerWidget {
       byConnection.putIfAbsent(r.connectionId, () => []).add(r);
     }
 
+    final side = Layout.isPhone(context) ? Space.lg : Space.xl;
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         PageHeader(
           title: 'Port forwarding',
-          subtitle: '${service.activeCount} active · local (-L), remote (-R) and dynamic SOCKS5 (-D) tunnels',
+          subtitle:
+              'Local (-L), remote (-R) and dynamic SOCKS5 (-D) tunnels through your servers.'
+              '${service.activeCount > 0 ? ' ${service.activeCount} running.' : ''}',
           actions: [
             if (service.activeCount > 0)
               OutlineButton(size: ButtonSize.small, onPressed: service.stopAll, child: const Text('Stop all')),
@@ -50,34 +55,32 @@ class ForwardingPage extends ConsumerWidget {
               ? EmptyState(
                   icon: LucideIcons.arrowLeftRight,
                   title: 'No forwarding rules',
-                  message: profiles.isEmpty ? 'Create a connection first; rules are attached to a connection.' : 'Forward a remote database to localhost, expose a local dev server, or run a SOCKS proxy through a server.',
+                  message: profiles.isEmpty
+                      ? 'A rule belongs to a connection. Add a connection first, then come back here.'
+                      : 'Reach a remote database on localhost, share a local dev server, or run a SOCKS proxy '
+                            'through a server.',
                   action: profiles.isEmpty
                       ? null
-                      : PrimaryButton(onPressed: () => _edit(context, ref), child: const Text('New rule')),
+                      : OutlineButton(onPressed: () => _edit(context, ref), child: const Text('New rule')),
                 )
               : ListView(
-                  padding: const EdgeInsets.all(Space.xl),
+                  padding: EdgeInsets.fromLTRB(side, Space.md, side, Space.xl),
                   children: [
-                    for (final entry in byConnection.entries) ...[
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: Space.sm, top: Space.sm),
-                        child: Row(
-                          children: [
-                            const Icon(LucideIcons.server, size: 13),
-                            const SizedBox(width: Space.sm),
-                            Text(profiles.where((p) => p.id == entry.key).firstOrNull?.name ?? 'Deleted connection')
-                                .small()
-                                .semiBold(),
-                          ],
-                        ),
+                    for (final (i, entry) in byConnection.entries.indexed) ...[
+                      if (i > 0) const SizedBox(height: Space.xl),
+                      _ConnectionHeading(
+                        connectionId: entry.key,
+                        profile: profiles.where((p) => p.id == entry.key).firstOrNull,
                       ),
-                      for (final r in entry.value)
+                      const SizedBox(height: Space.xs),
+                      for (final (j, r) in entry.value.indexed) ...[
+                        if (j > 0) const Divider(),
                         _RuleRow(
                           rule: r,
                           status: service.statusOf(r.id),
                           profile: profiles.where((p) => p.id == r.connectionId).firstOrNull,
                         ),
-                      const SizedBox(height: Space.md),
+                      ],
                     ],
                   ],
                 ),
@@ -105,6 +108,59 @@ Future<void> startForward(BuildContext context, WidgetRef ref, PortForwardRule r
   }, errorTitle: 'Forward "${rule.displayName}" failed');
 }
 
+/// The connection a group of rules belongs to: its name and address, with
+/// its environment rail.
+class _ConnectionHeading extends ConsumerWidget {
+  const _ConnectionHeading({required this.connectionId, required this.profile});
+  final String connectionId;
+  final ConnectionProfile? profile;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final theme = Theme.of(context);
+    final p = profile;
+    final environment = ref.watch(connectionEnvironmentProvider(p == null ? null : connectionId));
+    return Semantics(
+      header: true,
+      child: Row(
+        children: [
+          EnvironmentRail(environment: environment, height: 16),
+          const SizedBox(width: Space.sm),
+          Flexible(
+            child: Text(
+              p?.name ?? 'Deleted connection',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ).small().semiBold(),
+          ),
+          if (p != null) ...[
+            const SizedBox(width: Space.sm),
+            Flexible(
+              child: Text(
+                p.displayAddress,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground),
+              ),
+            ),
+          ],
+          if (environment != EnvironmentTag.none) ...[
+            const SizedBox(width: Space.sm),
+            Text(
+              environment.label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w500,
+                color: StatusColors.text(AppTheme.environmentColor(environment.name), theme.brightness),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _RuleRow extends ConsumerWidget {
   const _RuleRow({required this.rule, required this.status, required this.profile});
   final PortForwardRule rule;
@@ -117,98 +173,137 @@ class _RuleRow extends ConsumerWidget {
     final s = status;
     final running = s?.status == ForwardStatus.active;
     final starting = s?.status == ForwardStatus.starting;
-    final color = switch (s?.status) {
-      ForwardStatus.active => StatusColors.online,
-      ForwardStatus.starting => StatusColors.connecting,
-      ForwardStatus.failed => StatusColors.error,
-      _ => StatusColors.offline,
+    final failed = s?.status == ForwardStatus.failed;
+    final (color, state) = switch (s?.status) {
+      ForwardStatus.active => (StatusColors.online, 'Running'),
+      ForwardStatus.starting => (StatusColors.connecting, 'Starting'),
+      ForwardStatus.failed => (StatusColors.error, 'Failed'),
+      _ => (StatusColors.offline, 'Stopped'),
     };
-    return Container(
-      margin: const EdgeInsets.only(bottom: Space.sm),
-      padding: const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
-      decoration: BoxDecoration(
-        color: theme.colorScheme.card,
-        border: Border.all(color: theme.colorScheme.border),
-        borderRadius: BorderRadius.circular(theme.radiusLg),
-      ),
-      child: ActionRow(
-        actions: [
-          if (running)
-            Padding(
-              padding: const EdgeInsets.only(right: Space.md),
-              child: Text(
-                '${s!.openConnections} open · ${s.totalConnections} total · ↓${formatBytes(s.bytesIn)} ↑${formatBytes(s.bytesOut)}',
-              ).xSmall().muted(),
-            ),
-          if (rule.autoStart)
-            const Padding(
-              padding: EdgeInsets.only(right: Space.sm),
-              child: Pill(label: 'auto'),
-            ),
-          if (running || starting)
-            OutlineButton(
-              size: ButtonSize.small,
-              leading: const Icon(LucideIcons.square, size: 12),
-              onPressed: () => ref.read(forwardingServiceProvider).stop(rule.id),
-              child: const Text('Stop'),
-            )
-          else
-            PrimaryButton(
-              size: ButtonSize.small,
-              leading: const Icon(LucideIcons.play, size: 12),
-              onPressed: profile == null ? null : () => startForward(context, ref, rule),
-              child: const Text('Start'),
-            ),
-          IconAction(
-            icon: LucideIcons.pencil,
-            tooltip: 'Edit',
-            onPressed: running ? null : () => ForwardingPage._edit(context, ref, existing: rule),
+    final environment = ref.watch(connectionEnvironmentProvider(profile == null ? null : rule.connectionId));
+    final quiet = TextStyle(fontSize: 12, color: theme.colorScheme.mutedForeground);
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: Space.sm),
+            child: EnvironmentRail(environment: environment),
           ),
-          IconAction(
-            icon: LucideIcons.trash2,
-            tooltip: 'Delete',
-            onPressed: () async {
-              final ok = await confirmDialog(
-                context,
-                title: 'Delete rule "${rule.displayName}"?',
-                message: 'Running tunnels for this rule are stopped.',
-                confirmLabel: 'Delete',
-                destructive: true,
-              );
-              if (!ok || !context.mounted) return;
-              await ref.read(forwardingServiceProvider).stop(rule.id);
-              if (context.mounted) await guarded(context, () => ref.read(forwardRepositoryProvider).delete(rule.id));
-            },
-          ),
-        ],
-        child: Row(
-          children: [
-            StatusDot(color: color, size: 8, pulse: starting),
-            const SizedBox(width: Space.md),
-            Pill(label: '-${rule.type.flag}'),
-            // Other machines can connect to it: an import can set this up
-            // without the rule editor's warning ever being shown.
-            if (Validators.bindsAllInterfaces(rule.bindHost)) ...[
-              const SizedBox(width: Space.sm),
-              const Pill(label: 'all interfaces', color: StatusColors.warning),
-            ],
-            const SizedBox(width: Space.md),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(rule.displayName).small().medium(),
-                  Text(
-                    rule.summary,
-                    style: TextStyle(fontFamily: monoFont, fontSize: 11.5, color: theme.colorScheme.mutedForeground),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.md),
+              child: ActionRow(
+                actions: [
+                  if (rule.autoStart)
+                    const Padding(
+                      padding: EdgeInsets.only(right: Space.sm),
+                      child: Pill(label: 'Starts with terminal'),
+                    ),
+                  if (running || starting)
+                    OutlineButton(
+                      size: ButtonSize.small,
+                      leading: const Icon(LucideIcons.square, size: 12),
+                      onPressed: () => ref.read(forwardingServiceProvider).stop(rule.id),
+                      child: const Text('Stop'),
+                    )
+                  else
+                    OutlineButton(
+                      size: ButtonSize.small,
+                      leading: const Icon(LucideIcons.play, size: 12),
+                      onPressed: profile == null ? null : () => startForward(context, ref, rule),
+                      child: const Text('Start'),
+                    ),
+                  const SizedBox(width: Space.xs),
+                  IconAction(
+                    icon: LucideIcons.pencil,
+                    tooltip: running ? 'Stop the rule to edit it' : 'Edit',
+                    onPressed: running ? null : () => ForwardingPage._edit(context, ref, existing: rule),
                   ),
-                  if (s?.status == ForwardStatus.failed && s?.error != null)
-                    Text(s!.error!, style: const TextStyle(fontSize: 11.5, color: StatusColors.error)),
+                  IconAction(
+                    icon: LucideIcons.trash2,
+                    tooltip: 'Delete',
+                    onPressed: () async {
+                      final ok = await confirmDialog(
+                        context,
+                        title: 'Delete rule "${rule.displayName}"?',
+                        message: 'Its tunnel is stopped if it is running.',
+                        confirmLabel: 'Delete',
+                        destructive: true,
+                      );
+                      if (!ok || !context.mounted) return;
+                      await ref.read(forwardingServiceProvider).stop(rule.id);
+                      if (context.mounted) {
+                        await guarded(context, () => ref.read(forwardRepositoryProvider).delete(rule.id));
+                      }
+                    },
+                  ),
                 ],
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 6),
+                      child: StatusDot(color: color, size: 8, pulse: starting, semanticLabel: state),
+                    ),
+                    const SizedBox(width: Space.md),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          TitleWithPills(
+                            title: Text(rule.displayName, overflow: TextOverflow.ellipsis).small().medium(),
+                            pills: [
+                              Pill(label: '-${rule.type.flag}'),
+                              // Other machines can connect to it: an import can set
+                              // this up without the rule editor's warning ever being
+                              // shown.
+                              if (Validators.bindsAllInterfaces(rule.bindHost))
+                                const Pill(label: 'All interfaces', color: StatusColors.warning),
+                            ],
+                          ),
+                          const SizedBox(height: Space.xxs),
+                          Text(
+                            rule.summary,
+                            style: TextStyle(
+                              fontFamily: monoFont,
+                              fontSize: 12,
+                              color: theme.colorScheme.mutedForeground,
+                            ),
+                          ),
+                          if (running) ...[
+                            const SizedBox(height: Space.xxs),
+                            Wrap(
+                              spacing: Space.md,
+                              children: [
+                                Text('${s!.openConnections} open', style: quiet),
+                                Text('${s.totalConnections} total', style: quiet),
+                                Text('In ${formatBytes(s.bytesIn)}', style: quiet),
+                                Text('Out ${formatBytes(s.bytesOut)}', style: quiet),
+                              ],
+                            ),
+                          ],
+                          if (starting) ...[const SizedBox(height: Space.xxs), Text('Starting…', style: quiet)],
+                          if (failed && s?.error != null) ...[
+                            const SizedBox(height: Space.xxs),
+                            Text(
+                              s!.error!,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: StatusColors.text(StatusColors.error, theme.brightness),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
@@ -222,6 +317,8 @@ class _RuleDialog extends ConsumerStatefulWidget {
 }
 
 class _RuleDialogState extends ConsumerState<_RuleDialog> {
+  static const _mono = TextStyle(fontFamily: monoFont, fontSize: 13);
+
   late String? _connectionId = widget.existing?.connectionId;
   late ForwardType _type = widget.existing?.type ?? ForwardType.local;
   late final _name = TextEditingController(text: widget.existing?.name ?? '');
@@ -245,7 +342,7 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
 
   PortForwardRule? _build() {
     if (_connectionId == null) {
-      _error = 'Choose a connection.';
+      _error = 'Choose the connection the tunnel goes through.';
       return null;
     }
     return PortForwardRule(
@@ -269,7 +366,8 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
       return;
     }
     final free = await ForwardingService.isLocalPortFree(_bindHost.text.trim(), port);
-    if (mounted) setState(() => _portNote = free ? null : 'Port $port is in use on this machine right now.');
+    if (!mounted) return;
+    setState(() => _portNote = free ? null : 'Port $port is in use on this computer. Choose another port.');
   }
 
   Future<void> _save() async {
@@ -331,82 +429,66 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
               onChanged: (v) => setState(() => _connectionId = v),
             ),
           ),
-          Row(
+          FieldRow(
             children: [
-              Expanded(
-                child: LabeledField(
-                  label: 'Type',
-                  child: AppSelect<ForwardType>(
-                    value: _type,
-                    options: ForwardType.values,
-                    label: (t) => '${t.label} (-${t.flag})',
-                    onChanged: (v) => setState(() => _type = v ?? ForwardType.local),
-                  ),
+              LabeledField(
+                label: 'Type',
+                child: AppSelect<ForwardType>(
+                  value: _type,
+                  options: ForwardType.values,
+                  label: (t) => '${t.label} (-${t.flag})',
+                  onChanged: (v) => setState(() => _type = v ?? ForwardType.local),
                 ),
               ),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: LabeledField(
-                  label: 'Name (optional)',
-                  child: TextField(controller: _name),
-                ),
+              LabeledField(
+                label: 'Name (optional)',
+                child: TextField(controller: _name),
               ),
             ],
           ),
           Text(help).xSmall().muted(),
           const SizedBox(height: Space.md),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          FieldRow(
+            flex: const [3, 2],
             children: [
-              Expanded(
-                flex: 3,
-                child: LabeledField(
-                  label: _type == ForwardType.remote ? 'Remote bind address' : 'Local bind address',
-                  child: TextField(
-                    controller: _bindHost,
-                    autocorrect: false,
-                    enableSuggestions: false,
-                    onChanged: (_) => _checkPort(),
-                  ),
+              LabeledField(
+                label: _type == ForwardType.remote ? 'Remote bind address' : 'Local bind address',
+                child: TextField(
+                  controller: _bindHost,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  style: _mono,
+                  onChanged: (_) => _checkPort(),
                 ),
               ),
-              const SizedBox(width: Space.md),
-              Expanded(
-                flex: 2,
-                child: LabeledField(
-                  label: _type == ForwardType.remote ? 'Remote port' : 'Local port',
-                  help: _portNote,
-                  child: TextField(
-                    controller: _bindPort,
-                    keyboardType: TextInputType.number,
-                    placeholder: const Text('8080'),
-                    onChanged: (_) => _checkPort(),
-                  ),
+              LabeledField(
+                label: _type == ForwardType.remote ? 'Remote port' : 'Local port',
+                help: _portNote,
+                child: TextField(
+                  controller: _bindPort,
+                  keyboardType: TextInputType.number,
+                  style: _mono,
+                  placeholder: const Text('8080'),
+                  onChanged: (_) => _checkPort(),
                 ),
               ),
             ],
           ),
           if (_type != ForwardType.dynamic)
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            FieldRow(
+              flex: const [3, 2],
               children: [
-                Expanded(
-                  flex: 3,
-                  child: LabeledField(
-                    label: 'Target host',
-                    child: TextField(controller: _targetHost, autocorrect: false, enableSuggestions: false),
-                  ),
+                LabeledField(
+                  label: 'Target host',
+                  child: TextField(controller: _targetHost, autocorrect: false, enableSuggestions: false, style: _mono),
                 ),
-                const SizedBox(width: Space.md),
-                Expanded(
-                  flex: 2,
-                  child: LabeledField(
-                    label: 'Target port',
-                    child: TextField(
-                      controller: _targetPort,
-                      keyboardType: TextInputType.number,
-                      placeholder: const Text('5432'),
-                    ),
+                LabeledField(
+                  label: 'Target port',
+                  child: TextField(
+                    controller: _targetPort,
+                    keyboardType: TextInputType.number,
+                    style: _mono,
+                    placeholder: const Text('5432'),
                   ),
                 ),
               ],
@@ -423,9 +505,10 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
               _bindHost.text.trim() != '::1' &&
               _type != ForwardType.remote) ...[
             const SizedBox(height: Space.sm),
-            const Text(
-              'Binding to a non-loopback address lets other machines on your network use this tunnel.',
-              style: TextStyle(fontSize: 11.5, color: StatusColors.staging),
+            const NoticePanel(
+              tone: NoticeTone.warning,
+              message: 'Other machines on your network can use this tunnel.',
+              hint: 'It listens on an address other than this computer\'s own (127.0.0.1). Use 127.0.0.1 to keep it private.',
             ),
           ],
           if (_error != null) ...[const SizedBox(height: Space.md), ErrorPanel(message: _error!)],

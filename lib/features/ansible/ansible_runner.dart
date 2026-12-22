@@ -218,7 +218,7 @@ class AnsibleRunner {
       throw AppException(
         FailureKind.notFound,
         ansible.problem ?? 'ansible-playbook was not found on this computer.',
-        hint: 'Install Ansible (ansible-core) or set its path in Settings → Integrations.',
+        hint: 'Install Ansible (ansible-core) or set its path in Settings, under Integrations.',
       );
     }
     final keygen = locator.findExecutable('ssh-keygen');

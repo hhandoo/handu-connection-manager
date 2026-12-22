@@ -224,7 +224,10 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: Space.sm),
-              child: Text(_error!, style: TextStyle(color: theme.colorScheme.destructive)).small(),
+              child: Text(
+                _error!,
+                style: TextStyle(color: StatusColors.text(StatusColors.error, theme.brightness)),
+              ).small(),
             ),
         ],
       ),
@@ -243,13 +246,15 @@ class CertificateDetails extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final (status, usable) = certificateStatus(cert, now ?? DateTime.now());
-    Widget kv(String k, String v) => Padding(
+    Widget kv(String k, String v, {bool mono = false}) => Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SizedBox(width: 100, child: Text(k).xSmall().muted()),
-          Expanded(child: SelectableText(v, style: const TextStyle(fontSize: 12))),
+          Expanded(
+            child: SelectableText(v, style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null)),
+          ),
         ],
       ),
     );
@@ -262,12 +267,15 @@ class CertificateDetails extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(status, style: TextStyle(color: usable ? null : theme.colorScheme.destructive)).small().semiBold(),
+          Text(
+            status,
+            style: TextStyle(color: usable ? null : StatusColors.text(StatusColors.error, theme.brightness)),
+          ).small().semiBold(),
           const SizedBox(height: Space.xs),
-          kv('Principals', cert.principals.isEmpty ? 'any (rarely accepted)' : cert.principals.join(', ')),
+          kv('Principals', cert.principals.isEmpty ? 'Any (rarely accepted)' : cert.principals.join(', ')),
           kv('Key ID', cert.keyId),
           kv('Serial', '${cert.serial}'),
-          kv('CA', cert.caFingerprint),
+          kv('CA', cert.caFingerprint, mono: true),
           if (cert.criticalOptions.isNotEmpty) kv('Restrictions', cert.criticalOptions.join(', ')),
         ],
       ),

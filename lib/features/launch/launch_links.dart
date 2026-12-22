@@ -147,8 +147,8 @@ class _LaunchLinkListenerState extends ConsumerState<LaunchLinkListener> {
       _log.event('Launch request refused', {'reason': 'off', 'source': request.source.name});
       _refuse(
         request.source == LaunchSource.url
-            ? 'A handulink:// link was ignored: links are turned off in Settings → Integrations.'
-            : 'The --open option was ignored: it is turned off in Settings → Integrations.',
+            ? 'A handulink:// link was ignored: links are turned off in Settings, under Integrations.'
+            : 'The --open option was ignored: it is turned off in Settings, under Integrations.',
       );
       return;
     }

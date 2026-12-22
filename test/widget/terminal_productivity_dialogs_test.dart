@@ -88,7 +88,7 @@ void main() {
       await settle(tester);
       expect(find.text('Run "Clean cache" on…'), findsOneWidget);
       expect(find.text('0 servers chosen'), findsOneWidget);
-      await tester.tap(find.text('Production'));
+      await tester.tap(find.text('Production').first); // The group's button, above the list.
       await settle(tester);
       expect(find.text('3 servers chosen'), findsOneWidget);
       await tester.tap(find.text('Review…'));
