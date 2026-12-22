@@ -301,7 +301,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
     final theme = Theme.of(context);
     final colors = ChartColors.of(context);
     final labelStyle = DefaultTextStyle.of(context).style.copyWith(
-      fontSize: 11,
+      fontSize: 12,
       height: 1.2,
       color: colors.mutedText,
       fontFeatures: const [FontFeature.tabularFigures()],
@@ -447,7 +447,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(time, style: TextStyle(fontSize: 11, color: colors.mutedText)),
+          Text(time, style: TextStyle(fontSize: 12, color: colors.mutedText)),
           const SizedBox(height: Space.xs),
           for (final (s, p) in hovered)
             Padding(
@@ -468,7 +468,7 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
                       s.name,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: colors.mutedText),
+                      style: TextStyle(fontSize: 12, color: colors.mutedText),
                     ),
                   ),
                 ],
@@ -526,7 +526,7 @@ class ChartLegend extends StatelessWidget {
                 decoration: BoxDecoration(color: colors.series(s.slot), borderRadius: BorderRadius.circular(1)),
               ),
               const SizedBox(width: Space.xs),
-              Text(s.name, style: TextStyle(fontSize: 11, color: colors.mutedText)),
+              Text(s.name, style: TextStyle(fontSize: 12, color: colors.mutedText)),
             ],
           ),
       ],
@@ -678,7 +678,7 @@ class TimeSeriesPainter extends CustomPainter {
     // Reference lines: dashed, under the data.
     final dash = Paint()
       ..color = colors.mutedText
-      ..strokeWidth = 1.5;
+      ..strokeWidth = 1;
     for (final r in references) {
       if (r.value < g.minY || r.value > g.maxY) continue;
       final y = g.y(r.value);

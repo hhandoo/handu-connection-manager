@@ -213,7 +213,7 @@ class _CompareViewState extends ConsumerState<CompareView> {
         else
           ChartCard(
             title: _metric.title,
-            trailing: loading ? const Text('Reading…').xSmall().muted() : null,
+            trailing: loading ? const Text('Reading saved figures…').xSmall().muted() : null,
             chart: TimeSeriesChart(
               series: series,
               start: start,

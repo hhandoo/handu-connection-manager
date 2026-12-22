@@ -314,8 +314,10 @@ void main() {
       await reveal(tester, find.text(title));
     }
     expect(find.text('Ubuntu 24.04.1 LTS (Linux 6.8.0-49-generic, x86_64)'), findsOneWidget);
-    expect(find.text('AMD EPYC 7763 64-Core Processor · 4 processors'), findsOneWidget);
-    expect(find.text('8.0 GB · 2.0 GB swap'), findsOneWidget);
+    expect(find.text('AMD EPYC 7763 64-Core Processor'), findsOneWidget);
+    expect(find.text('Logical processors'), findsOneWidget);
+    expect(find.text('8.0 GB'), findsOneWidget);
+    expect(find.text('2.0 GB'), findsWidgets);
     expect(find.text('QEMU Standard PC (Q35 + ICH9, 2009)'), findsOneWidget);
     expect(find.text('1.16.3'), findsOneWidget);
     for (var c = 1; c <= 4; c++) {
@@ -344,7 +346,7 @@ void main() {
     expectNoOverflow(tester);
     await shot('monitor-processes');
 
-    await tester.tap(find.text('Hide'));
+    await tester.tap(find.text('Hide processes'));
     await readings(tester, 1);
     expect(source.collectors['web']!.sections.last, isNot(contains(ProbeSection.processes)));
 
