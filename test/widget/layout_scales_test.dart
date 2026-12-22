@@ -67,18 +67,10 @@ void main() {
     if ((page == '/sftp/servers' || page == '/monitor') && size == '960x600' && scale >= 2) {
       return 'L2: page header fills the page';
     }
-    // L3: SFTP connection rows have a fixed height that clips the name and
-    // address once text is larger.
-    if (page == '/sftp/servers' && scale >= 1.5) return 'L3: SFTP connection rows clip their text';
     // L4: ActionRow keeps its buttons on one line on a desktop.
     if (page == '/dashboard' && size == '960x600' && scale >= 2) return 'L4: Overview actions overflow';
     // L5: the About links do not shrink their URL text.
     if (page == '/settings?section=about' && size == '960x600' && scale >= 2) return 'L5: About links overflow';
-    // L6 (phone, x2.0: the SFTP filter buttons overflow) is covered by the
-    // L3 entry above, which already skips that page.
-    // L7: checkbox labels in the connection and SFTP editors do not wrap on a
-    // phone.
-    if (page.contains('editor') && phone && scale >= 2) return 'L7: editor checkbox label overflows';
     return null;
   }
 

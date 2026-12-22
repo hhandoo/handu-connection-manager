@@ -711,7 +711,8 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
     return GestureDetector(
       onTap: () => _focusNode.requestFocus(),
       child: Container(
-        height: 28,
+        // A minimum, not a fixed height: large text sizes grow the header.
+        constraints: const BoxConstraints(minHeight: 28),
         color: widget.focused ? theme.colorScheme.muted : theme.colorScheme.card,
         padding: const EdgeInsets.only(left: Space.sm),
         child: ListenableBuilder(

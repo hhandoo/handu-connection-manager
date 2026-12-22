@@ -277,7 +277,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
           Checkbox(
             state: _favorite ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _favorite = s == CheckboxState.checked),
-            trailing: const Text('Favorite').small(),
+            trailing: Flexible(child: const Text('Favorite').small()),
           ),
           _section('Server'),
           if (phone) host,
@@ -332,7 +332,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
                 Checkbox(
                   state: _savePassword ? CheckboxState.checked : CheckboxState.unchecked,
                   onChanged: (s) => setState(() => _savePassword = s == CheckboxState.checked),
-                  trailing: const Text('Save this password').small(),
+                  trailing: Flexible(child: const Text('Save this password').small()),
                 ),
             ],
           ],
@@ -424,12 +424,12 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
           Checkbox(
             state: _preserveTimes ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _preserveTimes = s == CheckboxState.checked),
-            trailing: const Text('Keep modification times').small(),
+            trailing: Flexible(child: const Text('Keep modification times').small()),
           ),
           Checkbox(
             state: _showHidden ? CheckboxState.checked : CheckboxState.unchecked,
             onChanged: (s) => setState(() => _showHidden = s == CheckboxState.checked),
-            trailing: const Text('Show hidden files').small(),
+            trailing: Flexible(child: const Text('Show hidden files').small()),
           ),
           _section('Advanced'),
           FieldRow(
