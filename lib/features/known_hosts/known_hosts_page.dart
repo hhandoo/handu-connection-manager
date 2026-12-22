@@ -1,6 +1,5 @@
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -80,7 +79,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
       await showAppDialog<void>(
         context,
         (ctx) => AppDialog(
-          title: 'Imported ${fresh.length} host key${fresh.length == 1 ? '' : 's'}',
+          title: 'Imported ${plural(fresh.length, 'host key')}',
           icon: LucideIcons.circleCheck,
           width: 560,
           actions: [PrimaryButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Done'))],
@@ -91,7 +90,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
               if (result.skipped.isNotEmpty) ...[
                 const SizedBox(height: Space.md),
                 Text(
-                  '${result.skipped.length == 1 ? '1 line' : '${result.skipped.length} lines'} could not be read and '
+                  '${plural(result.skipped.length, 'line')} could not be read and '
                   '${result.skipped.length == 1 ? 'was' : 'were'} skipped:',
                 ).small().medium(),
                 const SizedBox(height: Space.xs),
@@ -208,10 +207,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                           IconAction(
                             icon: LucideIcons.copy,
                             tooltip: 'Copy fingerprint',
-                            onPressed: () async {
-                              await Clipboard.setData(ClipboardData(text: h.fingerprint));
-                              if (context.mounted) showSuccess(context, 'Fingerprint copied');
-                            },
+                            onPressed: () => copyText(context, h.fingerprint, 'Fingerprint copied'),
                           ),
                           IconAction(
                             icon: LucideIcons.trash2,

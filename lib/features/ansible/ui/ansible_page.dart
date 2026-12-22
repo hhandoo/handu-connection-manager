@@ -9,6 +9,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/capabilities.dart';
 import '../../../core/platform/local_process.dart';
+import '../../../core/security/private_files.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
@@ -153,6 +154,8 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
         content: '${s.lines.map((l) => l.text).join('\n')}\n',
         title: 'Save the run\'s output',
       );
+      // The output can name hosts, users and paths: readable only by this user.
+      await PrivateFiles.restrictSaved(where);
       if (where != null && mounted) showSuccess(context, 'Saved to $where');
     });
   }

@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -138,12 +137,11 @@ List<MenuItem> endpointMenu(BuildContext context, WidgetRef ref, Endpoint endpoi
   ),
   MenuButton(
     leading: const Icon(LucideIcons.clipboard, size: 14),
-    onPressed: (_) async {
-      await Clipboard.setData(
-        ClipboardData(text: endpoint.protocol == ProtocolRegistry.serial.id ? endpoint.host : endpoint.uri.toString()),
-      );
-      if (context.mounted) showSuccess(context, 'Address copied');
-    },
+    onPressed: (_) => copyText(
+      context,
+      endpoint.protocol == ProtocolRegistry.serial.id ? endpoint.host : endpoint.uri.toString(),
+      'Address copied',
+    ),
     child: const Text('Copy address'),
   ),
   if (endpoint.http.pinnedCertificate != null)

@@ -3,6 +3,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/services/snippet_template.dart';
 import '../../shared/dialogs/app_dialogs.dart';
@@ -48,7 +49,7 @@ Future<void> runSnippetInActiveTerminal(
       context,
       title: reasons.isNotEmpty
           ? '$verb a potentially destructive command?'
-          : (execute ? 'Run "${snippet.name}"?' : 'Insert ${lines == 1 ? '1 line' : '$lines lines'}?'),
+          : (execute ? 'Run "${snippet.name}"?' : 'Insert ${plural(lines, 'line')}?'),
       message:
           '${reasons.isEmpty ? '' : 'Detected: ${reasons.join(', ')}.\n\n'}'
           '${runsLines ? 'Each line may run as a command in the remote shell.\n\n' : ''}'

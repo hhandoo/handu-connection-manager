@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:logging/logging.dart' show Level;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -23,6 +22,15 @@ import 'settings_heading.dart';
 /// Settings → Diagnostics: health checks, the log of this session and of
 /// earlier ones, and a report the user can copy or save. Nothing here sends
 /// anything anywhere.
+/// What a report still holds after redaction; shown on its actions.
+const _reportNote =
+    'Secrets are removed, but the report still contains host names, user names, connection names and file '
+    'paths. Review it before posting it publicly.';
+
+/// [path] with the user's home folder written as `~`.
+String _home(String path) =>
+    homeShortened(path, Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'], windows: Platform.isWindows);
+
 class DiagnosticsSection extends ConsumerStatefulWidget {
   const DiagnosticsSection({super.key});
 
@@ -140,11 +148,11 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
       '${AppIdentity.name} ${info.version}+${info.buildNumber}',
       'OS: ${PlatformInfo.operatingSystemLabel}',
       'Dart: ${Platform.version.split(' ').first}',
-      'Database: ${info.databasePath}',
+      'Database: ${_home(info.databasePath)}',
       'Integrity: ${_integrity ?? 'not checked'}',
       'Credential store: ${_storage ?? 'not checked'}',
       'Active connections: $active',
-      'Log file: ${file == null ? 'none' : '${keep ? 'on' : 'off'}, ${file.path}'}',
+      'Log file: ${file == null ? 'none' : '${keep ? 'on' : 'off'}, ${_home(file.path)}'}',
       if (file?.failure case final failure?) 'Log file problem: $failure',
       '',
       if (file != null) ...[
@@ -163,15 +171,14 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
 
   Future<void> _copyReport() async {
     final report = await _report();
-    await Clipboard.setData(ClipboardData(text: report));
-    if (mounted) showSuccess(context, 'Diagnostic report copied');
+    if (mounted) await copyText(context, report, 'Diagnostic report copied. Review it before posting it publicly.');
   }
 
   Future<void> _saveReport() async {
     final report = await _report();
     final saved = await saveTextAs(fileName: 'handu-link-diagnostics.txt', content: report);
     await PrivateFiles.restrictSaved(saved);
-    if (saved != null && mounted) showSuccess(context, 'Saved $saved');
+    if (saved != null && mounted) showSuccess(context, 'Saved $saved. Review it before posting it publicly.');
   }
 
   @override
@@ -186,7 +193,8 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
           'Diagnostics',
           description:
               'Logs pass through a redaction filter and stay on this computer. '
-              'A report leaves it only when you copy or save one.',
+              'A report leaves it only when you copy or save one. Secrets are removed, but the report still '
+              'contains host names, user names, connection names and file paths: review it before posting it publicly.',
         ),
         SectionCard(
           title: 'Health checks',
@@ -235,17 +243,14 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
                     IconAction(
                       icon: LucideIcons.copy,
                       tooltip: 'Copy log file path',
-                      onPressed: () async {
-                        await Clipboard.setData(ClipboardData(text: file.path));
-                        if (context.mounted) showSuccess(context, 'Log file path copied');
-                      },
+                      onPressed: () => copyText(context, file.path, 'Log file path copied'),
                     ),
                   ],
                 ),
                 Text(switch ((_fileBytes, _fileCount)) {
                   (null, _) => 'Reading…',
                   (_, 0) => 'No log files.',
-                  (final bytes?, final count) => '${formatBytes(bytes)} in $count ${count == 1 ? 'file' : 'files'}',
+                  (final bytes?, final count) => '${formatBytes(bytes)} in ${plural(count, 'file')}',
                 }).xSmall().muted(),
                 // A disabled destructive button is drawn as a blank box, so
                 // the row only appears when there is something to delete.
@@ -269,8 +274,14 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              GhostButton(size: ButtonSize.small, onPressed: _copyReport, child: const Text('Copy report')),
-              GhostButton(size: ButtonSize.small, onPressed: _saveReport, child: const Text('Save report…')),
+              Tooltip(
+                tooltip: (_) => const TooltipContainer(child: Text(_reportNote)),
+                child: GhostButton(size: ButtonSize.small, onPressed: _copyReport, child: const Text('Copy report')),
+              ),
+              Tooltip(
+                tooltip: (_) => const TooltipContainer(child: Text(_reportNote)),
+                child: GhostButton(size: ButtonSize.small, onPressed: _saveReport, child: const Text('Save report…')),
+              ),
             ],
           ),
           child: _LogList(entries: session, height: 360, emptyLabel: 'No log entries'),

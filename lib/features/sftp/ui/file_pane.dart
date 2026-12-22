@@ -272,7 +272,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     if (dir == null) return;
     await guarded(context, () async {
       final count = await copyPickedFilesTo(dir);
-      if (count > 0 && mounted) showSuccess(context, '$count file${count == 1 ? '' : 's'} added');
+      if (count > 0 && mounted) showSuccess(context, '${plural(count, 'file')} added');
     });
     refresh();
   }
@@ -367,7 +367,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     if (src == null || _dir == null) return;
     final target = await promptText(
       context,
-      title: 'Move ${_count(entries.length, 'item')} to',
+      title: 'Move ${plural(entries.length, 'item')} to',
       label: 'Destination folder',
       initial: _dir!,
       confirmLabel: 'Move',
@@ -390,7 +390,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     final folders = entries.where((e) => e.isDirectory && !e.isSymlink).length;
     final ok = await confirmDialog(
       context,
-      title: 'Delete ${entries.length == 1 ? '"${entries.first.name}"' : '${entries.length} items'}?',
+      title: 'Delete ${entries.length == 1 ? '"${entries.first.name}"' : plural(entries.length, 'item')}?',
       message:
           '${folders > 0 ? 'Folders are deleted with everything inside them. ' : ''}'
           '${src.isRemote ? 'Files are removed from the server permanently.' : 'Files are deleted permanently (not moved to the trash).'}',
@@ -423,7 +423,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     if (mounted && entries.length > 1 && done < entries.length) {
       showInfo(
         context,
-        '${failed ? '' : 'Stopped. '}Deleted $done of ${_count(entries.length, 'item')}; '
+        '${failed ? '' : 'Stopped. '}Deleted $done of ${plural(entries.length, 'item')}; '
         'the rest ${entries.length - done == 1 ? 'is' : 'are'} still there.',
       );
     }
@@ -480,10 +480,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     );
   }
 
-  Future<void> _copyPath(FileEntry e) async {
-    await Clipboard.setData(ClipboardData(text: e.path));
-    if (mounted) showSuccess(context, 'Path copied');
-  }
+  Future<void> _copyPath(FileEntry e) => copyText(context, e.path, 'Path copied');
 
   /// What a screen reader says for a row: its kind, name and, for a file,
   /// its size.
@@ -1112,7 +1109,7 @@ class FilePaneState extends ConsumerState<FilePane> {
                   borderRadius: BorderRadius.circular(theme.radiusMd),
                 ),
                 child: Text(
-                  dragEntries.length == 1 ? dragEntries.first.name : '${dragEntries.length} items',
+                  dragEntries.length == 1 ? dragEntries.first.name : plural(dragEntries.length, 'item'),
                   style: TextStyle(fontSize: 12, color: cs.foreground),
                 ),
               ),
@@ -1182,10 +1179,7 @@ class FilePaneState extends ConsumerState<FilePane> {
                 ? null
                 : Row(
                     children: [
-                      Text(
-                        visible.length == 1 ? '1 item' : '${visible.length} items',
-                        style: _figures,
-                      ).xSmall().muted(),
+                      Text(plural(visible.length, 'item'), style: _figures).xSmall().muted(),
                       if (_selected.isNotEmpty) ...[
                         const SizedBox(width: Space.md),
                         Flexible(
@@ -1214,7 +1208,6 @@ const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 const _selectedEdge = 2.0;
 
 /// "1 item", "3 items".
-String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
 /// Folders and files told apart by their icon, in quiet colours: the
 /// accent stays for the selection.

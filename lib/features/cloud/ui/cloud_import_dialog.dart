@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -8,6 +7,7 @@ import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/external_tool.dart';
 import '../../../core/platform/capabilities.dart';
 import '../../../core/utilities/cancellation.dart';
+import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
@@ -426,8 +426,8 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
       actions: [PrimaryButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Done'))],
       child: Text(
         [
-              '${r.created} ${r.created == 1 ? 'connection' : 'connections'} created',
-              if (r.updated > 0) '${r.updated} ${r.updated == 1 ? 'address' : 'addresses'} updated',
+              '${plural(r.created, 'connection')} created',
+              if (r.updated > 0) '${plural(r.updated, 'address', 'addresses')} updated',
             ].join(', ') +
             (r.created > 0 && _group.text.trim().isNotEmpty ? ' in "${_group.text.trim()}".' : '.'),
       ).small(),
@@ -487,10 +487,7 @@ class _LoginHint extends StatelessWidget {
       IconAction(
         icon: LucideIcons.copy,
         tooltip: 'Copy the sign-in command',
-        onPressed: () async {
-          await Clipboard.setData(ClipboardData(text: command.split('   ').first));
-          if (context.mounted) showSuccess(context, 'Sign-in command copied');
-        },
+        onPressed: () => copyText(context, command.split('   ').first, 'Sign-in command copied'),
       ),
     ],
   );

@@ -165,9 +165,9 @@ void main() {
     await answer(tester, name, 'Create');
   }
 
-  // An error stays for 7 seconds, then fades.
+  // Waits out an error toast, then its fade.
   Future<void> toastsGone(WidgetTester tester) async {
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(ToastDurations.error + const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
   }
 
@@ -206,7 +206,7 @@ void main() {
       await newFolder(tester, ' logs ');
       expect(src.made, [src.pathContext.join(dir, 'logs')]);
       await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(seconds: 8));
+      await tester.pump(ToastDurations.error + const Duration(seconds: 1));
       await env.dispose();
     }
   });
@@ -424,7 +424,7 @@ void main() {
     expect(find.text('Stopped. Deleted 1 of 3 items; the rest are still there.'), findsOneWidget);
     expect(find.textContaining('Deleting'), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(ToastDurations.error + const Duration(seconds: 1));
     await env.dispose();
   });
 }

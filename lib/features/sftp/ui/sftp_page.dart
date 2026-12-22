@@ -273,8 +273,8 @@ class _SftpPageState extends ConsumerState<SftpPage> {
           await confirmDialog(
             context,
             title: namesFromServer
-                ? 'Replace ${_count(clashes.length, 'file')} on this computer?'
-                : 'Replace ${_count(clashes.length, 'file')} on the server?',
+                ? 'Replace ${plural(clashes.length, 'file')} on this computer?'
+                : 'Replace ${plural(clashes.length, 'file')} on the server?',
             message:
                 '${clashes.map((e) => e.name).take(8).join(', ')}${clashes.length > 8 ? '…' : ''} already ${clashes.length == 1 ? 'exists' : 'exist'} in $dir '
                 '${namesFromServer ? 'on this computer' : 'on the server'}.\n\n'
@@ -287,7 +287,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     if (plan == null) return null;
     final refusal = plan.refusal;
     if (refusal != null && mounted) showError(context, refusal);
-    if (plan.skipped > 0 && mounted) showInfo(context, 'Skipped ${_count(plan.skipped, 'existing item')}.');
+    if (plan.skipped > 0 && mounted) showInfo(context, 'Skipped ${plural(plan.skipped, 'existing item')}.');
     return plan.targets;
   }
 
@@ -902,4 +902,3 @@ class _TransferRow extends StatelessWidget {
 const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 
 /// "1 file", "3 files".
-String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';

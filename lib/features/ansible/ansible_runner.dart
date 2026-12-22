@@ -13,6 +13,7 @@ import '../../core/platform/external_tool.dart';
 import '../../core/platform/local_process.dart';
 import '../../core/security/private_files.dart';
 import '../../core/utilities/cancellation.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/ssh_key_codec.dart';
@@ -324,7 +325,7 @@ class AnsibleRunner {
   Future<void> _record(AnsiblePlan plan, AnsibleOptions options, AnsibleRunResult r) async {
     final name = p.basename(options.playbook);
     final mode = options.checkMode ? 'check mode' : 'for real';
-    final hosts = '${plan.hosts.length} ${plan.hosts.length == 1 ? 'server' : 'servers'}';
+    final hosts = plural(plan.hosts.length, 'server');
     final String summary;
     final ActivityOutcome outcome;
     if (r.error != null) {

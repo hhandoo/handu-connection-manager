@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -191,7 +190,7 @@ class _MultiRunPickerState extends State<MultiRunPicker> {
     final count = Text(
       tooMany
           ? 'At most ${MultiRunService.maxTargets} servers at once.'
-          : '${_selected.length} server${_selected.length == 1 ? '' : 's'} chosen',
+          : '${plural(_selected.length, 'server')} chosen',
     ).xSmall().muted();
     return AppDialog(
       title: 'Run "${widget.snippet.name}" on…',
@@ -375,7 +374,7 @@ class _MultiRunConfirmState extends State<MultiRunConfirm> {
     final perServer = MultiRunService.hasPerServerValues(s.template);
     final destructive = _destructive;
     return AppDialog(
-      title: 'Run "${s.snippetName}" on $_runnable server${_runnable == 1 ? '' : 's'}?',
+      title: 'Run "${s.snippetName}" on ${plural(_runnable, 'server')}?',
       subtitle: 'At most ${s.concurrency} at a time. You can stop it while it runs.',
       icon: destructive.isEmpty ? LucideIcons.play : LucideIcons.triangleAlert,
       width: 640,
@@ -637,10 +636,7 @@ class _MultiRunResultsState extends ConsumerState<MultiRunResults> {
                               child: GhostButton(
                                 size: ButtonSize.small,
                                 leading: const Icon(LucideIcons.copy, size: 12),
-                                onPressed: () async {
-                                  await Clipboard.setData(ClipboardData(text: t.output));
-                                  if (context.mounted) showSuccess(context, 'Output copied');
-                                },
+                                onPressed: () => copyText(context, t.output, 'Output copied'),
                                 child: const Text('Copy output'),
                               ),
                             ),

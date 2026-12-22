@@ -301,9 +301,7 @@ class MetricCharts extends StatelessWidget {
         end: d.end,
         minY: 0,
         format: (v) => v.toStringAsFixed(v >= 10 ? 0 : 2),
-        references: [
-          if (cpuCount > 0) ChartReference(cpuCount.toDouble(), '$cpuCount processor${cpuCount == 1 ? '' : 's'}'),
-        ],
+        references: [if (cpuCount > 0) ChartReference(cpuCount.toDouble(), plural(cpuCount, 'processor'))],
         maxGap: d.maxGap,
         semanticLabel: 'Load average over time',
         emptyLabel: emptyLabel,

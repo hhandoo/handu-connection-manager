@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/theme/app_theme.dart';
@@ -162,10 +161,7 @@ class CertificateView extends StatelessWidget {
             trailing: IconAction(
               icon: LucideIcons.copy,
               tooltip: 'Copy the fingerprint',
-              onPressed: () {
-                Clipboard.setData(ClipboardData(text: c.fingerprint));
-                showInfo(context, 'Fingerprint copied');
-              },
+              onPressed: () => copyText(context, c.fingerprint, 'Fingerprint copied'),
             ),
           ),
           if (!c.trust.accepted)

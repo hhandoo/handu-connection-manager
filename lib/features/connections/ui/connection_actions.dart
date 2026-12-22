@@ -50,11 +50,12 @@ String sshCommandFor(ConnectionProfile p, {ConnectionProfile? savedJump}) {
   ].join(' ');
 }
 
-Future<void> copySshCommand(WidgetRef ref, ConnectionProfile p) async {
+/// The `ssh` command for [p] with its group's settings and saved jump host.
+Future<String> sshCommandOf(WidgetRef ref, ConnectionProfile p) async {
   final load = ref.read(effectiveProfileLoaderProvider);
   final effective = await load(p.id) ?? p;
   final jump = effective.jumpHostId == null ? null : await load(effective.jumpHostId!);
-  await Clipboard.setData(ClipboardData(text: sshCommandFor(effective, savedJump: jump)));
+  return sshCommandFor(effective, savedJump: jump);
 }
 
 Future<void> duplicateProfile(BuildContext context, WidgetRef ref, ConnectionProfile shown) async {
@@ -145,21 +146,21 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
   MenuButton(
     leading: const Icon(LucideIcons.clipboard, size: 14),
     onPressed: (_) => guarded(context, () async {
-      await copySshCommand(ref, p);
-      if (context.mounted) showSuccess(context, 'ssh command copied');
+      final command = await sshCommandOf(ref, p);
+      if (context.mounted) await copyText(context, command, 'ssh command copied');
     }, errorTitle: 'Could not copy the ssh command'),
     child: const Text('Copy ssh command'),
   ),
   if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
     MenuButton(
       leading: const Icon(LucideIcons.squareTerminal, size: 14),
-      onPressed: (_) => _copy(context, launchCommandLine(p.id), 'Command line copied'),
+      onPressed: (_) => copyText(context, launchCommandLine(p.id), 'Command line copied'),
       child: const Text('Copy command line'),
     ),
   if (ref.read(settingsProvider).launchLinksUrls && (PlatformInfo.isLinux || PlatformInfo.isWindows))
     MenuButton(
       leading: const Icon(LucideIcons.link, size: 14),
-      onPressed: (_) => _copy(context, LaunchRequestParser.linkFor(LaunchKind.ssh, p.id), 'Launch link copied'),
+      onPressed: (_) => copyText(context, LaunchRequestParser.linkFor(LaunchKind.ssh, p.id), 'Launch link copied'),
       child: const Text('Copy launch link'),
     ),
   const MenuDivider(),
@@ -169,11 +170,6 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
     child: const Text('Delete…'),
   ),
 ];
-
-Future<void> _copy(BuildContext context, String text, String done) async {
-  await Clipboard.setData(ClipboardData(text: text));
-  if (context.mounted) showSuccess(context, done);
-}
 
 /// Dense list row for a connection.
 class ConnectionRow extends ConsumerStatefulWidget {

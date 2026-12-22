@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -129,10 +128,7 @@ class _KeyRow extends ConsumerWidget {
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy public key',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: k.publicKey));
-                  if (context.mounted) showSuccess(context, 'Public key copied');
-                },
+                onPressed: () => copyText(context, k.publicKey, 'Public key copied'),
               ),
               IconAction(
                 icon: LucideIcons.fileDown,
@@ -195,8 +191,7 @@ class _KeyRow extends ConsumerWidget {
                     message:
                         '${switch (usedBy.length) {
                           0 => 'No connection uses this key.',
-                          1 => '1 connection uses this key and will need another key.',
-                          final n => '$n connections use this key and will need another key.',
+                          final n => '${plural(n, 'connection')} ${n == 1 ? 'uses' : 'use'} this key and will need another key.',
                         }} '
                         '${k.source == SshKeySource.securityKey ? 'Only the reference is removed: the key stays on the device and in the agent.' : 'The private key is removed from ${PlatformInfo.credentialStoreName}. Make sure you have another copy if you still need it — this cannot be undone.'}',
                     confirmLabel: 'Delete key',

@@ -124,7 +124,7 @@ void main() {
     await settle(tester);
     expect(find.text('The database is locked.'), findsOneWidget);
     expect(find.text('Media'), findsOneWidget);
-    await tester.pump(const Duration(seconds: 8));
+    await tester.pump(ToastDurations.error + const Duration(seconds: 1));
     await tester.pump(const Duration(seconds: 1));
 
     await tester.tap(find.widgetWithIcon(IconAction, LucideIcons.star));

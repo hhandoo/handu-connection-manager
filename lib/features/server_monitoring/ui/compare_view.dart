@@ -229,8 +229,7 @@ class _CompareViewState extends ConsumerState<CompareView> {
               binary: rate,
               height: 280,
               maxGap: MetricSeries.history(const [], start: start, end: _end).maxGap,
-              semanticLabel:
-                  '${_metric.title} of ${chosen.length} ${chosen.length == 1 ? 'server' : 'servers'} over ${_range.label}',
+              semanticLabel: '${_metric.title} of ${plural(chosen.length, 'server')} over ${_range.label}',
               emptyLabel: 'No saved figures for this period',
             ),
           ),

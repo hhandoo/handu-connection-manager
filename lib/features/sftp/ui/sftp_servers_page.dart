@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -300,13 +299,13 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
   if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
     MenuButton(
       leading: const Icon(LucideIcons.squareTerminal, size: 14),
-      onPressed: (_) => _copy(context, launchCommandLine(s.id, kind: LaunchKind.sftp), 'Command line copied'),
+      onPressed: (_) => copyText(context, launchCommandLine(s.id, kind: LaunchKind.sftp), 'Command line copied'),
       child: const Text('Copy command line'),
     ),
   if (ref.read(settingsProvider).launchLinksUrls && (PlatformInfo.isLinux || PlatformInfo.isWindows))
     MenuButton(
       leading: const Icon(LucideIcons.link, size: 14),
-      onPressed: (_) => _copy(context, LaunchRequestParser.linkFor(LaunchKind.sftp, s.id), 'Launch link copied'),
+      onPressed: (_) => copyText(context, LaunchRequestParser.linkFor(LaunchKind.sftp, s.id), 'Launch link copied'),
       child: const Text('Copy launch link'),
     ),
   const MenuDivider(),
@@ -316,11 +315,6 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
     child: const Text('Delete…'),
   ),
 ];
-
-Future<void> _copy(BuildContext context, String text, String done) async {
-  await Clipboard.setData(ClipboardData(text: text));
-  if (context.mounted) showSuccess(context, done);
-}
 
 /// The connection tests running now, by SFTP connection id, so a second
 /// request for the same one is not started alongside it.

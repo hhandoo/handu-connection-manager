@@ -100,9 +100,8 @@ class CredentialsPage extends ConsumerWidget {
                                 title: 'Delete "${c.label}"?',
                                 message: users.isEmpty
                                     ? 'The password is removed from ${PlatformInfo.credentialStoreName}.'
-                                    : users.length == 1
-                                    ? '1 connection uses this password and will ask for it when connecting.'
-                                    : '${users.length} connections use this password and will ask for it when connecting.',
+                                    : '${plural(users.length, 'connection')} ${users.length == 1 ? 'uses' : 'use'} this password '
+                                          'and will ask for it when connecting.',
                                 confirmLabel: 'Delete',
                                 destructive: true,
                               );

@@ -17,6 +17,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../app/theme/terminal_themes.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/utilities/format.dart';
 import '../../../data/database/database_opener.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -1299,7 +1300,7 @@ class _DaysSelect extends StatelessWidget {
       child: AppSelect<int>(
         value: value,
         options: options,
-        label: (d) => d == 1 ? '1 day' : (d % 365 == 0 ? '${d ~/ 365} year${d == 365 ? '' : 's'}' : '$d days'),
+        label: (d) => d % 365 == 0 ? plural(d ~/ 365, 'year') : plural(d, 'day'),
         onChanged: (d) {
           if (d != null) onChanged(d);
         },
@@ -1461,7 +1462,7 @@ class _Data extends ConsumerWidget {
                 title: 'Record activity',
                 description:
                     'Keeps a local, redacted list of connections, transfers and changes, shown under Activity. '
-                    'It never leaves this computer unless you export it.',
+                    'It stays on this computer unless you export it or back up the database.',
                 control: Switch(
                   value: s.recordActivity,
                   onChanged: (v) => update((x) => x.copyWith(recordActivity: v)),
@@ -1517,10 +1518,7 @@ class _Data extends ConsumerWidget {
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy database path',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: info.databasePath));
-                  if (context.mounted) showSuccess(context, 'Database path copied');
-                },
+                onPressed: () => copyText(context, info.databasePath, 'Database path copied'),
               ),
             ],
           ),
@@ -1664,7 +1662,8 @@ class _About extends ConsumerWidget {
             children: [
               const Text(
                 'An offline-first SSH client. No account, no cloud sync and no telemetry. '
-                'Connections, groups and settings live in a local SQLite database; passwords and keys are kept encrypted by the operating system.\n\n'
+                'Connections, groups and settings live in a local SQLite database; passwords and keys are kept in the system\'s secure storage '
+                '(Keychain, Secret Service, Keystore-protected storage, or a DPAPI-encrypted file on Windows).\n\n'
                 'Built with Flutter, shadcn_flutter, dartssh2 and xterm.',
               ),
               const SizedBox(height: Space.md),

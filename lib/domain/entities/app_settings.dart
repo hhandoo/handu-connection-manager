@@ -105,6 +105,7 @@ class AppSettings {
     this.checkForUpdates = true,
     this.lastUpdateCheckMs = 0,
     this.skippedUpdateVersion = '',
+    this.updateCheckNoticeSeen = false,
     this.appLockBiometric = false,
     this.appLockBiometricDeviceCredential = false,
     this.commandHistoryEnabled = false,
@@ -231,6 +232,10 @@ class AppSettings {
   /// A version the user chose to skip: it is not announced again.
   final String skippedUpdateVersion;
 
+  /// The overview's one-time note that [checkForUpdates] contacts GitHub has
+  /// been dismissed. Missing in older settings, which then show it once.
+  final bool updateCheckNoticeSeen;
+
   /// Mirrors whether fingerprint, face or Windows Hello may unlock the app
   /// lock. The setting that counts is the credential-store record
   /// `app.lock.biometric`: this alone never turns biometrics on. The
@@ -314,6 +319,7 @@ class AppSettings {
     bool? checkForUpdates,
     int? lastUpdateCheckMs,
     String? skippedUpdateVersion,
+    bool? updateCheckNoticeSeen,
     bool? appLockBiometric,
     bool? appLockBiometricDeviceCredential,
     bool? commandHistoryEnabled,
@@ -366,6 +372,7 @@ class AppSettings {
     checkForUpdates: checkForUpdates ?? this.checkForUpdates,
     lastUpdateCheckMs: lastUpdateCheckMs ?? this.lastUpdateCheckMs,
     skippedUpdateVersion: skippedUpdateVersion ?? this.skippedUpdateVersion,
+    updateCheckNoticeSeen: updateCheckNoticeSeen ?? this.updateCheckNoticeSeen,
     appLockBiometric: appLockBiometric ?? this.appLockBiometric,
     appLockBiometricDeviceCredential: appLockBiometricDeviceCredential ?? this.appLockBiometricDeviceCredential,
     commandHistoryEnabled: commandHistoryEnabled ?? this.commandHistoryEnabled,
@@ -422,6 +429,7 @@ class AppSettings {
     'checkForUpdates': checkForUpdates,
     'lastUpdateCheckMs': lastUpdateCheckMs,
     'skippedUpdateVersion': skippedUpdateVersion,
+    'updateCheckNoticeSeen': updateCheckNoticeSeen,
     'appLockBiometric': appLockBiometric,
     'appLockBiometricDeviceCredential': appLockBiometricDeviceCredential,
     'commandHistoryEnabled': commandHistoryEnabled,
@@ -490,6 +498,7 @@ class AppSettings {
       checkForUpdates: b('checkForUpdates', d.checkForUpdates),
       lastUpdateCheckMs: i('lastUpdateCheckMs', d.lastUpdateCheckMs),
       skippedUpdateVersion: (j['skippedUpdateVersion'] as String?) ?? d.skippedUpdateVersion,
+      updateCheckNoticeSeen: b('updateCheckNoticeSeen', d.updateCheckNoticeSeen),
       appLockBiometric: b('appLockBiometric', d.appLockBiometric),
       appLockBiometricDeviceCredential: b('appLockBiometricDeviceCredential', d.appLockBiometricDeviceCredential),
       commandHistoryEnabled: b('commandHistoryEnabled', d.commandHistoryEnabled),

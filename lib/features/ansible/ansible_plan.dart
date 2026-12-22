@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../core/security/validators.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/services/known_hosts.dart';
 import '../ssh/ssh_target.dart';
@@ -463,7 +464,7 @@ abstract final class AnsibleRecap {
     int sum(String k) => hosts.fold(0, (s, h) => s + h.count(k));
     final failed = hosts.where((h) => h.failed).length;
     return [
-      '${hosts.length} ${hosts.length == 1 ? 'host' : 'hosts'}',
+      plural(hosts.length, 'host'),
       if (sum('changed') > 0) '${sum('changed')} changed',
       if (failed > 0) '$failed failed' else 'none failed',
     ].join(', ');

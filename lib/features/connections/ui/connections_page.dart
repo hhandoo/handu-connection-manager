@@ -852,7 +852,7 @@ class _GroupRowBase extends StatelessWidget {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     return _Pressable(
-      label: '$label, $count ${count == 1 ? 'connection' : 'connections'}',
+      label: '$label, ${plural(count, 'connection')}',
       selected: selected,
       onPressed: onTap,
       builder: (hover) => Container(

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
+import '../../app/configuration/app_identity.dart';
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/errors/app_exception.dart';
@@ -258,12 +259,12 @@ class DashboardPage extends ConsumerWidget {
             );
           },
         ),
+        // Last, so it never pushes the page's own actions down.
+        const UpdateCheckNote(top: Space.xl),
       ],
     );
   }
 }
-
-String _plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 
 /// The figures as one quiet line under the title; each opens its page.
 /// Failures show only when there are some, and then say so in words.
@@ -304,7 +305,7 @@ class _Counts extends StatelessWidget {
               Icon(LucideIcons.circleAlert, size: 14, color: error),
               const SizedBox(width: Space.xs),
               Text(
-                '${_plural(failures, 'failed connection', 'failed connections')} in the last 24 hours',
+                '${plural(failures, 'failed connection')} in the last 24 hours',
                 style: TextStyle(fontSize: 14, color: error, fontWeight: FontWeight.w500),
               ),
             ],
@@ -569,7 +570,7 @@ class _GroupLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return _RowButton(
-      label: '${group.name}, ${_plural(count, 'connection', 'connections')}',
+      label: '${group.name}, ${plural(count, 'connection')}',
       onTap: () => context.go('/connections/groups?group=${group.id}'),
       child: Row(
         children: [
@@ -638,6 +639,46 @@ class _HistoryLine extends StatelessWidget {
   }
 }
 
+/// Says once that the update check, on by default, contacts GitHub; gone
+/// for good when dismissed, and while the check is off.
+class UpdateCheckNote extends ConsumerWidget {
+  const UpdateCheckNote({super.key, this.top = 0});
+
+  /// Space above the note, when it shows.
+  final double top;
+
+  static const message =
+      '${AppIdentity.name} checks GitHub for new versions once a day. Turn this off in Settings → About.';
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final show = ref.watch(settingsProvider.select((s) => s.checkForUpdates && !s.updateCheckNoticeSeen));
+    if (!show) return const SizedBox.shrink();
+    return Padding(
+      padding: EdgeInsets.only(top: top),
+      child: NoticePanel(
+        message: message,
+        action: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            GhostButton(
+              size: ButtonSize.small,
+              onPressed: () => context.go('/settings?section=about'),
+              child: const Text('Open settings'),
+            ),
+            IconAction(
+              icon: LucideIcons.x,
+              tooltip: 'Dismiss note',
+              onPressed: () =>
+                  ref.read(settingsProvider.notifier).update((s) => s.copyWith(updateCheckNoticeSeen: true)),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 class _Onboarding extends ConsumerWidget {
   const _Onboarding({required this.paletteHint});
   final String paletteHint;
@@ -701,6 +742,7 @@ class _Onboarding extends ConsumerWidget {
                     const Text(' anywhere to search and run commands.').xSmall().muted(),
                   ],
                 ),
+              const UpdateCheckNote(top: Space.xl),
             ],
           ),
         ),

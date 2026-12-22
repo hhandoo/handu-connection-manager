@@ -61,7 +61,7 @@ class _ExportDialogState extends State<_ExportDialog> {
     final what = widget.live ? 'live reading' : 'saved sample';
     final summary = samples.isEmpty
         ? 'There are no figures to export for this period.'
-        : '${samples.length} $what${samples.length == 1 ? '' : 's'} from '
+        : '${plural(samples.length, what)} from '
               '${formatDateTime(samples.first.at)} to ${formatDateTime(samples.last.at)}.';
     return AppDialog(
       title: 'Export figures',

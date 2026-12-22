@@ -6,6 +6,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../../../app/providers.dart';
 import '../../../../app/theme/app_theme.dart';
 import '../../../../core/platform/platform_info.dart';
+import '../../../../core/utilities/format.dart';
 import '../../../../domain/entities/entities.dart';
 import '../../../../shared/dialogs/app_dialogs.dart';
 import '../../../../shared/widgets/app_select.dart';
@@ -71,7 +72,7 @@ Future<bool> clearAllHistory(BuildContext context, WidgetRef ref) async {
   if (!context.mounted) return false;
   final n = await guarded(context, () => ref.read(commandHistoryProvider).clearAll());
   if (n == null) return false;
-  if (context.mounted) showSuccess(context, n == 1 ? '1 command cleared' : '$n commands cleared');
+  if (context.mounted) showSuccess(context, '${plural(n, 'command')} cleared');
   return true;
 }
 
@@ -332,7 +333,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                     child: Text(
                       total == 0
                           ? 'Nothing is remembered.'
-                          : '$total command${total == 1 ? '' : 's'} remembered. Deleted history is overwritten in '
+                          : '${plural(total, 'command')} remembered. Deleted history is overwritten in '
                                 'the database file (SQLite secure delete); it is never in backups.',
                     ).xSmall().muted(),
                   ),

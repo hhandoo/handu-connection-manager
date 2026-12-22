@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -120,7 +119,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
       context,
       (ctx) => AppDialog(
         title: 'Export activity',
-        subtitle: '${events.length} event${events.length == 1 ? '' : 's'} as shown',
+        subtitle: '${plural(events.length, 'event')} as shown',
         icon: LucideIcons.fileDown,
         actions: [
           OutlineButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
@@ -177,7 +176,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
         PageHeader(
           title: 'Activity',
           subtitle: recording
-              ? 'What was done from this computer. Kept here for $retention ${retention == 1 ? 'day' : 'days'}; never sent anywhere.'
+              ? 'What was done from this computer. Kept here for ${plural(retention, 'day')}; never sent anywhere.'
               : 'Recording is turned off. Turn it on in Settings, under Backup and data.',
           actions: [
             OutlineButton(
@@ -391,10 +390,7 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
       width: 560,
       actions: [
         OutlineButton(
-          onPressed: () async {
-            await Clipboard.setData(ClipboardData(text: text));
-            if (ctx.mounted) showSuccess(ctx, 'Event details copied');
-          },
+          onPressed: () => copyText(ctx, text, 'Event details copied'),
           leading: const Icon(LucideIcons.copy, size: 14),
           child: const Text('Copy'),
         ),

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:logging/logging.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
@@ -224,7 +225,14 @@ void showInfo(BuildContext context, String message) => _toast(context, message, 
 class ToastDurations {
   const ToastDurations._();
   static const message = Duration(seconds: 4);
-  static const error = Duration(seconds: 7);
+  // Long enough to read a sentence and its hint (WCAG 2.2.1).
+  static const error = Duration(seconds: 15);
+}
+
+/// Puts [text] on the clipboard, then says [done] ("Path copied").
+Future<void> copyText(BuildContext context, String text, String done) async {
+  await Clipboard.setData(ClipboardData(text: text));
+  if (context.mounted) showSuccess(context, done);
 }
 
 void showError(BuildContext context, Object error, {String? title}) {

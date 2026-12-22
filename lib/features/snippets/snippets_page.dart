@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -9,6 +8,7 @@ import 'package:uuid/uuid.dart';
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
 import '../../core/errors/app_exception.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/snippet.dart';
 import '../../domain/services/snippet_template.dart';
 import '../../shared/dialogs/app_dialogs.dart';
@@ -252,10 +252,7 @@ class _SnippetRow extends ConsumerWidget {
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy command',
-                onPressed: () async {
-                  await Clipboard.setData(ClipboardData(text: s.command));
-                  if (context.mounted) showSuccess(context, 'Command copied');
-                },
+                onPressed: () => copyText(context, s.command, 'Command copied'),
               ),
               IconAction(icon: LucideIcons.pencil, tooltip: 'Edit', onPressed: onEdit),
               IconAction(
@@ -307,8 +304,7 @@ class _SnippetRow extends ConsumerWidget {
               title: Text(s.name, overflow: TextOverflow.ellipsis).small().medium(),
               pills: [
                 if (risky) const Pill(label: 'Destructive', color: StatusColors.error),
-                if (placeholders.isNotEmpty)
-                  Pill(label: '${placeholders.length} placeholder${placeholders.length == 1 ? '' : 's'}'),
+                if (placeholders.isNotEmpty) Pill(label: plural(placeholders.length, 'placeholder')),
                 for (final t in s.tags.take(3)) Pill(label: t),
               ],
             ),
@@ -329,7 +325,7 @@ class _SnippetRow extends ConsumerWidget {
           ),
           if (s.useCount > 0) ...[
             const SizedBox(height: Space.xs),
-            Text('Used ${s.useCount} time${s.useCount == 1 ? '' : 's'}').xSmall().muted(),
+            Text('Used ${plural(s.useCount, 'time')}').xSmall().muted(),
           ],
         ],
       ),

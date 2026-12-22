@@ -5,6 +5,7 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
+import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/widgets/app_select.dart';
@@ -220,7 +221,8 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       if (impact.isNotEmpty && mounted) {
         final ok = await confirmDialog(
           context,
-          title: 'This changes how ${_connections(_count(impact))} ${_count(impact) == 1 ? 'behaves' : 'behave'}',
+          title:
+              'This changes how ${plural(_count(impact), 'connection')} ${_count(impact) == 1 ? 'behaves' : 'behave'}',
           message: [
             for (final i in impact)
               '${i.message} (${i.connections.take(4).join(', ')}${i.connections.length > 4 ? ' and ${i.connections.length - 4} more' : ''})',
@@ -270,7 +272,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       () => ref.read(groupServiceProvider).applyToExisting(members.map((c) => c.id), chosen),
     );
     if (n != null && mounted) {
-      showSuccess(context, '${_connections(n)} now ${n == 1 ? 'uses' : 'use'} these settings');
+      showSuccess(context, '${plural(n, 'connection')} now ${n == 1 ? 'uses' : 'use'} these settings');
     }
   }
 
@@ -568,7 +570,7 @@ class _ApplyDialogState extends State<_ApplyDialog> {
       OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
       PrimaryButton(
         onPressed: _chosen.isEmpty || widget.members.isEmpty ? null : () => Navigator.of(context).pop({..._chosen}),
-        child: Text('Apply to ${_connections(widget.members.length)}'),
+        child: Text('Apply to ${plural(widget.members.length, 'connection')}'),
       ),
     ],
     child: Column(
@@ -656,4 +658,3 @@ class _DeleteGroupDialogState extends State<DeleteGroupDialog> {
 }
 
 /// "1 connection", "3 connections".
-String _connections(int n) => '$n ${n == 1 ? 'connection' : 'connections'}';

@@ -13,6 +13,7 @@ import '../../core/errors/app_exception.dart';
 import '../../core/logging/app_logger.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/security/validators.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/interfaces/secret_store.dart';
@@ -61,16 +62,14 @@ class ImportSummary {
   /// Shown to the user after an import, so counts of one read in the singular.
   @override
   String toString() =>
-      '${_count(connections, 'connection', 'connections')}, ${_count(groups, 'group', 'groups')}, '
-      '${_count(credentials, 'credential', 'credentials')}, ${_count(keys, 'key', 'keys')}, '
-      '${_count(snippets, 'snippet', 'snippets')}, ${_count(forwards, 'forward', 'forwards')}, '
-      '${_count(knownHosts, 'known host', 'known hosts')}'
-      '${endpoints > 0 ? ', ${_count(endpoints, 'endpoint', 'endpoints')}' : ''}'
-      '${sftpServers > 0 ? ', ${_count(sftpServers, 'SFTP server', 'SFTP servers')}' : ''}'
-      '${proxies > 0 ? ', ${_count(proxies, 'proxy', 'proxies')}' : ''}'
-      '${groupSettings > 0 ? ', ${_count(groupSettings, 'group setting', 'group settings')}' : ''}';
-
-  static String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+      '${plural(connections, 'connection')}, ${plural(groups, 'group')}, '
+      '${plural(credentials, 'credential')}, ${plural(keys, 'key')}, '
+      '${plural(snippets, 'snippet')}, ${plural(forwards, 'forward')}, '
+      '${plural(knownHosts, 'known host')}'
+      '${endpoints > 0 ? ', ${plural(endpoints, 'endpoint')}' : ''}'
+      '${sftpServers > 0 ? ', ${plural(sftpServers, 'SFTP server')}' : ''}'
+      '${proxies > 0 ? ', ${plural(proxies, 'proxy', 'proxies')}' : ''}'
+      '${groupSettings > 0 ? ', ${plural(groupSettings, 'group setting')}' : ''}';
 }
 
 /// The kinds of record an export holds, apart from known hosts, in the order
@@ -1279,7 +1278,7 @@ class BackupService {
       summary.snippets++;
     }
     if (cleaned > 0) {
-      summary.warnings.add('Removed control characters from $cleaned ${cleaned == 1 ? 'snippet' : 'snippets'}.');
+      summary.warnings.add('Removed control characters from ${plural(cleaned, 'snippet')}.');
     }
 
     if (withKnownHosts) await _importKnownHosts(file.knownHosts, summary);

@@ -2,8 +2,10 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:handu_link/app/configuration/app_identity.dart';
 import 'package:handu_link/app/providers.dart';
 import 'package:handu_link/domain/entities/entities.dart';
+import 'package:handu_link/features/dashboard/dashboard_page.dart';
 import 'package:handu_link/features/sftp/transfer_queue.dart';
 import 'package:handu_link/shared/shell/app_shell.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -42,6 +44,34 @@ void main() {
     q.maxConcurrent = 20;
     expect(q.maxConcurrent, 8);
     q.dispose();
+  });
+
+  test('the update-check note is shown to older settings and stays dismissed', () {
+    expect(AppSettings.fromJson(const {}).updateCheckNoticeSeen, isFalse);
+    expect(AppSettings.fromJson(const AppSettings(updateCheckNoticeSeen: true).toJson()).updateCheckNoticeSeen, isTrue);
+    expect(const AppSettings().checkForUpdates, isTrue, reason: 'the default is unchanged');
+  });
+
+  testApp('the overview says once that it checks GitHub for updates', (tester) async {
+    // Tall enough that the note, at the end of the page, is built.
+    final env = await pumpApp(tester, data: true, size: const Size(1360, 2400));
+    final container = ProviderScope.containerOf(tester.element(find.byType(TopBar)));
+    expect(find.text(UpdateCheckNote.message), findsOneWidget);
+    expect(UpdateCheckNote.message, startsWith(AppIdentity.name));
+
+    await tester.tap(find.descendant(of: find.byType(UpdateCheckNote), matching: find.byIcon(LucideIcons.x)));
+    await settle(tester);
+    expect(find.text(UpdateCheckNote.message), findsNothing);
+    expect(container.read(settingsProvider).updateCheckNoticeSeen, isTrue);
+    expect(container.read(settingsProvider).checkForUpdates, isTrue);
+    await finish(tester, env);
+  });
+
+  testApp('the update-check note is not shown while the check is off', (tester) async {
+    final env = await pumpApp(tester, settings: const AppSettings(checkForUpdates: false));
+    expect(find.text('Quick connect'), findsOneWidget);
+    expect(find.text(UpdateCheckNote.message), findsNothing);
+    await finish(tester, env);
   });
 
   testApp('the top bar switches the theme', (tester) async {

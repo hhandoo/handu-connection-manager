@@ -1,6 +1,7 @@
 import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
 import '../../domain/interfaces/repositories.dart';
 import '../../domain/services/connection_settings_resolver.dart';
@@ -173,7 +174,7 @@ class GroupService {
       ActivityCategory.configuration,
       'group_settings_applied',
       outcome: ActivityOutcome.success,
-      summary: 'Made $n ${n == 1 ? 'connection' : 'connections'} use their group\'s settings',
+      summary: 'Made ${plural(n, 'connection')} use their group\'s settings',
       details: {'fields': fields.map((f) => f.name).join(',')},
     );
     return n;

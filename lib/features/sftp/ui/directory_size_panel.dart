@@ -46,8 +46,7 @@ class DirectorySizePanel extends StatelessWidget {
     final status = switch (r.status) {
       DirectorySizeStatus.running => 'Calculating… ${formatDuration(r.elapsed)}',
       DirectorySizeStatus.complete => 'Complete in ${_elapsed(r.elapsed)}',
-      DirectorySizeStatus.incomplete =>
-        'Incomplete: ${r.unreadable.length} ${r.unreadable.length == 1 ? 'folder' : 'folders'} could not be read',
+      DirectorySizeStatus.incomplete => 'Incomplete: ${plural(r.unreadable.length, 'folder')} could not be read',
       DirectorySizeStatus.cancelled => 'Cancelled after ${_elapsed(r.elapsed)}: partial total',
       DirectorySizeStatus.failed => r.error ?? 'Could not read the folder',
     };

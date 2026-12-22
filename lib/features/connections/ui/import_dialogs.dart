@@ -10,6 +10,7 @@ import '../../../app/theme/app_theme.dart';
 import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/security/private_files.dart';
+import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/services/ssh_config_parser.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -144,7 +145,7 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         PrimaryButton(
           onPressed: _busy || selected == 0 ? null : _import,
-          child: Text('Import $selected ${selected == 1 ? 'host' : 'hosts'}'),
+          child: Text('Import ${plural(selected, 'host')}'),
         ),
       ],
       child: Column(
@@ -223,11 +224,7 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
                                       if (c.host.identityFiles.isNotEmpty)
                                         _Fact(label: 'Key', value: p.basename(c.host.identityFiles.first), mono: true),
                                       if (c.host.forwards.isNotEmpty)
-                                        _Fact(
-                                          label: 'Forwarding',
-                                          value:
-                                              '${c.host.forwards.length} ${c.host.forwards.length == 1 ? 'rule' : 'rules'}',
-                                        ),
+                                        _Fact(label: 'Forwarding', value: plural(c.host.forwards.length, 'rule')),
                                     ],
                                   ),
                                 for (final w in c.host.warnings)
@@ -434,6 +431,13 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
               'Includes connections, groups, snippets, port-forwarding rules, known hosts, terminal profiles, and the names '
               'of saved passwords and keys.',
             ).xSmall().muted(),
+            if (!_secrets) ...[
+              const SizedBox(height: Space.xs),
+              const Text(
+                'A plain export contains no saved passwords, keys or secret variables, but text you typed '
+                '(snippets, startup commands, other variable values) is exported as written.',
+              ).xSmall().muted(),
+            ],
             const SizedBox(height: Space.md),
             ToggleSemantics(
               child: Checkbox(

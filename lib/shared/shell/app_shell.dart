@@ -1312,7 +1312,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     if (live) {
       final ok = await confirmDialog(
         context,
-        title: 'Close ${others.length} other tab${others.length == 1 ? '' : 's'}?',
+        title: 'Close ${plural(others.length, 'other tab')}?',
         message: 'Their connections end. Programs running in them stop unless they run in tmux or screen.',
         confirmLabel: 'Close tabs',
         destructive: true,
@@ -1476,10 +1476,7 @@ class StatusBar extends ConsumerWidget {
           else
             Expanded(
               child: seg(
-                Text(
-                  connections == 0 ? 'Not connected' : '$connections active connection${connections == 1 ? '' : 's'}',
-                  style: style(),
-                ),
+                Text(connections == 0 ? 'Not connected' : plural(connections, 'active connection'), style: style()),
               ),
             ),
           if (transferCount > 0)
@@ -1488,7 +1485,7 @@ class StatusBar extends ConsumerWidget {
                 children: [
                   const Icon(LucideIcons.arrowUpDown, size: 12),
                   const SizedBox(width: 4),
-                  Text('$transferCount transfer${transferCount == 1 ? '' : 's'}', style: style()),
+                  Text(plural(transferCount, 'transfer'), style: style()),
                   if (transferRate.isNotEmpty) ...[const SizedBox(width: Space.sm), Text(transferRate, style: style())],
                 ],
               ),
@@ -1499,7 +1496,7 @@ class StatusBar extends ConsumerWidget {
                 children: [
                   const Icon(LucideIcons.arrowLeftRight, size: 12, color: StatusColors.online),
                   const SizedBox(width: 4),
-                  Text('$forwards forward${forwards == 1 ? '' : 's'}', style: style()),
+                  Text(plural(forwards, 'forward'), style: style()),
                 ],
               ),
             ),
