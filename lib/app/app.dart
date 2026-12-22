@@ -155,8 +155,12 @@ class _HanduLinkAppState extends ConsumerState<HanduLinkApp> {
       // The library enlarges everything by a quarter on phones. Less is
       // enough here and leaves room for host names and the terminal.
       scaling: PlatformInfo.isAndroid ? const AdaptiveScaling(1.1) : AdaptiveScaling.desktop,
-      builder: (context, child) => WindowFrame(
-        child: AppLockGate(child: LaunchLinkListener(child: child ?? const SizedBox.shrink())),
+      // The opaque focus outline and field borders reach every screen, also
+      // those drawn outside MenuHost: the lock screen and the window frame.
+      builder: (context, child) => AppComponentThemes(
+        child: WindowFrame(
+          child: AppLockGate(child: LaunchLinkListener(child: child ?? const SizedBox.shrink())),
+        ),
       ),
     );
   }
