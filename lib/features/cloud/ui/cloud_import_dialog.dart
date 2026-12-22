@@ -243,7 +243,8 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
               children: [
                 LabeledField(
                   label: _provider.scopeLabel,
-                  help: scopeProblem ?? 'Leave empty for the tool\'s default.',
+                  help: 'Leave empty for the tool\'s default.',
+                  error: scopeProblem,
                   child: TextField(
                     controller: _scope,
                     enabled: !_busy,
@@ -256,7 +257,8 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
                 if (_provider.hasRegion)
                   LabeledField(
                     label: 'Region',
-                    help: regionProblem ?? 'Such as eu-west-1. Empty: the profile\'s region.',
+                    help: 'Such as eu-west-1. Empty: the profile\'s region.',
+                    error: regionProblem,
                     child: TextField(
                       controller: _region,
                       enabled: !_busy,
@@ -402,10 +404,7 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
               ),
             ),
           if (_optionsError case final problem?)
-            Text(
-              problem,
-              style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.error, theme.brightness)),
-            ),
+            Text(problem, style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context))),
           const SizedBox(height: Space.xs),
           const Text(
             'No password or key is copied from the cloud. Address changes are saved only for the rows you check, '

@@ -300,7 +300,7 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                 decoration: BoxDecoration(
                   color: widget.selected ? cs.muted : (_hover || _focused ? cs.muted.withValues(alpha: 0.45) : null),
                   borderRadius: BorderRadius.circular(theme.radiusMd),
-                  border: _focused ? Border.all(color: cs.ring, width: 2) : null,
+                  border: _focused ? Border.all(color: cs.ring, width: Targets.focusRingWidth) : null,
                 ),
                 child: Row(
                   children: [

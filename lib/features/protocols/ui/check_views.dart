@@ -67,7 +67,9 @@ class _Field extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(width: 110, child: Text(label).xSmall().muted()),
-        Expanded(child: SelectableText(value, style: mono ? _mono : const TextStyle(fontSize: 13))),
+        Expanded(
+          child: SelectableText(value, style: mono ? _mono : const TextStyle(fontSize: TypeScale.body)),
+        ),
         ?trailing,
       ],
     ),
@@ -190,7 +192,7 @@ Future<bool> confirmTrustCertificate(
     (ctx) => AppDialog(
       title: changed ? 'Trust the new certificate of "$name"?' : 'Trust the certificate of "$name"?',
       icon: LucideIcons.shieldAlert,
-      iconColor: changed ? Theme.of(ctx).colorScheme.destructive : StatusColors.warning,
+      iconColor: changed ? AppTheme.destructiveText(ctx) : StatusColors.warning,
       width: 560,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),

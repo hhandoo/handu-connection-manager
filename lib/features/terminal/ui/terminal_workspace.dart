@@ -783,7 +783,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
               Icon(
                 failed ? LucideIcons.circleAlert : LucideIcons.power,
                 size: 16,
-                color: failed ? theme.colorScheme.destructive : theme.colorScheme.mutedForeground,
+                color: failed ? AppTheme.destructiveText(context) : theme.colorScheme.mutedForeground,
               ),
             const SizedBox(width: Space.md),
             Flexible(
@@ -1181,7 +1181,7 @@ class _FindToggleState extends State<_FindToggle> {
                 color: on ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
                 borderRadius: BorderRadius.circular(theme.radiusSm),
                 border: _focused
-                    ? Border.all(color: theme.colorScheme.ring, width: 1.5)
+                    ? Border.all(color: theme.colorScheme.ring, width: Targets.focusRingWidth)
                     : Border.all(color: on ? accent : const Color(0x00000000)),
               ),
               child: Text(

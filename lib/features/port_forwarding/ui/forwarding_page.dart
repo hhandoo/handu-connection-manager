@@ -298,13 +298,7 @@ class _RuleRow extends ConsumerWidget {
                           if (starting) ...[const SizedBox(height: Space.xxs), Text('Starting…', style: quiet)],
                           if (failed && s?.error != null) ...[
                             const SizedBox(height: Space.xxs),
-                            Text(
-                              s!.error!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: StatusColors.text(StatusColors.error, theme.brightness),
-                              ),
-                            ),
+                            Text(s!.error!, style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context))),
                           ],
                         ],
                       ),
@@ -328,7 +322,7 @@ class _RuleDialog extends ConsumerStatefulWidget {
 }
 
 class _RuleDialogState extends ConsumerState<_RuleDialog> {
-  static const _mono = TextStyle(fontFamily: monoFont, fontSize: 13);
+  static const _mono = TextStyle(fontFamily: monoFont, fontSize: TypeScale.body);
 
   late String? _connectionId = widget.existing?.connectionId;
   late ForwardType _type = widget.existing?.type ?? ForwardType.local;
@@ -474,7 +468,7 @@ class _RuleDialogState extends ConsumerState<_RuleDialog> {
               ),
               LabeledField(
                 label: _type == ForwardType.remote ? 'Remote port' : 'Local port',
-                help: _portNote,
+                error: _portNote,
                 child: TextField(
                   controller: _bindPort,
                   keyboardType: TextInputType.number,

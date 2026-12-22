@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -286,8 +285,7 @@ class _Counts extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final error = StatusColors.text(StatusColors.error, theme.brightness);
+    final error = AppTheme.destructiveText(context);
     return Wrap(
       spacing: Space.lg,
       runSpacing: Space.xs,
@@ -315,7 +313,7 @@ class _Counts extends StatelessWidget {
   }
 }
 
-class _CountLink extends StatefulWidget {
+class _CountLink extends StatelessWidget {
   const _CountLink({required this.count, required this.one, required this.many, required this.route});
   final int count;
   final String one;
@@ -323,68 +321,37 @@ class _CountLink extends StatefulWidget {
   final String route;
 
   @override
-  State<_CountLink> createState() => _CountLinkState();
-}
-
-class _CountLinkState extends State<_CountLink> {
-  bool _hover = false;
-  bool _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final label = widget.count == 1 ? widget.one : widget.many;
-    final decoration = _hover ? TextDecoration.underline : TextDecoration.none;
-    return Semantics(
+    final label = count == 1 ? one : many;
+    return PressableRow(
       link: true,
-      label: '${widget.count} $label',
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowHoverHighlight: (v) => setState(() => _hover = v),
-        onShowFocusHighlight: (v) => setState(() => _focused = v),
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              context.go(widget.route);
-              return null;
-            },
-          ),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => context.go(widget.route),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: Space.xxs, vertical: Space.xxs),
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(theme.radiusSm),
-              border: Border.all(color: _focused ? cs.ring : const Color(0x00000000), width: 1.5),
-            ),
-            child: ExcludeSemantics(
-              child: Text.rich(
+      label: '$count $label',
+      onPressed: () => context.go(route),
+      borderRadius: BorderRadius.circular(theme.radiusSm),
+      builder: (context, s) {
+        final decoration = s.hovered ? TextDecoration.underline : TextDecoration.none;
+        return Padding(
+          // Room for the focus ring, which is drawn over the edge.
+          padding: const EdgeInsets.all(Space.xxs + Targets.focusRingWidth),
+          child: Text.rich(
+            TextSpan(
+              children: [
                 TextSpan(
-                  children: [
-                    TextSpan(
-                      text: '${widget.count}',
-                      style: TextStyle(fontWeight: FontWeight.w600, color: cs.foreground, decoration: decoration),
-                    ),
-                    TextSpan(
-                      text: ' $label',
-                      style: TextStyle(color: cs.mutedForeground, decoration: decoration),
-                    ),
-                  ],
+                  text: '$count',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: cs.foreground, decoration: decoration),
                 ),
-                style: const TextStyle(fontSize: 14),
-              ),
+                TextSpan(
+                  text: ' $label',
+                  style: TextStyle(color: cs.mutedForeground, decoration: decoration),
+                ),
+              ],
             ),
+            style: const TextStyle(fontSize: TypeScale.body),
           ),
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -405,7 +372,7 @@ class _EmptyLine extends StatelessWidget {
 
 /// A row that can be clicked or reached and opened with the keyboard,
 /// lit on hover and ringed on focus like a connection row.
-class _RowButton extends StatefulWidget {
+class _RowButton extends StatelessWidget {
   const _RowButton({required this.label, required this.onTap, required this.child, this.onSecondaryTapUp});
   final String label;
   final VoidCallback onTap;
@@ -413,52 +380,20 @@ class _RowButton extends StatefulWidget {
   final Widget child;
 
   @override
-  State<_RowButton> createState() => _RowButtonState();
-}
-
-class _RowButtonState extends State<_RowButton> {
-  bool _hover = false;
-  bool _focused = false;
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return Semantics(
-      container: true,
-      button: true,
-      label: widget.label,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowHoverHighlight: (v) => setState(() => _hover = v),
-        onShowFocusHighlight: (v) => setState(() => _focused = v),
-        shortcuts: const {
-          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-        },
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              widget.onTap();
-              return null;
-            },
-          ),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onTap,
-          onSecondaryTapUp: widget.onSecondaryTapUp,
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-            decoration: BoxDecoration(
-              color: _hover || _focused ? cs.muted.withValues(alpha: 0.45) : null,
-              borderRadius: BorderRadius.circular(theme.radiusMd),
-              border: Border.all(color: _focused ? cs.ring : const Color(0x00000000), width: 1.5),
-            ),
-            child: ExcludeSemantics(child: widget.child),
-          ),
+    return PressableRow(
+      label: label,
+      onPressed: onTap,
+      onSecondaryTapUp: onSecondaryTapUp,
+      builder: (context, s) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+        decoration: BoxDecoration(
+          color: s.hovered || s.focused ? cs.muted.withValues(alpha: 0.45) : null,
+          borderRadius: BorderRadius.circular(theme.radiusMd),
         ),
+        child: child,
       ),
     );
   }

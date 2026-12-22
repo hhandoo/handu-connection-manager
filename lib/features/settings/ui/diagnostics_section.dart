@@ -404,7 +404,7 @@ class _LogList extends StatelessWidget {
                   redactAgain ? redact('$e') : '$e',
                   style: TextStyle(
                     fontFamily: monoFont,
-                    fontSize: 11,
+                    fontSize: TypeScale.chip,
                     // Shades that stay legible as small text in both themes.
                     color: e.level >= Level.SEVERE
                         ? StatusColors.text(StatusColors.danger, theme.brightness)

@@ -127,9 +127,8 @@ class _EndpointEditorState extends ConsumerState<_EndpointEditor> {
         children: [
           LabeledField(
             label: 'Address',
-            help:
-                _addressError ??
-                'Without "http://" or "https://", HTTPS is used. No passwords or tokens in the address.',
+            help: 'Without "http://" or "https://", HTTPS is used. No passwords or tokens in the address.',
+            error: _addressError,
             child: TextField(
               controller: _address,
               autofocus: existing == null,
@@ -137,7 +136,7 @@ class _EndpointEditorState extends ConsumerState<_EndpointEditor> {
               enableSuggestions: false,
               keyboardType: TextInputType.url,
               placeholder: const Text('https://grafana.example.com:3000'),
-              style: const TextStyle(fontFamily: monoFont, fontSize: 13),
+              style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
               border: _addressError != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
               onSubmitted: (_) => _save(),
             ),

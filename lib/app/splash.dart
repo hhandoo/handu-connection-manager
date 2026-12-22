@@ -85,7 +85,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               offset: Offset(0, logo / 2 + gap + 14),
               child: AnimatedOpacity(
                 opacity: _named ? 1 : 0,
-                duration: const Duration(milliseconds: 320),
+                duration: Motion.duration(context, const Duration(milliseconds: 320)),
                 curve: Curves.easeOut,
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
@@ -127,7 +127,7 @@ class _ProgressBar extends StatelessWidget {
     animation: animation,
     builder: (context, _) => AnimatedOpacity(
       opacity: animation.isAnimating ? 1 : 0,
-      duration: const Duration(milliseconds: 300),
+      duration: Motion.duration(context, const Duration(milliseconds: 300)),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(1),
         child: SizedBox(
@@ -222,7 +222,7 @@ class StartupRoot extends StatelessWidget {
       child: ValueListenableBuilder<Widget>(
         valueListenable: root,
         builder: (context, child, _) => AnimatedSwitcher(
-          duration: Splash.fade,
+          duration: Motion.duration(context, Splash.fade),
           switchInCurve: Curves.easeOut,
           switchOutCurve: Curves.easeIn,
           layoutBuilder: (current, previous) => Stack(fit: StackFit.expand, children: [...previous, ?current]),

@@ -516,13 +516,13 @@ class _ImportChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return _Pressable(
+    return PressableRow(
       label: '$title. $body',
       onPressed: onTap,
-      builder: (highlight) => Container(
+      builder: (context, s) => Container(
         padding: const EdgeInsets.all(Space.md),
         decoration: BoxDecoration(
-          color: highlight ? theme.colorScheme.muted.withValues(alpha: 0.45) : null,
+          color: s.hovered ? theme.colorScheme.muted.withValues(alpha: 0.45) : null,
           border: Border.all(color: theme.colorScheme.border),
           borderRadius: BorderRadius.circular(theme.radiusMd),
         ),
@@ -542,65 +542,6 @@ class _ImportChoice extends StatelessWidget {
             ),
             Icon(LucideIcons.chevronRight, size: 14, color: theme.colorScheme.mutedForeground),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Something pressed like a button that is drawn as a row: it takes focus
-/// from the keyboard, shows it with the focus ring, and answers Enter and
-/// Space as well as a tap.
-class _Pressable extends StatefulWidget {
-  const _Pressable({required this.label, required this.onPressed, required this.builder, this.selected});
-  final String label;
-  final VoidCallback onPressed;
-
-  /// Draws the row; [highlight] is true while it is hovered.
-  final Widget Function(bool highlight) builder;
-  final bool? selected;
-
-  @override
-  State<_Pressable> createState() => _PressableState();
-}
-
-class _PressableState extends State<_Pressable> {
-  bool _hover = false;
-  bool _focused = false;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Semantics(
-      container: true,
-      button: true,
-      selected: widget.selected,
-      label: widget.label,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowHoverHighlight: (v) => setState(() => _hover = v),
-        onShowFocusHighlight: (v) => setState(() => _focused = v),
-        actions: {
-          ActivateIntent: CallbackAction<ActivateIntent>(
-            onInvoke: (_) {
-              widget.onPressed();
-              return null;
-            },
-          ),
-        },
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onPressed,
-          child: ExcludeSemantics(
-            child: DecoratedBox(
-              position: DecorationPosition.foreground,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(theme.radiusMd),
-                border: _focused ? Border.all(color: theme.colorScheme.ring, width: 2) : null,
-              ),
-              child: widget.builder(_hover),
-            ),
-          ),
         ),
       ),
     );
@@ -851,15 +792,15 @@ class _GroupRowBase extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    return _Pressable(
+    return PressableRow(
       label: '$label, ${plural(count, 'connection')}',
       selected: selected,
       onPressed: onTap,
-      builder: (hover) => Container(
+      builder: (context, s) => Container(
         height: Layout.isTouch(context) ? 42 : 30,
         padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm),
         decoration: BoxDecoration(
-          color: selected ? cs.muted : (hover ? cs.muted.withValues(alpha: 0.45) : null),
+          color: selected ? cs.muted : (s.hovered ? cs.muted.withValues(alpha: 0.45) : null),
           borderRadius: BorderRadius.circular(theme.radiusMd),
         ),
         child: Row(

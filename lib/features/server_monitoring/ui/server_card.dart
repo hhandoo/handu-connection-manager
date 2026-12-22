@@ -265,7 +265,7 @@ class _FrameState extends State<_Frame> {
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: cs.card,
-        border: Border.all(color: _focused ? cs.ring : cs.border, width: _focused ? 1.5 : 1),
+        border: Border.all(color: _focused ? cs.ring : cs.border, width: _focused ? Targets.focusRingWidth : 1),
         borderRadius: BorderRadius.circular(theme.radiusLg),
       ),
       child: Stack(

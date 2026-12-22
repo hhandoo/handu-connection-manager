@@ -1058,7 +1058,7 @@ class FilePaneState extends ConsumerState<FilePane> {
                         e.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: TextStyle(fontSize: 13, color: e.isHidden ? cs.mutedForeground : null),
+                        style: TextStyle(fontSize: TypeScale.body, color: e.isHidden ? cs.mutedForeground : null),
                       ),
                     ),
                     SizedBox(width: 80, child: _sizeCell(e, cache)),

@@ -197,7 +197,7 @@ class _KeyState extends State<_Key> {
               ? Icon(widget.icon, size: 17, color: fg)
               : Text(
                   widget.label,
-                  style: TextStyle(fontSize: 13, color: fg, fontFamily: monoFont),
+                  style: TextStyle(fontSize: TypeScale.body, color: fg, fontFamily: monoFont),
                 ),
         ),
       ),

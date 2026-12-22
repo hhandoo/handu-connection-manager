@@ -150,7 +150,6 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
   @override
   Widget build(BuildContext context) {
     final cert = _cert;
-    final theme = Theme.of(context);
     return AppDialog(
       title: 'Certificate for "${widget.sshKey.label}"',
       icon: LucideIcons.badgeCheck,
@@ -195,7 +194,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
                 minLines: 3,
                 autocorrect: false,
                 enableSuggestions: false,
-                style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
+                style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.caption),
                 placeholder: const Text('ssh-ed25519-cert-v01@openssh.com AAAA…'),
                 onChanged: (_) => _check(),
               ),
@@ -224,10 +223,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
           if (_error != null)
             Padding(
               padding: const EdgeInsets.only(top: Space.sm),
-              child: Text(
-                _error!,
-                style: TextStyle(color: StatusColors.text(StatusColors.error, theme.brightness)),
-              ).small(),
+              child: Text(_error!, style: TextStyle(color: AppTheme.destructiveText(context))).small(),
             ),
         ],
       ),
@@ -267,10 +263,7 @@ class CertificateDetails extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(
-            status,
-            style: TextStyle(color: usable ? null : StatusColors.text(StatusColors.error, theme.brightness)),
-          ).small().semiBold(),
+          Text(status, style: TextStyle(color: usable ? null : AppTheme.destructiveText(context))).small().semiBold(),
           const SizedBox(height: Space.xs),
           kv('Principals', cert.principals.isEmpty ? 'Any (rarely accepted)' : cert.principals.join(', ')),
           kv('Key ID', cert.keyId),

@@ -160,7 +160,7 @@ Widget _fit({required bool expand, required Widget child}) => expand ? Expanded(
 /// One section in the list of sections: reached by pointer or keyboard,
 /// with a visible focus ring, and read as a link that is or is not the
 /// section shown.
-class _SectionLink extends StatefulWidget {
+class _SectionLink extends StatelessWidget {
   const _SectionLink({required this.section, required this.selected, required this.phone, required this.onOpen});
   final SettingsSection section;
   final bool selected;
@@ -168,60 +168,41 @@ class _SectionLink extends StatefulWidget {
   final VoidCallback onOpen;
 
   @override
-  State<_SectionLink> createState() => _SectionLinkState();
-}
-
-class _SectionLinkState extends State<_SectionLink> {
-  bool _focused = false;
-  bool _hovered = false;
-
-  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
-    final selected = widget.selected;
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: widget.section.label,
-      excludeSemantics: true,
-      child: FocusableActionDetector(
-        mouseCursor: SystemMouseCursors.click,
-        onShowFocusHighlight: (v) => setState(() => _focused = v),
-        onShowHoverHighlight: (v) => setState(() => _hovered = v),
-        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onOpen())},
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: widget.onOpen,
-          child: Container(
-            // A minimum, not a fixed height, so large text sizes do not clip the label.
-            constraints: BoxConstraints(minHeight: widget.phone ? 48 : 32),
-            margin: const EdgeInsets.only(bottom: Space.xxs),
-            padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-            decoration: BoxDecoration(
-              color: selected || (_hovered && !widget.phone) ? cs.muted : null,
-              borderRadius: BorderRadius.circular(theme.radiusMd),
-              border: Border.all(color: _focused ? cs.ring : const Color(0x00000000), width: 2),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  widget.section.icon,
-                  size: widget.phone ? 16 : 14,
-                  color: selected ? AppTheme.accentText(context) : cs.mutedForeground,
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.xxs),
+      child: PressableRow(
+        label: section.label,
+        selected: selected,
+        onPressed: onOpen,
+        builder: (context, s) => Container(
+          // A minimum, not a fixed height, so large text sizes do not clip the label.
+          constraints: BoxConstraints(minHeight: phone ? 48 : 32),
+          padding: const EdgeInsets.symmetric(horizontal: Space.sm + Targets.focusRingWidth),
+          decoration: BoxDecoration(
+            color: selected || (s.hovered && !phone) ? cs.muted : null,
+            borderRadius: BorderRadius.circular(theme.radiusMd),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                section.icon,
+                size: phone ? 16 : 14,
+                color: selected ? AppTheme.accentText(context) : cs.mutedForeground,
+              ),
+              const SizedBox(width: Space.sm),
+              Expanded(
+                child: Text(
+                  section.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: TypeScale.body, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
                 ),
-                const SizedBox(width: Space.sm),
-                Expanded(
-                  child: Text(
-                    widget.section.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
-                  ),
-                ),
-                if (widget.phone) Icon(LucideIcons.chevronRight, size: 16, color: cs.mutedForeground),
-              ],
-            ),
+              ),
+              if (phone) Icon(LucideIcons.chevronRight, size: 16, color: cs.mutedForeground),
+            ],
           ),
         ),
       ),
@@ -1771,7 +1752,10 @@ class _PhoneLinkRowState extends State<_PhoneLinkRow> {
             padding: const EdgeInsets.symmetric(vertical: Space.sm, horizontal: Space.xs),
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(theme.radiusMd),
-              border: Border.all(color: _focused ? theme.colorScheme.ring : const Color(0x00000000), width: 2),
+              border: Border.all(
+                color: _focused ? theme.colorScheme.ring : const Color(0x00000000),
+                width: Targets.focusRingWidth,
+              ),
             ),
             child: widget.child,
           ),

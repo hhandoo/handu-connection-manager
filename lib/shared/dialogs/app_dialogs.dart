@@ -148,7 +148,7 @@ Future<bool> confirmDialog(
       title: title,
       width: 440,
       icon: destructive ? LucideIcons.triangleAlert : null,
-      iconColor: destructive ? Theme.of(ctx).colorScheme.destructive : null,
+      iconColor: destructive ? AppTheme.destructiveText(ctx) : null,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
         destructive
@@ -275,7 +275,7 @@ void _toast(BuildContext context, String message, IconData icon, String? detail,
             children: [
               Padding(
                 padding: const EdgeInsets.only(top: 2),
-                child: Icon(icon, size: 16, color: isError ? theme.colorScheme.destructive : StatusColors.online),
+                child: Icon(icon, size: 16, color: isError ? AppTheme.destructiveText(ctx) : StatusColors.online),
               ),
               const SizedBox(width: Space.sm),
               Flexible(

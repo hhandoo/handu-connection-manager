@@ -264,19 +264,20 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
         trailing: const Text('Save as connection').small(),
       ),
     );
-    // On a touch screen the whole row is the target, at least 48 high; the
-    // checkbox stays the one node screen readers see.
-    final save = Layout.isTouch(context)
-        ? GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            excludeFromSemantics: true,
-            onTap: () => setState(() => _save = !_save),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 48),
-              child: Align(alignment: AlignmentDirectional.centerStart, child: checkbox),
-            ),
-          )
-        : checkbox;
+    // The whole row is the target: at least 48 high on a touch screen and
+    // 24 with a pointer. The checkbox stays the one node screen readers see.
+    final save = GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      excludeFromSemantics: true,
+      onTap: () => setState(() => _save = !_save),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: Layout.isTouch(context) ? 48 : Targets.minDesktop),
+          child: Align(alignment: AlignmentDirectional.centerStart, child: checkbox),
+        ),
+      ),
+    );
     final name = TextField(controller: _name, placeholder: const Text('Name (optional)'));
     final connect = PrimaryButton(
       onPressed: _busy ? null : _connect,
@@ -331,13 +332,7 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
           // Announced as it appears: the field above does not say what is wrong.
           Semantics(
             liveRegion: true,
-            child: Text(
-              _error!,
-              style: TextStyle(
-                fontSize: 12,
-                color: StatusColors.text(StatusColors.error, Theme.of(context).brightness),
-              ),
-            ),
+            child: Text(_error!, style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context))),
           ),
         ],
         if (!widget.compact) ...[

@@ -406,7 +406,9 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   SizedBox(width: 110, child: Text(k).xSmall().muted()),
-                  Expanded(child: SelectableText(v, style: const TextStyle(fontSize: 13))),
+                  Expanded(
+                    child: SelectableText(v, style: const TextStyle(fontSize: TypeScale.body)),
+                  ),
                 ],
               ),
             ),

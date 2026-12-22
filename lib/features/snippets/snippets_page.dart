@@ -218,7 +218,7 @@ class _FolderTile extends StatelessWidget {
                 child: Text(
                   label,
                   overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 13, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
+                  style: TextStyle(fontSize: TypeScale.body, fontWeight: selected ? FontWeight.w500 : FontWeight.w400),
                 ),
               ),
               Text('$count').xSmall().muted(),

@@ -161,12 +161,11 @@ class _AgentUseDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return AppDialog(
       title: 'Allow the server to use your key?',
       subtitle: request.server,
       icon: LucideIcons.keyRound,
-      iconColor: theme.colorScheme.destructive,
+      iconColor: AppTheme.destructiveText(context),
       width: 500,
       actions: [
         OutlineButton(
@@ -191,7 +190,10 @@ class _AgentUseDialog extends StatelessWidget {
           const SizedBox(height: Space.md),
           const Text('Key fingerprint').xSmall().medium().muted(),
           const SizedBox(height: Space.xs),
-          SelectableText(request.fingerprint, style: const TextStyle(fontFamily: monoFont, fontSize: 13)),
+          SelectableText(
+            request.fingerprint,
+            style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
+          ),
         ],
       ),
     );
@@ -236,7 +238,10 @@ class _HostKeyDialog extends StatelessWidget {
             ],
           ),
           const SizedBox(height: Space.xs),
-          SelectableText(fp, style: const TextStyle(fontFamily: monoFont, fontSize: 13)),
+          SelectableText(
+            fp,
+            style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
+          ),
         ],
       ),
     );
@@ -249,7 +254,7 @@ class _HostKeyDialog extends StatelessWidget {
           : 'Verify the host key',
       subtitle: name,
       icon: warn ? LucideIcons.shieldAlert : LucideIcons.shieldQuestion,
-      iconColor: warn ? danger : null,
+      iconColor: warn ? AppTheme.destructiveText(context) : null,
       width: 560,
       actions: warn
           ? [
@@ -296,7 +301,7 @@ class _HostKeyDialog extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(LucideIcons.triangleAlert, size: 16, color: danger),
+                    Icon(LucideIcons.triangleAlert, size: 16, color: AppTheme.destructiveText(context)),
                     const SizedBox(width: Space.sm),
                     Expanded(
                       child: Column(
@@ -309,7 +314,7 @@ class _HostKeyDialog extends StatelessWidget {
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.w600,
-                              color: StatusColors.text(StatusColors.error, theme.brightness),
+                              color: AppTheme.destructiveText(context),
                             ),
                           ),
                           const SizedBox(height: Space.xs),
@@ -439,12 +444,11 @@ class _SecretDialogState extends State<_SecretDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     return AppDialog(
       title: widget.title,
       width: 440,
       icon: LucideIcons.keyRound,
-      iconColor: widget.error ? theme.colorScheme.destructive : null,
+      iconColor: widget.error ? AppTheme.destructiveText(context) : null,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         PrimaryButton(onPressed: _submit, child: const Text('Continue')),
