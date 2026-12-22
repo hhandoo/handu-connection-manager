@@ -40,6 +40,7 @@ class UsageBar extends StatelessWidget {
     this.warnAt = 0.8,
     this.criticalAt = 0.9,
     this.labelWidth = 120,
+    this.monoLabel = false,
   });
 
   final String label;
@@ -52,6 +53,9 @@ class UsageBar extends StatelessWidget {
   final double warnAt;
   final double criticalAt;
   final double labelWidth;
+
+  /// The label is something a person might type: a mount point, a path.
+  final bool monoLabel;
 
   static const _valueWidth = 48.0;
 
@@ -69,25 +73,43 @@ class UsageBar extends StatelessWidget {
     };
     final notes = [?level.label, ?detail];
     final spoken = [percent, ...notes].join(', ');
+    // The fill's colour, legible as text and as an icon on the card.
+    final levelText = StatusColors.text(fill, Theme.of(context).brightness);
     final value = Row(
       mainAxisSize: MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.end,
       children: [
-        if (level.icon != null) ...[Icon(level.icon, size: 12, color: fill), const SizedBox(width: Space.xs)],
+        if (level.icon != null) ...[Icon(level.icon, size: 12, color: levelText), const SizedBox(width: Space.xs)],
         Text(
           percent,
           style: TextStyle(fontSize: 13, color: colors.text, fontFeatures: const [FontFeature.tabularFigures()]),
         ),
       ],
     );
-    final name = Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13));
+    final name = Text(
+      label,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 13, fontFamily: monoLabel ? monoFont : null),
+    );
+    final levelLabel = level.label;
     final note = notes.isEmpty
         ? null
-        : Text(
-            notes.join(' · '),
+        : Text.rich(
+            TextSpan(
+              children: [
+                if (levelLabel != null)
+                  TextSpan(
+                    text: levelLabel,
+                    style: TextStyle(color: levelText, fontWeight: FontWeight.w500),
+                  ),
+                if (levelLabel != null && detail != null) const TextSpan(text: ', '),
+                if (detail != null) TextSpan(text: detail),
+              ],
+            ),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 11, color: colors.mutedText),
+            style: TextStyle(fontSize: 12, color: colors.mutedText),
           );
     final bar = _Bar(fraction: known ? f.clamp(0.0, 1.0) : 0, color: fill, known: known);
     return Semantics(
