@@ -122,7 +122,7 @@ class EnvVarsEditor extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final theme = Theme.of(context);
-      const mono = TextStyle(fontFamily: monoFont, fontSize: 13);
+      const mono = TextStyle(fontFamily: monoFont, fontSize: 14);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -194,7 +194,7 @@ class EnvVarsEditor extends StatelessWidget {
           for (final p in problems)
             Padding(
               padding: const EdgeInsets.only(top: Space.xs),
-              child: Text(p, style: TextStyle(color: theme.colorScheme.destructive)).xSmall(),
+              child: Text(p, style: TextStyle(color: StatusColors.text(StatusColors.error, theme.brightness))).xSmall(),
             ),
           const SizedBox(height: Space.xs),
           const Text(

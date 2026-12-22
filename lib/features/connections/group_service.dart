@@ -173,7 +173,7 @@ class GroupService {
       ActivityCategory.configuration,
       'group_settings_applied',
       outcome: ActivityOutcome.success,
-      summary: 'Made $n connection(s) use their group\'s settings',
+      summary: 'Made $n ${n == 1 ? 'connection' : 'connections'} use their group\'s settings',
       details: {'fields': fields.map((f) => f.name).join(',')},
     );
     return n;

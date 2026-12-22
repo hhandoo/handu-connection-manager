@@ -59,7 +59,26 @@ class KeysPage extends ConsumerWidget {
             ),
           ),
         Expanded(
-          child: async.isLoading && keys.isEmpty
+          // Errors first: while a failed read is retried it is also
+          // "loading". The empty state would wrongly say there are no keys.
+          child: async.hasError
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    Layout.isPhone(context) ? Space.lg : Space.xl,
+                    Space.md,
+                    Layout.isPhone(context) ? Space.lg : Space.xl,
+                    0,
+                  ),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ErrorPanel(
+                      message: 'Could not read the SSH keys.',
+                      hint: AppException.from(async.error!).message,
+                      onRetry: () => ref.invalidate(sshKeysProvider),
+                    ),
+                  ),
+                )
+              : async.isLoading && keys.isEmpty
               ? const SkeletonList()
               : keys.isEmpty
               ? EmptyState(
@@ -174,7 +193,11 @@ class _KeyRow extends ConsumerWidget {
                     context,
                     title: 'Delete key "${k.label}"?',
                     message:
-                        '${usedBy.isEmpty ? 'No connection uses this key.' : '${usedBy.length} connection(s) use this key and will need another key.'} '
+                        '${switch (usedBy.length) {
+                          0 => 'No connection uses this key.',
+                          1 => '1 connection uses this key and will need another key.',
+                          final n => '$n connections use this key and will need another key.',
+                        }} '
                         '${k.source == SshKeySource.securityKey ? 'Only the reference is removed: the key stays on the device and in the agent.' : 'The private key is removed from ${PlatformInfo.credentialStoreName}. Make sure you have another copy if you still need it — this cannot be undone.'}',
                     confirmLabel: 'Delete key',
                     destructive: true,

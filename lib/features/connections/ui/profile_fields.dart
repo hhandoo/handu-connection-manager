@@ -158,7 +158,7 @@ class ProfileTextField extends StatelessWidget {
       keyboardType: number ? TextInputType.number : null,
       placeholder: placeholder == null ? null : Text(placeholder!),
       maxLines: maxLines,
-      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 13) : null,
+      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 14) : null,
       border: error != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
     ),
   );
@@ -180,4 +180,23 @@ class ProfileCheckbox extends StatelessWidget {
       trailing: Text(label).small(),
     ),
   );
+}
+
+/// Puts the cursor in the first text field under [context], if there is
+/// one: after a failed save, the field to fix takes the keyboard.
+void focusFirstTextField(BuildContext context) {
+  if (context is! Element) return;
+  var done = false;
+  void visit(Element e) {
+    if (done) return;
+    final widget = e.widget;
+    if (widget is EditableText) {
+      widget.focusNode.requestFocus();
+      done = true;
+      return;
+    }
+    e.visitChildren(visit);
+  }
+
+  context.visitChildren(visit);
 }

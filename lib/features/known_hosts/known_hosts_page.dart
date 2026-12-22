@@ -7,6 +7,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
@@ -16,6 +17,7 @@ import '../../shared/files/user_files.dart';
 import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
+import '../../shared/widgets/skeleton.dart';
 
 class KnownHostsPage extends ConsumerStatefulWidget {
   const KnownHostsPage({super.key});
@@ -36,13 +38,28 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     final defaultFile = p.join(PlatformInfo.defaultSshDirectory, 'known_hosts');
     String? path;
     if (File(defaultFile).existsSync()) {
-      final useDefault = await confirmDialog(
+      // Cancel, the close button and a click outside all back out; only
+      // "Choose another file…" opens the file picker.
+      final choice = await showAppDialog<_ImportSource>(
         context,
-        title: 'Import known hosts',
-        message: 'Import the host keys trusted in $defaultFile?\n\nTo pick a different file instead, choose Cancel.',
-        confirmLabel: 'Import',
+        (ctx) => AppDialog(
+          title: 'Import known hosts',
+          icon: LucideIcons.download,
+          width: 480,
+          actions: [
+            OutlineButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+            if (!Layout.isPhone(ctx)) const Spacer(),
+            OutlineButton(
+              onPressed: () => Navigator.of(ctx).pop(_ImportSource.other),
+              child: const Text('Choose another file…'),
+            ),
+            PrimaryButton(onPressed: () => Navigator.of(ctx).pop(_ImportSource.standard), child: const Text('Import')),
+          ],
+          child: Text('Import the host keys trusted in $defaultFile?').small(),
+        ),
       );
-      path = useDefault ? defaultFile : null;
+      if (choice == null) return;
+      path = choice == _ImportSource.standard ? defaultFile : null;
     }
     if (!mounted) return;
     try {
@@ -73,7 +90,10 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
               Text('${result.entries.length - fresh.length} were already in the list.').small(),
               if (result.skipped.isNotEmpty) ...[
                 const SizedBox(height: Space.md),
-                Text('${result.skipped.length} line(s) could not be read and were skipped:').small().medium(),
+                Text(
+                  '${result.skipped.length == 1 ? '1 line' : '${result.skipped.length} lines'} could not be read and '
+                  '${result.skipped.length == 1 ? 'was' : 'were'} skipped:',
+                ).small().medium(),
                 const SizedBox(height: Space.xs),
                 for (final s in result.skipped.take(20))
                   Text(
@@ -138,7 +158,23 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
           ),
         ),
         Expanded(
-          child: list.isEmpty
+          child: async.hasError
+              // Not the empty state: that would say no host is trusted and
+              // invite an import of keys that are already there.
+              ? Padding(
+                  padding: EdgeInsets.fromLTRB(side, Space.md, side, 0),
+                  child: Align(
+                    alignment: Alignment.topCenter,
+                    child: ErrorPanel(
+                      message: 'Could not read the trusted host keys.',
+                      hint: AppException.from(async.error!).message,
+                      onRetry: () => ref.invalidate(knownHostsProvider),
+                    ),
+                  ),
+                )
+              : async.isLoading && all.isEmpty
+              ? const SkeletonList()
+              : list.isEmpty
               ? EmptyState(
                   icon: LucideIcons.fingerprint,
                   title: all.isEmpty ? 'No trusted hosts yet' : 'Nothing matches',
@@ -253,3 +289,6 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
     );
   }
 }
+
+/// Where the known_hosts import reads from.
+enum _ImportSource { standard, other }

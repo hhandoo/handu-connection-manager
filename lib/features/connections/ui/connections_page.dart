@@ -153,7 +153,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
           size: ButtonSize.small,
           leading: const Icon(LucideIcons.plus, size: 14),
           onPressed: () => showConnectionEditor(context, ref, groupId: _groupId),
-          child: const Text('New connection'),
+          child: const Text('New SSH connection'),
         ),
       ],
     );
@@ -258,24 +258,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
     } else if (asyncConnections.isLoading && all.isEmpty) {
       listView = const SkeletonList();
     } else if (list.isEmpty) {
-      listView = EmptyState(
-        icon: widget.filter == ConnectionFilter.favorites ? LucideIcons.star : LucideIcons.server,
-        title: all.isEmpty ? 'No connections yet' : 'Nothing matches',
-        message: all.isEmpty
-            ? PlatformInfo.isAndroid
-                  ? 'Create a connection or import an SSH config file.'
-                  : 'Create a connection or import your ~/.ssh/config.'
-            : (widget.filter == ConnectionFilter.favorites
-                  ? 'Add a connection to your favorites from its menu to see it here.'
-                  : 'Try another search, or clear the filters.'),
-        action: all.isEmpty
-            ? PrimaryButton(
-                leading: const Icon(LucideIcons.plus, size: 14),
-                onPressed: () => showConnectionEditor(context, ref),
-                child: const Text('New connection'),
-              )
-            : null,
-      );
+      listView = _emptyList(all.isEmpty, tree);
     } else {
       listView = ListView.builder(
         padding: const EdgeInsets.fromLTRB(Space.sm, 0, Space.sm, Space.lg),
@@ -335,46 +318,120 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       children: [
         header,
         Expanded(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (showTree) ...[
-                SizedBox(
-                  width: 230,
-                  child: _GroupTreePanel(
-                    groups: groups,
-                    connections: all,
-                    selected: _groupId,
-                    onSelect: (id) => setState(() => _groupId = id),
-                  ),
-                ),
-                Container(width: 1, color: theme.colorScheme.border),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    toolbar,
-                    Expanded(child: listView),
+          // Laid out by the room the page has, not the window: with a
+          // connection open on a narrow page the tree steps aside so the list
+          // keeps a usable width, and the details narrow down to a floor.
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final narrow = constraints.maxWidth < 900;
+              final withTree = showTree && !(narrow && selected != null);
+              final detailsWidth = (constraints.maxWidth * 0.35).clamp(280.0, 340.0);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (withTree) ...[
+                    SizedBox(
+                      width: 230,
+                      child: _GroupTreePanel(
+                        groups: groups,
+                        connections: all,
+                        selected: _groupId,
+                        onSelect: (id) => setState(() => _groupId = id),
+                      ),
+                    ),
+                    Container(width: 1, color: theme.colorScheme.border),
                   ],
-                ),
-              ),
-              if (selected != null) ...[
-                Container(width: 1, color: theme.colorScheme.border),
-                SizedBox(
-                  width: 340,
-                  child: _ConnectionDetails(
-                    profile: selected,
-                    tree: tree,
-                    onClose: () => setState(() => _selected = null),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        toolbar,
+                        Expanded(child: listView),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ],
+                  if (selected != null) ...[
+                    Container(width: 1, color: theme.colorScheme.border),
+                    SizedBox(
+                      width: detailsWidth,
+                      child: _ConnectionDetails(
+                        profile: selected,
+                        tree: tree,
+                        onClose: () => setState(() => _selected = null),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
         ),
       ],
     );
+  }
+
+  bool get _filtering => _search.text.trim().isNotEmpty || _tag != null || _env != null;
+
+  void _clearFilters() => setState(() {
+    _search.clear();
+    _tag = null;
+    _env = null;
+  });
+
+  /// What an empty list says, by why it is empty: no connections at all, a
+  /// search or filter that leaves nothing, or a view with nothing in it yet.
+  Widget _emptyList(bool none, GroupTree tree) {
+    if (none) {
+      return EmptyState(
+        icon: LucideIcons.server,
+        title: 'No connections yet',
+        message: PlatformInfo.isAndroid
+            ? 'Create a connection or import an SSH config file.'
+            : 'Create a connection or import your ~/.ssh/config.',
+        action: PrimaryButton(
+          leading: const Icon(LucideIcons.plus, size: 14),
+          onPressed: () => showConnectionEditor(context, ref),
+          child: const Text('New SSH connection'),
+        ),
+      );
+    }
+    if (_filtering) {
+      return EmptyState(
+        icon: LucideIcons.searchX,
+        title: 'Nothing matches',
+        message: 'Try another search, or clear the filters.',
+        action: OutlineButton(
+          leading: const Icon(LucideIcons.x, size: 14),
+          onPressed: _clearFilters,
+          child: const Text('Clear filters'),
+        ),
+      );
+    }
+    switch (widget.filter) {
+      case ConnectionFilter.favorites:
+        return const EmptyState(
+          icon: LucideIcons.star,
+          title: 'No favorites yet',
+          message: 'Add a connection to your favorites from its menu to see it here.',
+        );
+      case ConnectionFilter.recent:
+        return const EmptyState(
+          icon: LucideIcons.history,
+          title: 'No recent connections',
+          message: 'Connections you open appear here.',
+        );
+      case ConnectionFilter.all || ConnectionFilter.groups:
+        return EmptyState(
+          icon: LucideIcons.folderOpen,
+          title: 'No connections in this group',
+          message: 'Create one here, or choose "${tree.path(_groupId)}" as the group in a connection\'s editor.',
+          action: PrimaryButton(
+            leading: const Icon(LucideIcons.plus, size: 14),
+            onPressed: () => showConnectionEditor(context, ref, groupId: _groupId),
+            child: const Text('New connection here'),
+          ),
+        );
+    }
   }
 
   /// The group tree in a dialog, for screens without room for a side list.
@@ -539,7 +596,7 @@ class _PressableState extends State<_Pressable> {
               position: DecorationPosition.foreground,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(theme.radiusMd),
-                border: _focused ? Border.all(color: theme.colorScheme.ring, width: 1.5) : null,
+                border: _focused ? Border.all(color: theme.colorScheme.ring, width: 2) : null,
               ),
               child: widget.builder(_hover),
             ),
@@ -711,7 +768,7 @@ class _GroupRow extends ConsumerWidget {
         MenuButton(
           leading: const Icon(LucideIcons.pencil, size: 14),
           onPressed: (_) => editGroup(context, ref, groups: groups, existing: group),
-          child: const Text('Rename'),
+          child: const Text('Rename…'),
         ),
         MenuButton(
           leading: const Icon(LucideIcons.folderCog, size: 14),
@@ -723,12 +780,20 @@ class _GroupRow extends ConsumerWidget {
           subMenu: [
             MenuButton(
               enabled: group.parentId != null,
-              onPressed: (_) => repo.upsert(group.copyWith(parentId: () => null)),
+              onPressed: (_) => guarded(
+                context,
+                () => repo.upsert(group.copyWith(parentId: () => null)),
+                errorTitle: 'Could not move the group',
+              ),
               child: const Text('Top level'),
             ),
             for (final target in groups.where((g) => g.id != group.id && !tree.wouldCycle(group.id, g.id)))
               MenuButton(
-                onPressed: (_) => repo.upsert(group.copyWith(parentId: () => target.id)),
+                onPressed: (_) => guarded(
+                  context,
+                  () => repo.upsert(group.copyWith(parentId: () => target.id)),
+                  errorTitle: 'Could not move the group',
+                ),
                 child: Text(tree.path(target.id)),
               ),
           ],
@@ -748,7 +813,7 @@ class _GroupRow extends ConsumerWidget {
               );
             }
           },
-          child: const Text('Delete group'),
+          child: const Text('Delete group…'),
         ),
       ],
       child: _GroupRowBase(
@@ -895,7 +960,7 @@ class _ConnectionDetails extends ConsumerWidget {
               ),
             ),
             if (Layout.isPhone(context))
-              MenuIconButton(items: () => connectionMenu(context, ref, p))
+              MenuIconButton(items: () => connectionMenu(context, ref, p), tooltip: 'More actions for ${p.name}')
             else
               IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: onClose),
           ],

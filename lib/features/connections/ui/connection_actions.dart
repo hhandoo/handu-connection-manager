@@ -135,12 +135,19 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
   ),
   MenuButton(
     leading: Icon(p.favorite ? LucideIcons.starOff : LucideIcons.star, size: 14),
-    onPressed: (_) => ref.read(connectionRepositoryProvider).setFavorite(p.id, !p.favorite),
+    onPressed: (_) => guarded(
+      context,
+      () => ref.read(connectionRepositoryProvider).setFavorite(p.id, !p.favorite),
+      errorTitle: p.favorite ? 'Could not remove from favorites' : 'Could not add to favorites',
+    ),
     child: Text(p.favorite ? 'Remove from favorites' : 'Add to favorites'),
   ),
   MenuButton(
     leading: const Icon(LucideIcons.clipboard, size: 14),
-    onPressed: (_) => copySshCommand(ref, p),
+    onPressed: (_) => guarded(context, () async {
+      await copySshCommand(ref, p);
+      if (context.mounted) showSuccess(context, 'ssh command copied');
+    }, errorTitle: 'Could not copy the ssh command'),
     child: const Text('Copy ssh command'),
   ),
   if (!PlatformInfo.isAndroid && ref.read(settingsProvider).launchLinksCommandLine)
@@ -159,7 +166,7 @@ List<MenuItem> connectionMenu(BuildContext context, WidgetRef ref, ConnectionPro
   MenuButton(
     leading: const Icon(LucideIcons.trash2, size: 14),
     onPressed: (_) => deleteProfile(context, ref, p),
-    child: const Text('Delete'),
+    child: const Text('Delete…'),
   ),
 ];
 
@@ -193,6 +200,9 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
   bool _hover = false;
   bool _focused = false;
 
+  /// Focus is on one of the row's own buttons (reached with Tab).
+  bool _focusWithin = false;
+
   @override
   void dispose() {
     _focusNode.dispose();
@@ -222,6 +232,14 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
         : StatusColors.offline;
     // Selects (or opens) the connection; Enter and Space do the same.
     final open = widget.onTap ?? () => context.go('/connections?id=${p.id}');
+    // The row's actions show on hover and, for the keyboard, while the row
+    // or one of its buttons has focus.
+    final showActions =
+        _hover ||
+        _focused ||
+        (_focusWithin &&
+            !_focusNode.hasPrimaryFocus &&
+            FocusManager.instance.highlightMode == FocusHighlightMode.traditional);
     void showMenu() => showDropdown<void>(
       context: context,
       builder: (_) => DropdownMenu(children: connectionMenu(context, ref, p)),
@@ -230,174 +248,194 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
       items: connectionMenu(context, ref, p),
       // One node for screen readers: the name and the state the dot shows by
       // colour. The buttons inside stay separate.
-      child: Semantics(
-        container: true,
-        button: true,
-        selected: widget.selected,
-        label: [
-          p.name,
-          active ? 'Connected' : (failed ? 'Last attempt failed' : 'Not connected'),
-          p.displayAddress,
-          if (p.environment != EnvironmentTag.none) '${p.environment.label} environment',
-          if (p.favorite) 'Favorite',
-        ].join(', '),
-        // Not shadcn's Clickable: its double tap needs two clicks within
-        // 40 ms. The detector gives focus, Enter/Space and the menu keys.
-        child: FocusableActionDetector(
-          focusNode: _focusNode,
-          mouseCursor: SystemMouseCursors.click,
-          onShowHoverHighlight: (v) => setState(() => _hover = v),
-          onShowFocusHighlight: (v) => setState(() => _focused = v),
-          shortcuts: const {
-            SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
-            SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
-            // The keyboard's way to the right-click menu.
-            SingleActivator(LogicalKeyboardKey.f10, shift: true): _ShowMenuIntent(),
-            SingleActivator(LogicalKeyboardKey.contextMenu): _ShowMenuIntent(),
-          },
-          actions: {
-            ActivateIntent: CallbackAction<ActivateIntent>(
-              onInvoke: (_) {
-                open();
-                return null;
-              },
-            ),
-            _ShowMenuIntent: CallbackAction<_ShowMenuIntent>(
-              onInvoke: (_) {
-                showMenu();
-                return null;
-              },
-            ),
-          },
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTapDown: (_) => _focusNode.requestFocus(),
-            onTap: widget.onTap ?? (touch ? open : null),
-            onDoubleTap: touch ? null : () => connectProfile(context, ref, p),
-            child: Container(
-              height: touch ? 58 : 48,
-              padding: const EdgeInsets.only(left: Space.xs, right: Space.md),
-              decoration: BoxDecoration(
-                color: widget.selected ? cs.muted : (_hover || _focused ? cs.muted.withValues(alpha: 0.45) : null),
-                borderRadius: BorderRadius.circular(theme.radiusMd),
-                border: _focused ? Border.all(color: cs.ring, width: 1.5) : null,
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: (v) => setState(() => _focusWithin = v),
+        child: Semantics(
+          container: true,
+          button: true,
+          selected: widget.selected,
+          label: [
+            p.name,
+            active ? 'Connected' : (failed ? 'Last attempt failed' : 'Not connected'),
+            p.displayAddress,
+            if (p.environment != EnvironmentTag.none) '${p.environment.label} environment',
+            if (p.favorite) 'Favorite',
+          ].join(', '),
+          // Not shadcn's Clickable: its double tap needs two clicks within
+          // 40 ms. The detector gives focus, Enter/Space and the menu keys.
+          child: FocusableActionDetector(
+            focusNode: _focusNode,
+            mouseCursor: SystemMouseCursors.click,
+            onShowHoverHighlight: (v) => setState(() => _hover = v),
+            onShowFocusHighlight: (v) => setState(() => _focused = v),
+            shortcuts: const {
+              SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+              SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+              // The keyboard's way to the right-click menu.
+              SingleActivator(LogicalKeyboardKey.f10, shift: true): _ShowMenuIntent(),
+              SingleActivator(LogicalKeyboardKey.contextMenu): _ShowMenuIntent(),
+            },
+            actions: {
+              ActivateIntent: CallbackAction<ActivateIntent>(
+                onInvoke: (_) {
+                  open();
+                  return null;
+                },
               ),
-              child: Row(
-                children: [
-                  // The environment, on the leading edge; the row's label says it in words.
-                  ExcludeSemantics(
-                    child: EnvironmentRail(environment: p.environment, height: touch ? 40 : 32),
-                  ),
-                  const SizedBox(width: Space.sm + 2),
-                  ExcludeSemantics(child: StatusDot(color: healthColor, size: 7)),
-                  const SizedBox(width: Space.md),
-                  Expanded(
-                    child: ExcludeSemantics(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          LayoutBuilder(
-                            builder: (context, constraints) {
-                              // The name comes first: show only the tags that leave it some room.
-                              const tagWidth = 90.0, nameAndEnvironment = 230.0;
-                              final tags = ((constraints.maxWidth - nameAndEnvironment) ~/ (tagWidth + Space.sm)).clamp(
-                                0,
-                                3,
-                              );
-                              return Row(
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      p.name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
-                                    ),
-                                  ),
-                                  if (p.favorite) ...[
-                                    const SizedBox(width: Space.xs),
-                                    Icon(LucideIcons.star, size: 12, color: cs.mutedForeground),
-                                  ],
-                                  if (p.environment != EnvironmentTag.none) ...[
-                                    const SizedBox(width: Space.sm),
-                                    Pill(
-                                      label: p.environment.label,
-                                      color: AppTheme.environmentColor(p.environment.name),
-                                    ),
-                                  ],
-                                  for (final t in p.tags.take(tags)) ...[
-                                    const SizedBox(width: Space.sm),
-                                    _QuietTag(t, maxWidth: tagWidth),
-                                  ],
-                                ],
-                              );
-                            },
-                          ),
-                          const SizedBox(height: Space.xxs),
-                          Row(
-                            children: [
-                              // The address matters more than the group: on a
-                              // narrow row it keeps most of the width.
-                              Flexible(
-                                flex: 3,
-                                child: Text(
-                                  p.displayAddress,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(fontSize: 12, color: cs.mutedForeground, fontFamily: monoFont),
-                                ),
+              _ShowMenuIntent: CallbackAction<_ShowMenuIntent>(
+                onInvoke: (_) {
+                  showMenu();
+                  return null;
+                },
+              ),
+            },
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTapDown: (_) => _focusNode.requestFocus(),
+              onTap: widget.onTap ?? (touch ? open : null),
+              onDoubleTap: touch ? null : () => connectProfile(context, ref, p),
+              child: Container(
+                // A minimum, not a fixed height: large text sizes grow the row.
+                constraints: BoxConstraints(minHeight: touch ? 58 : 48),
+                padding: const EdgeInsets.fromLTRB(Space.xs, Space.xs, Space.md, Space.xs),
+                decoration: BoxDecoration(
+                  color: widget.selected ? cs.muted : (_hover || _focused ? cs.muted.withValues(alpha: 0.45) : null),
+                  borderRadius: BorderRadius.circular(theme.radiusMd),
+                  border: _focused ? Border.all(color: cs.ring, width: 2) : null,
+                ),
+                child: Row(
+                  children: [
+                    // The environment, on the leading edge; the row's label says it in words.
+                    ExcludeSemantics(
+                      child: EnvironmentRail(environment: p.environment, height: touch ? 40 : 32),
+                    ),
+                    const SizedBox(width: Space.sm + 2),
+                    // A failed attempt changes shape as well as color; the
+                    // row's label says it in words.
+                    ExcludeSemantics(
+                      child: failed
+                          ? const SizedBox.square(
+                              dimension: 7,
+                              child: OverflowBox(
+                                maxWidth: 12,
+                                maxHeight: 12,
+                                child: Icon(LucideIcons.circleAlert, size: 12, color: StatusColors.error),
                               ),
-                              if (widget.showGroup case final group? when group.isNotEmpty) ...[
-                                const SizedBox(width: Space.md),
-                                Icon(LucideIcons.folder, size: 12, color: cs.mutedForeground),
-                                const SizedBox(width: Space.xs),
+                            )
+                          : StatusDot(color: healthColor, size: 7),
+                    ),
+                    const SizedBox(width: Space.md),
+                    Expanded(
+                      child: ExcludeSemantics(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                // The name comes first: show only the tags that leave it some room.
+                                const tagWidth = 90.0, nameAndEnvironment = 230.0;
+                                final tags = ((constraints.maxWidth - nameAndEnvironment) ~/ (tagWidth + Space.sm))
+                                    .clamp(0, 3);
+                                return Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        p.name,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                      ),
+                                    ),
+                                    if (p.favorite) ...[
+                                      const SizedBox(width: Space.xs),
+                                      Icon(LucideIcons.star, size: 12, color: cs.mutedForeground),
+                                    ],
+                                    if (p.environment != EnvironmentTag.none) ...[
+                                      const SizedBox(width: Space.sm),
+                                      Pill(
+                                        label: p.environment.label,
+                                        color: AppTheme.environmentColor(p.environment.name),
+                                      ),
+                                    ],
+                                    for (final t in p.tags.take(tags)) ...[
+                                      const SizedBox(width: Space.sm),
+                                      _QuietTag(t, maxWidth: tagWidth),
+                                    ],
+                                  ],
+                                );
+                              },
+                            ),
+                            const SizedBox(height: Space.xxs),
+                            Row(
+                              children: [
+                                // The address matters more than the group: on a
+                                // narrow row it keeps most of the width.
                                 Flexible(
+                                  flex: 3,
                                   child: Text(
-                                    group,
+                                    p.displayAddress,
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(fontSize: 12, color: cs.mutedForeground),
+                                    style: TextStyle(fontSize: 12, color: cs.mutedForeground, fontFamily: monoFont),
                                   ),
                                 ),
+                                if (widget.showGroup case final group? when group.isNotEmpty) ...[
+                                  const SizedBox(width: Space.md),
+                                  Icon(LucideIcons.folder, size: 12, color: cs.mutedForeground),
+                                  const SizedBox(width: Space.xs),
+                                  Flexible(
+                                    child: Text(
+                                      group,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(fontSize: 12, color: cs.mutedForeground),
+                                    ),
+                                  ),
+                                ],
                               ],
-                            ],
-                          ),
-                        ],
+                            ),
+                          ],
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  if (p.lastConnectedAt != null && !_hover)
-                    Text(formatRelative(p.lastConnectedAt!), style: TextStyle(fontSize: 12, color: cs.mutedForeground)),
-                  if (touch)
-                    IconAction(
-                      icon: LucideIcons.plug,
-                      tooltip: 'Connect to ${p.name}',
-                      color: AppTheme.accentText(context),
-                      onPressed: () => connectProfile(context, ref, p),
-                    )
-                  else if (_hover) ...[
-                    IconAction(
-                      icon: LucideIcons.hardDrive,
-                      tooltip: 'Browse files',
-                      onPressed: () => context.go('/sftp?profile=${p.id}'),
-                    ),
-                    IconAction(
-                      icon: LucideIcons.pencil,
-                      tooltip: 'Edit',
-                      onPressed: () => editProfile(context, ref, p),
-                    ),
-                    const SizedBox(width: Space.xs),
-                    PrimaryButton(
-                      size: ButtonSize.small,
-                      density: ButtonDensity.dense,
-                      onPressed: () => connectProfile(context, ref, p),
-                      child: const Text('Connect'),
-                    ),
+                    const SizedBox(width: Space.sm),
+                    if (p.lastConnectedAt != null && !showActions)
+                      Text(
+                        formatRelative(p.lastConnectedAt!),
+                        style: TextStyle(fontSize: 12, color: cs.mutedForeground),
+                      ),
+                    if (touch)
+                      IconAction(
+                        icon: LucideIcons.plug,
+                        tooltip: 'Connect to ${p.name}',
+                        color: AppTheme.accentText(context),
+                        onPressed: () => connectProfile(context, ref, p),
+                      )
+                    else if (showActions) ...[
+                      IconAction(
+                        icon: LucideIcons.hardDrive,
+                        tooltip: 'Browse files on ${p.name}',
+                        onPressed: () => context.go('/sftp?profile=${p.id}'),
+                      ),
+                      IconAction(
+                        icon: LucideIcons.pencil,
+                        tooltip: 'Edit ${p.name}',
+                        onPressed: () => editProfile(context, ref, p),
+                      ),
+                      const SizedBox(width: Space.xs),
+                      PrimaryButton(
+                        size: ButtonSize.small,
+                        density: ButtonDensity.dense,
+                        onPressed: () => connectProfile(context, ref, p),
+                        child: const Text('Connect'),
+                      ),
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
