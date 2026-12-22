@@ -58,14 +58,19 @@ class ImportSummary {
   int replaced = 0;
   final warnings = <String>[];
 
+  /// Shown to the user after an import, so counts of one read in the singular.
   @override
   String toString() =>
-      '$connections connections, $groups groups, $credentials credentials, $keys keys, '
-      '$snippets snippets, $forwards forwards, $knownHosts known hosts'
-      '${endpoints > 0 ? ', $endpoints endpoints' : ''}'
-      '${sftpServers > 0 ? ', $sftpServers SFTP servers' : ''}'
-      '${proxies > 0 ? ', $proxies proxies' : ''}'
-      '${groupSettings > 0 ? ', $groupSettings group settings' : ''}';
+      '${_count(connections, 'connection', 'connections')}, ${_count(groups, 'group', 'groups')}, '
+      '${_count(credentials, 'credential', 'credentials')}, ${_count(keys, 'key', 'keys')}, '
+      '${_count(snippets, 'snippet', 'snippets')}, ${_count(forwards, 'forward', 'forwards')}, '
+      '${_count(knownHosts, 'known host', 'known hosts')}'
+      '${endpoints > 0 ? ', ${_count(endpoints, 'endpoint', 'endpoints')}' : ''}'
+      '${sftpServers > 0 ? ', ${_count(sftpServers, 'SFTP server', 'SFTP servers')}' : ''}'
+      '${proxies > 0 ? ', ${_count(proxies, 'proxy', 'proxies')}' : ''}'
+      '${groupSettings > 0 ? ', ${_count(groupSettings, 'group setting', 'group settings')}' : ''}';
+
+  static String _count(int n, String one, String many) => '$n ${n == 1 ? one : many}';
 }
 
 /// The kinds of record an export holds, apart from known hosts, in the order

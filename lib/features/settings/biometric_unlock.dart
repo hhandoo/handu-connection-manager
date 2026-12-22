@@ -560,7 +560,7 @@ String availabilityText(BiometricAvailability a, HostOs os) => switch (a) {
 /// when there is nothing to say (cancelled, or not ready).
 String? outcomeText(BiometricOutcome o, HostOs os) => switch (o) {
   BiometricOutcome.success || BiometricOutcome.cancelled || BiometricOutcome.notReady || BiometricOutcome.busy => null,
-  BiometricOutcome.failed => 'Not recognised. Try again or use the passphrase.',
+  BiometricOutcome.failed => 'Not recognized. Try again or use the passphrase.',
   BiometricOutcome.lockedOut => 'Too many attempts. Use the passphrase.',
   BiometricOutcome.unavailable => '${_capital(biometricLabel(os))} is not available now. Use the passphrase.',
   BiometricOutcome.notEnrolled => 'No fingerprint or face is enrolled. Use the passphrase.',

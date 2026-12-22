@@ -193,7 +193,8 @@ class _SectionLinkState extends State<_SectionLink> {
           behavior: HitTestBehavior.opaque,
           onTap: widget.onOpen,
           child: Container(
-            height: widget.phone ? 48 : 32,
+            // A minimum, not a fixed height, so large text sizes do not clip the label.
+            constraints: BoxConstraints(minHeight: widget.phone ? 48 : 32),
             margin: const EdgeInsets.only(bottom: Space.xxs),
             padding: const EdgeInsets.symmetric(horizontal: Space.sm),
             decoration: BoxDecoration(
@@ -401,7 +402,7 @@ class _Appearance extends ConsumerWidget {
                   ),
                 ),
               SettingRow(
-                title: 'Accent colour',
+                title: 'Accent color',
                 description: 'Buttons, the current selection and keyboard focus.',
                 control: Wrap(
                   spacing: Space.xs,
@@ -606,7 +607,7 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
             key: ValueKey('terminal-${custom?.id}'),
             children: [
               SettingRow(
-                title: 'Colour scheme',
+                title: 'Color scheme',
                 control: SizedBox(
                   width: 200,
                   child: AppSelect<String>(
@@ -694,7 +695,7 @@ class _TerminalSettingsState extends ConsumerState<_TerminalSettings> {
         ),
         const SizedBox(height: Space.md),
         SectionCard(
-          title: 'Behaviour in all terminals',
+          title: 'Behavior in all terminals',
           child: Column(
             children: [
               SettingRow(
@@ -1131,7 +1132,7 @@ class _SecurityState extends ConsumerState<_Security> {
     }
     // Closing the prompt is the user's own answer; nothing to report.
     final why = outcome == BiometricOutcome.failed
-        ? 'Not recognised.'
+        ? 'Not recognized.'
         : outcomeText(outcome, ref.read(biometricOsProvider))?.replaceAll(' Use the passphrase.', '');
     if (why != null) {
       showError(context, AppException(FailureKind.notAllowed, why), title: 'Biometric unlock stays off');
@@ -1516,7 +1517,10 @@ class _Data extends ConsumerWidget {
               IconAction(
                 icon: LucideIcons.copy,
                 tooltip: 'Copy database path',
-                onPressed: () => Clipboard.setData(ClipboardData(text: info.databasePath)),
+                onPressed: () async {
+                  await Clipboard.setData(ClipboardData(text: info.databasePath));
+                  if (context.mounted) showSuccess(context, 'Database path copied');
+                },
               ),
             ],
           ),
@@ -1646,7 +1650,7 @@ class _About extends ConsumerWidget {
           child: Column(
             children: [
               _LinkRow(icon: LucideIcons.code, label: 'Source code', url: AppIdentity.repositoryUrl),
-              _LinkRow(icon: LucideIcons.scale, label: 'Licence', url: AppIdentity.licenseUrl),
+              _LinkRow(icon: LucideIcons.scale, label: 'License', url: AppIdentity.licenseUrl),
               _LinkRow(icon: LucideIcons.download, label: 'Downloads and new versions', url: AppIdentity.releasesUrl),
               _LinkRow(icon: LucideIcons.bug, label: 'Report a problem', url: AppIdentity.issuesUrl),
             ],
@@ -1668,7 +1672,7 @@ class _About extends ConsumerWidget {
                 size: ButtonSize.small,
                 leading: const Icon(LucideIcons.scale, size: 14),
                 onPressed: () => showAppDialog<void>(context, (_) => const _LicensesDialog()),
-                child: const Text('Open-source licences'),
+                child: const Text('Open-source licenses'),
               ),
             ],
           ),
@@ -1700,24 +1704,21 @@ class _LinkRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final link = text ?? url.replaceFirst('https://', '');
     if (Layout.isPhone(context)) {
-      return GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _open(context),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: Space.sm),
-          child: Row(
-            children: [
-              Icon(icon, size: 18),
-              const SizedBox(width: Space.md),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [Text(label).small(), Text(link).xSmall().muted()],
-                ),
+      return _PhoneLinkRow(
+        label: label,
+        onOpen: () => _open(context),
+        child: Row(
+          children: [
+            Icon(icon, size: 18),
+            const SizedBox(width: Space.md),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [Text(label).small(), Text(link).xSmall().muted()],
               ),
-              const Icon(LucideIcons.externalLink, size: 15),
-            ],
-          ),
+            ),
+            const Icon(LucideIcons.externalLink, size: 15),
+          ],
         ),
       );
     }
@@ -1730,6 +1731,52 @@ class _LinkRow extends StatelessWidget {
           Expanded(child: Text(label).small()),
           LinkButton(size: ButtonSize.small, onPressed: () => _open(context), child: Text(link)),
         ],
+      ),
+    );
+  }
+}
+
+/// A whole-row link on phones: announced as a link that opens the browser,
+/// reachable by keyboard, with a visible focus ring.
+class _PhoneLinkRow extends StatefulWidget {
+  const _PhoneLinkRow({required this.label, required this.onOpen, required this.child});
+  final String label;
+  final VoidCallback onOpen;
+  final Widget child;
+
+  @override
+  State<_PhoneLinkRow> createState() => _PhoneLinkRowState();
+}
+
+class _PhoneLinkRowState extends State<_PhoneLinkRow> {
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      link: true,
+      button: true,
+      label: '${widget.label}, opens in browser',
+      excludeSemantics: true,
+      onTap: widget.onOpen,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: {ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) => widget.onOpen())},
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onOpen,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(vertical: Space.sm, horizontal: Space.xs),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+              border: Border.all(color: _focused ? theme.colorScheme.ring : const Color(0x00000000), width: 2),
+            ),
+            child: widget.child,
+          ),
+        ),
       ),
     );
   }
@@ -1770,7 +1817,7 @@ limitations under the License.''',
   @override
   Widget build(BuildContext context) {
     return AppDialog(
-      title: 'Open-source licences',
+      title: 'Open-source licenses',
       width: 680,
       actions: [OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Close'))],
       child: SizedBox(
@@ -1778,7 +1825,7 @@ limitations under the License.''',
         child: FutureBuilder(
           future: _entries,
           builder: (context, snapshot) {
-            if (snapshot.hasError) return const Center(child: Text('The licence list could not be read.'));
+            if (snapshot.hasError) return const Center(child: Text('The license list could not be read.'));
             final entries = snapshot.data;
             if (entries == null) return const Center(child: CircularProgressIndicator());
             return ListView.builder(

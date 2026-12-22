@@ -205,14 +205,14 @@ void main() {
     expect(find.textContaining('Version 1.0.0'), findsOneWidget);
     expect(find.text('Licensed under the Apache License 2.0'), findsOneWidget);
     expect(find.text('github.com/hhandoo/handu-link'), findsOneWidget);
-    expect(find.text('Licence'), findsOneWidget);
+    expect(find.text('License'), findsOneWidget);
     expect(find.text('github.com/hhandoo/handu-link/blob/main/LICENSE'), findsOneWidget);
     expect(find.text('Developed by Harsh Handoo'), findsOneWidget);
     expect(find.text('github.com/hhandoo'), findsOneWidget);
     expect(find.text('handoo.harsh@gmail.com'), findsOneWidget);
-    await tester.ensureVisible(find.text('Open-source licences'));
+    await tester.ensureVisible(find.text('Open-source licenses'));
     await settle(tester);
-    await tester.tap(find.text('Open-source licences'));
+    await tester.tap(find.text('Open-source licenses'));
     await settle(tester);
     expect(find.byType(AppDialog), findsOneWidget);
     expect(find.descendant(of: find.byType(AppDialog), matching: find.text('Copyright Sample')), findsOneWidget);

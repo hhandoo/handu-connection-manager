@@ -8,12 +8,14 @@ import 'package:uuid/uuid.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
 import '../../domain/entities/snippet.dart';
 import '../../domain/services/snippet_template.dart';
 import '../../shared/dialogs/app_dialogs.dart';
 import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
 import '../../shared/widgets/responsive.dart';
+import '../../shared/widgets/skeleton.dart';
 import '../terminal/workspace_controller.dart';
 import 'multi_run/multi_run_dialog.dart';
 import 'snippet_runner.dart';
@@ -37,7 +39,8 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final all = ref.watch(snippetsProvider).value ?? const <CommandSnippet>[];
+    final async = ref.watch(snippetsProvider);
+    final all = async.value ?? const <CommandSnippet>[];
     ref.watch(workspaceProvider);
     final hasTerminal = ref.read(workspaceProvider.notifier).focusedSession != null;
     final folders = {for (final s in all) s.folder}.toList()..sort();
@@ -132,7 +135,20 @@ class _SnippetsPageState extends ConsumerState<SnippetsPage> {
                         ).xSmall().muted(),
                       ),
                     Expanded(
-                      child: list.isEmpty
+                      // Errors first: a failed read must not look like an empty
+                      // library that invites the user to start again.
+                      child: async.hasError
+                          ? Padding(
+                              padding: const EdgeInsets.all(Space.lg),
+                              child: ErrorPanel(
+                                message: 'Could not read your snippets.',
+                                hint: AppException.from(async.error!).message,
+                                onRetry: () => ref.invalidate(snippetsProvider),
+                              ),
+                            )
+                          : async.isLoading && all.isEmpty
+                          ? const SkeletonList()
+                          : list.isEmpty
                           ? EmptyState(
                               icon: LucideIcons.code,
                               title: all.isEmpty ? 'No snippets yet' : 'Nothing matches',

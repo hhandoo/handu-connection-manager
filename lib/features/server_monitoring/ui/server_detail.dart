@@ -4,6 +4,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
@@ -107,7 +108,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
       final history = ref.watch(monitorHistoryProvider((_id, _range)));
       final end = DateTime.now();
       data = MetricSeries.history(history.value ?? const [], start: end.subtract(_range.span), end: end);
-      historyError = history.hasError ? '${history.error}' : '';
+      historyError = history.hasError ? AppException.from(history.error!).message : '';
       historyLoading = history.isLoading && !history.hasValue;
     }
 
@@ -188,17 +189,17 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
                 spacing: Space.xs,
                 runSpacing: Space.xs,
                 children: [
+                  // One choice of several, drawn the same way as the transfer filter.
                   for (final r in MonitorRange.values)
-                    r == _range
-                        ? Semantics(
-                            selected: true,
-                            child: SecondaryButton(size: ButtonSize.small, onPressed: () {}, child: Text(r.label)),
-                          )
-                        : GhostButton(
-                            size: ButtonSize.small,
-                            onPressed: () => setState(() => _range = r),
-                            child: Text(r.label),
-                          ),
+                    Semantics(
+                      selected: r == _range,
+                      child: Toggle(
+                        value: r == _range,
+                        style: const ButtonStyle.ghost(size: ButtonSize.small),
+                        onChanged: (_) => setState(() => _range = r),
+                        child: Text(r.label),
+                      ),
+                    ),
                 ],
               ),
               const SizedBox(height: Space.sm),
