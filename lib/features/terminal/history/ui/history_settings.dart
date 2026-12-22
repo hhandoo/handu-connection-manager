@@ -251,7 +251,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                     ),
                   ),
                   const SizedBox(width: Space.sm),
-                  OutlineButton(onPressed: () => unawaited(_addPattern()), child: const Text('Add')),
+                  OutlineButton(onPressed: () => unawaited(_addPattern()), child: const Text('Add pattern')),
                 ],
               ),
               if (s.commandHistoryIgnorePatterns.isNotEmpty) ...[
@@ -319,7 +319,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                           Text(
                             s.commandHistoryServers.contains(c.id)
                                 ? '${counts[c.id] ?? 0} remembered'
-                                : '${counts[c.id] ?? 0} remembered earlier · no longer remembering',
+                                : '${counts[c.id] ?? 0} remembered earlier, none new',
                           ).xSmall().muted(),
                         ],
                       ),
