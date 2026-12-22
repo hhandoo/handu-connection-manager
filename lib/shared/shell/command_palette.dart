@@ -8,6 +8,8 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 import '../../app/providers.dart';
 import '../../app/router.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/platform/app_window.dart';
+import '../../domain/entities/entities.dart';
 import '../../features/endpoints/ui/endpoint_actions.dart'
     show openEndpointInTerminal, opensInTerminal, terminalBlockedReason;
 import '../../features/ansible/ansible_providers.dart';
@@ -16,6 +18,7 @@ import '../../features/snippets/multi_run/multi_run_dialog.dart';
 import '../../features/snippets/snippet_runner.dart';
 import '../../features/terminal/workspace_controller.dart';
 import '../dialogs/app_dialogs.dart';
+import '../layout.dart';
 import '../widgets/common.dart';
 import 'app_shortcuts.dart';
 
@@ -85,6 +88,17 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
       .toList();
   if (!context.mounted) return;
 
+  // Commands that would do nothing now (no terminal open, no sidebar to
+  // fold) are left out rather than listed and silent.
+  final hasTerminal = ws.focusedSession != null;
+  final sidebarToggles =
+      !Layout.isPhone(context) && ref.read(settingsProvider).sidebarDensity != SidebarDensity.compact;
+  bool available(AppCommand c) => c.isAvailable(
+    hasTerminal: hasTerminal,
+    desktopWindow: AppWindow.hasDesktopWindow,
+    sidebarToggles: sidebarToggles,
+  );
+
   final entries = <PaletteEntry>[
     for (final c in [
       ...connections,
@@ -107,7 +121,7 @@ Future<void> showCommandPalette(BuildContext context, WidgetRef ref) async {
         keywords: '${e.tags.join(' ')} ${e.host} ${e.protocol} connect',
         run: () => openEndpointInTerminal(context, ref, e),
       ),
-    for (final c in AppCommand.values.where((c) => c != AppCommand.commandPalette))
+    for (final c in AppCommand.values.where((c) => c != AppCommand.commandPalette && available(c)))
       PaletteEntry(
         title: c.label,
         icon: LucideIcons.command,
@@ -353,32 +367,34 @@ class _PaletteViewState extends State<_PaletteView> {
                       },
                     ),
             ),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 6),
-              decoration: BoxDecoration(
-                border: Border(top: BorderSide(color: cs.border)),
-              ),
-              // Read as one sentence: the key symbols mean little spoken.
-              child: Semantics(
-                label: 'Arrow keys to move, Enter to run, Escape to close',
-                excludeSemantics: true,
-                child: Row(
-                  children: [
-                    const KeyHint('↑↓'),
-                    const SizedBox(width: 4),
-                    const Text('Move').xSmall().muted(),
-                    const SizedBox(width: Space.md),
-                    const KeyHint('↵'),
-                    const SizedBox(width: 4),
-                    const Text('Run').xSmall().muted(),
-                    const SizedBox(width: Space.md),
-                    const KeyHint('Esc'),
-                    const SizedBox(width: 4),
-                    const Text('Close').xSmall().muted(),
-                  ],
+            // Key hints mean nothing on a touch screen.
+            if (!Layout.isTouch(context))
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: 6),
+                decoration: BoxDecoration(
+                  border: Border(top: BorderSide(color: cs.border)),
+                ),
+                // Read as one sentence: the key symbols mean little spoken.
+                child: Semantics(
+                  label: 'Arrow keys to move, Enter to run, Escape to close',
+                  excludeSemantics: true,
+                  child: Row(
+                    children: [
+                      const KeyHint('↑↓'),
+                      const SizedBox(width: 4),
+                      const Text('Move').xSmall().muted(),
+                      const SizedBox(width: Space.md),
+                      const KeyHint('↵'),
+                      const SizedBox(width: 4),
+                      const Text('Run').xSmall().muted(),
+                      const SizedBox(width: Space.md),
+                      const KeyHint('Esc'),
+                      const SizedBox(width: 4),
+                      const Text('Close').xSmall().muted(),
+                    ],
+                  ),
                 ),
               ),
-            ),
           ],
         ),
       ),

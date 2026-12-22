@@ -32,7 +32,7 @@ void main() {
     await prompt(
       tester,
       const PromptTarget(host: 'a.example', port: 22, username: 'me', label: 'server A'),
-      'Save in the system keychain',
+      'Save in the system credential store',
     );
   });
 }
