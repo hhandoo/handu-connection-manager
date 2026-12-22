@@ -359,7 +359,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final connected = session.connection?.isConnected ?? false;
     final localPane = FilePane(
       key: _localKey,
-      title: 'LOCAL',
+      title: 'Local',
       source: _local,
       transferLabel: 'Upload',
       refreshToken: _localRefresh,
@@ -368,7 +368,8 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     );
     final remotePane = FilePane(
       key: _remoteKey,
-      title: 'REMOTE',
+      title: 'Remote',
+      titleDetail: session.label,
       source: connected ? session.source : null,
       transferLabel: 'Download',
       refreshToken: _remoteRefresh,
@@ -377,6 +378,18 @@ class _SftpPageState extends ConsumerState<SftpPage> {
       onOsDrop: PlatformInfo.isAndroid ? null : _osDrop,
       initialShowHidden: session.server?.showHiddenFiles ?? ref.watch(settingsProvider).sftpShowHiddenFiles,
     );
+    // Belongs to a server: an SSH connection browsed here carries its
+    // environment's rail, as its terminals do. SFTP servers have none.
+    final environment = ref.watch(connectionEnvironmentProvider(session.sshProfileId));
+    final remoteSide = environment == EnvironmentTag.none
+        ? remotePane
+        : Row(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              EnvironmentRail(environment: environment),
+              Expanded(child: remotePane),
+            ],
+          );
     // Saved SFTP servers; an SSH connection appears only while it is being
     // browsed, as it was opened from the SSH side.
     final options = [
@@ -386,22 +399,27 @@ class _SftpPageState extends ConsumerState<SftpPage> {
     final chooser = AppSelect<String>(
       value: session.choice,
       options: options,
-      placeholder: servers.isEmpty ? 'No saved SFTP servers' : 'Choose an SFTP server',
+      placeholder: servers.isEmpty ? 'No saved SFTP connections' : 'Choose an SFTP connection',
       label: (choice) {
         if (choice.startsWith('ssh:')) {
           final p = sshProfiles.where((p) => 'ssh:${p.id}' == choice).firstOrNull;
-          return p == null ? (session.label ?? 'SSH connection') : '${p.name} — over SSH';
+          return '${p?.name ?? session.label ?? 'SSH connection'} over SSH';
         }
         final s = servers.where((s) => 'sftp:${s.id}' == choice).firstOrNull;
-        return s == null ? 'Unknown' : '${s.name} — ${s.address}';
+        return s?.name ?? 'Server no longer saved';
       },
+      icon: (choice) => Icon(
+        choice.startsWith('ssh:') ? LucideIcons.squareTerminal : LucideIcons.hardDrive,
+        size: 14,
+        color: theme.colorScheme.mutedForeground,
+      ),
       onChanged: (choice) {
         if (choice != null) _connect(choice);
       },
     );
     final manage = IconAction(
       icon: LucideIcons.listTree,
-      tooltip: 'Manage SFTP servers',
+      tooltip: 'Manage SFTP connections',
       onPressed: () => context.go('/sftp/servers'),
     );
     final add = IconAction(
@@ -440,7 +458,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
           _SideSwitch(remote: _showRemote, onChanged: (v) => setState(() => _showRemote = v)),
           Expanded(
             // Both sides stay alive: transfers need the folder of each.
-            child: IndexedStack(index: _showRemote ? 1 : 0, sizing: StackFit.expand, children: [localPane, remotePane]),
+            child: IndexedStack(index: _showRemote ? 1 : 0, sizing: StackFit.expand, children: [localPane, remoteSide]),
           ),
           const TransferPanel(),
         ],
@@ -457,48 +475,48 @@ class _SftpPageState extends ConsumerState<SftpPage> {
           ),
           child: Row(
             children: [
-              const Icon(LucideIcons.hardDrive, size: 16),
-              const SizedBox(width: Space.sm),
-              const Text('SFTP').semiBold(),
-              const SizedBox(width: Space.lg),
               SizedBox(width: 320, child: chooser),
+              const SizedBox(width: Space.xs),
               add,
               manage,
-              const SizedBox(width: Space.sm),
+              const SizedBox(width: Space.md),
               if (_connecting)
                 const Row(
                   children: [
                     CircularProgressIndicator(size: 14),
                     SizedBox(width: Space.sm),
-                    Text('Connecting…'),
+                    Text('Connecting…', style: TextStyle(fontSize: 14)),
                   ],
                 )
               else if (connected) ...[
-                const StatusDot(color: StatusColors.online, size: 7),
+                const StatusDot(color: StatusColors.online, size: 7, semanticLabel: 'Connected'),
                 const SizedBox(width: Space.sm),
                 Flexible(
                   child: Text(
                     session.connection!.target.address,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontFamily: monoFont, fontSize: 12),
+                    style: TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground),
                   ),
                 ),
                 const SizedBox(width: Space.sm),
-                GhostButton(size: ButtonSize.small, onPressed: _disconnect, child: const Text('Disconnect')),
+                OutlineButton(size: ButtonSize.small, onPressed: _disconnect, child: const Text('Disconnect')),
               ] else if (session.choice != null)
                 OutlineButton(
                   size: ButtonSize.small,
                   onPressed: () => _connect(session.choice!),
                   child: const Text('Reconnect'),
                 ),
-              const SizedBox(width: Space.md),
+              const SizedBox(width: Space.lg),
               Expanded(
-                child: const Text(
-                  'Drag files between panes or from your file manager',
-                  textAlign: TextAlign.end,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ).xSmall().muted(),
+                child: connected
+                    ? const Text(
+                        'Drag files between the panes, or in from your file manager',
+                        textAlign: TextAlign.end,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ).xSmall().muted()
+                    : const SizedBox.shrink(),
               ),
             ],
           ),
@@ -507,7 +525,7 @@ class _SftpPageState extends ConsumerState<SftpPage> {
           child: ResizablePanel.horizontal(
             children: [
               ResizablePane.flex(child: localPane),
-              ResizablePane.flex(child: remotePane),
+              ResizablePane.flex(child: remoteSide),
             ],
           ),
         ),
@@ -617,21 +635,31 @@ class _TransferPanelState extends ConsumerState<TransferPanel> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           GestureDetector(
+            behavior: HitTestBehavior.opaque,
             onTap: () => setState(() => _expanded = !_expanded),
             child: Container(
-              height: 30,
-              padding: const EdgeInsets.symmetric(horizontal: Space.md),
+              height: 32,
+              padding: const EdgeInsets.only(left: Space.xs, right: Space.md),
               child: Row(
                 children: [
-                  Icon(_expanded ? LucideIcons.chevronDown : LucideIcons.chevronUp, size: 14),
-                  const SizedBox(width: Space.sm),
-                  const Text('Transfers').xSmall().semiBold(),
-                  const SizedBox(width: Space.sm),
-                  Text(
-                    queue.activeCount == 0
-                        ? '${tasks.length} finished'
-                        : '${queue.activeCount} active · ${formatRate(queue.totalRate)}',
-                  ).xSmall().muted(),
+                  // Focusable, so the list can be shown and hidden from the
+                  // keyboard too.
+                  IconAction(
+                    icon: _expanded ? LucideIcons.chevronDown : LucideIcons.chevronUp,
+                    tooltip: _expanded ? 'Hide transfers' : 'Show transfers',
+                    size: 14,
+                    onPressed: () => setState(() => _expanded = !_expanded),
+                  ),
+                  const SizedBox(width: Space.xs),
+                  Semantics(header: true, child: const Text('Transfers').xSmall().semiBold()),
+                  const SizedBox(width: Space.md),
+                  if (queue.activeCount == 0)
+                    Text('${tasks.length} finished').xSmall().muted()
+                  else ...[
+                    Text('${queue.activeCount} active').xSmall().muted(),
+                    const SizedBox(width: Space.md),
+                    Text(formatRate(queue.totalRate), style: _figures).xSmall().muted(),
+                  ],
                   const Spacer(),
                   if (_expanded && !phone)
                     for (final v in TransferView.values)
@@ -711,19 +739,30 @@ class _TransferRow extends StatelessWidget {
       TransferStatus.cancelled => StatusColors.offline,
       _ => theme.colorScheme.primary,
     };
-    final detail = switch (t.status) {
-      TransferStatus.queued => 'Queued',
-      TransferStatus.running =>
-        '${(t.progress * 100).floor()}% · ${formatBytes(t.transferredBytes)} of ${formatBytes(t.totalBytes)}'
-            ' · ${formatRate(t.bytesPerSecond)}'
-            '${t.remaining == null ? '' : ' · ${formatDuration(t.remaining!)} left'}'
-            '${t.filesTotal > 1 ? ' · ${t.filesDone}/${t.filesTotal} files' : ''}',
-      TransferStatus.completed =>
-        '${formatBytes(t.totalBytes)}${t.filesTotal > 1 ? ' · ${t.filesTotal} files' : ''}'
-            '${t.skippedNote == null ? '' : ' · ${t.skippedNote}'}',
-      TransferStatus.failed => t.error ?? 'Failed',
-      TransferStatus.cancelled => 'Cancelled',
+    // Facts laid out side by side, not joined into one string.
+    final facts = switch (t.status) {
+      TransferStatus.queued => ['Queued'],
+      TransferStatus.running => [
+        '${(t.progress * 100).floor()}%',
+        '${formatBytes(t.transferredBytes)} of ${formatBytes(t.totalBytes)}',
+        formatRate(t.bytesPerSecond),
+        if (t.remaining != null) '${formatDuration(t.remaining!)} left',
+        if (t.filesTotal > 1) '${t.filesDone} of ${t.filesTotal} files',
+      ],
+      TransferStatus.completed => [
+        formatBytes(t.totalBytes),
+        if (t.filesTotal > 1) '${t.filesTotal} files',
+        ?t.skippedNote,
+      ],
+      TransferStatus.failed => [t.error ?? 'Failed'],
+      TransferStatus.cancelled => ['Cancelled'],
     };
+    final factStyle = _figures.copyWith(
+      fontSize: 12,
+      color: t.status == TransferStatus.failed
+          ? StatusColors.text(StatusColors.error, theme.brightness)
+          : theme.colorScheme.mutedForeground,
+    );
     return Container(
       height: 36,
       padding: const EdgeInsets.symmetric(horizontal: Space.md),
@@ -732,12 +771,13 @@ class _TransferRow extends StatelessWidget {
           Icon(
             t.direction == TransferDirection.upload ? LucideIcons.upload : LucideIcons.download,
             size: 13,
-            color: color,
+            color: t.isActive ? theme.colorScheme.mutedForeground : StatusColors.text(color, theme.brightness),
+            semanticLabel: t.direction == TransferDirection.upload ? 'Upload' : 'Download',
           ),
           const SizedBox(width: Space.sm),
           SizedBox(
             width: Layout.isPhone(context) ? 120 : 220,
-            child: Text(t.name, overflow: TextOverflow.ellipsis).xSmall().medium(),
+            child: Text(t.name, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().medium(),
           ),
           const SizedBox(width: Space.sm),
           Expanded(
@@ -753,13 +793,15 @@ class _TransferRow extends StatelessWidget {
                   ),
                 const SizedBox(height: 2),
                 _withSkippedDetails(
-                  Text(
-                    detail,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      color: t.status == TransferStatus.failed ? StatusColors.error : theme.colorScheme.mutedForeground,
-                    ),
+                  Row(
+                    children: [
+                      for (var i = 0; i < facts.length; i++) ...[
+                        if (i > 0) const SizedBox(width: Space.md),
+                        Flexible(
+                          child: Text(facts[i], maxLines: 1, overflow: TextOverflow.ellipsis, style: factStyle),
+                        ),
+                      ],
+                    ],
                   ),
                 ),
               ],
@@ -773,3 +815,6 @@ class _TransferRow extends StatelessWidget {
     );
   }
 }
+
+/// Numbers that keep their width as they change: sizes, rates, percentages.
+const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);

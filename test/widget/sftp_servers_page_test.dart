@@ -26,7 +26,7 @@ void main() {
 
     await tester.tap(find.text('New SFTP connection').first);
     await settle(tester);
-    expect(find.text('TRANSFER PREFERENCES'), findsOneWidget);
+    expect(find.text('Transfer preferences'), findsOneWidget);
     await tester.tap(inDialog(find.text('Save')));
     await settle(tester);
     expect(find.byType(AppDialog), findsOneWidget, reason: 'a host is required');
@@ -77,7 +77,7 @@ void main() {
     await tester.tap(find.text('Edit…'));
     await settle(tester);
     expect(inDialog(find.text('Proxy')), findsOneWidget);
-    expect(inDialog(find.text('Tor · socks5://127.0.0.1:9050')), findsOneWidget);
+    expect(inDialog(find.text('Tor (socks5://127.0.0.1:9050)')), findsOneWidget);
     await tester.tap(inDialog(find.text('Save')));
     await settle(tester);
     expect(find.byType(AppDialog), findsNothing);
