@@ -55,13 +55,6 @@ void main() {
   /// dark fail alike. Remove an entry once its finding is fixed.
   String? knownFailure(String size, double scale, String page) {
     final phone = size.startsWith('phone');
-    final connectionDetails = page.startsWith('/connections?id=');
-    // L1: the selected connection's Connect / Browse files / Edit row does
-    // not fit the details panel; Connect shrinks to no width, Edit overflows.
-    if (connectionDetails &&
-        ((size == '960x600' && scale >= 1.5) || (size == '1280x800' && scale >= 2) || (phone && scale >= 2))) {
-      return 'L1: connection details buttons do not fit';
-    }
     // L2: PageHeader keeps its actions on one line on a desktop, so the
     // title wraps until the header fills the page and the body gets no height.
     if ((page == '/sftp/servers' || page == '/monitor') && size == '960x600' && scale >= 2) {
@@ -72,8 +65,6 @@ void main() {
     if (page == '/sftp/servers' && scale >= 1.5) return 'L3: SFTP connection rows clip their text';
     // L4: ActionRow keeps its buttons on one line on a desktop.
     if (page == '/dashboard' && size == '960x600' && scale >= 2) return 'L4: Overview actions overflow';
-    // L5: the About links do not shrink their URL text.
-    if (page == '/settings?section=about' && size == '960x600' && scale >= 2) return 'L5: About links overflow';
     // L6 (phone, x2.0: the SFTP filter buttons overflow) is covered by the
     // L3 entry above, which already skips that page.
     // L7: checkbox labels in the connection and SFTP editors do not wrap on a

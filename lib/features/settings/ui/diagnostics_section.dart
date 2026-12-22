@@ -19,9 +19,6 @@ import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/common.dart';
 import 'settings_heading.dart';
 
-/// Settings → Diagnostics: health checks, the log of this session and of
-/// earlier ones, and a report the user can copy or save. Nothing here sends
-/// anything anywhere.
 /// What a report still holds after redaction; shown on its actions.
 const _reportNote =
     'Secrets are removed, but the report still contains host names, user names, connection names and file '
@@ -31,6 +28,9 @@ const _reportNote =
 String _home(String path) =>
     homeShortened(path, Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME'], windows: Platform.isWindows);
 
+/// Settings → Diagnostics: health checks, the log of this session and of
+/// earlier ones, and a report the user can copy or save. Nothing here sends
+/// anything anywhere.
 class DiagnosticsSection extends ConsumerStatefulWidget {
   const DiagnosticsSection({super.key});
 
