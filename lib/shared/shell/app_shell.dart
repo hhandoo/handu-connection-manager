@@ -471,45 +471,40 @@ class PhoneNavBar extends ConsumerWidget {
     Widget item(String label, IconData icon, {required bool selected, required VoidCallback onTap, int badge = 0}) {
       final color = selected ? AppTheme.accentText(context) : cs.mutedForeground;
       return Expanded(
-        child: Semantics(
-          button: true,
-          selected: selected,
+        // A button that a hardware keyboard reaches with Tab and activates
+        // with Enter or Space, with a focus ring.
+        child: PressableRow(
           label: badge > 0 ? '$label, $badge' : label,
-          excludeSemantics: true,
-          // Excluding the children drops the detector's tap as well.
-          onTap: onTap,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onTap,
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(icon, size: 20, color: color),
-                    if (badge > 0) ...[
-                      const SizedBox(width: 3),
-                      Text(
-                        '$badge',
-                        style: TextStyle(
-                          fontSize: TypeScale.chip,
-                          color: StatusColors.text(StatusColors.online, theme.brightness),
-                          fontWeight: FontWeight.w600,
-                        ),
+          selected: selected,
+          onPressed: onTap,
+          builder: (context, _) => Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(icon, size: 20, color: color),
+                  if (badge > 0) ...[
+                    const SizedBox(width: 3),
+                    Text(
+                      '$badge',
+                      style: TextStyle(
+                        fontSize: TypeScale.chip,
+                        color: StatusColors.text(StatusColors.online, theme.brightness),
+                        fontWeight: FontWeight.w600,
                       ),
-                    ],
+                    ),
                   ],
-                ),
-                const SizedBox(height: 3),
-                Text(
-                  label,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(fontSize: 12, color: color),
-                ),
-              ],
-            ),
+                ],
+              ),
+              const SizedBox(height: 3),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, color: color),
+              ),
+            ],
           ),
         ),
       );
@@ -792,50 +787,51 @@ class _SidebarTileState extends State<_SidebarTile> {
         // Only the text is left out: the tap and focus stay with the button.
         child: ExcludeSemantics(
           child: Container(
-            height: Layout.isTouch(context) ? 42 : 30,
+            // A minimum, not a fixed height: large text sizes grow the row.
+            constraints: BoxConstraints(minHeight: Layout.isTouch(context) ? 42 : 30),
             margin: const EdgeInsets.only(bottom: 1),
             decoration: BoxDecoration(
               color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
               borderRadius: BorderRadius.circular(theme.radiusMd),
             ),
             child: Stack(
+              alignment: AlignmentDirectional.centerStart,
               children: [
-                Positioned.fill(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm),
-                    child: Row(
-                      mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
-                      children: [
-                        Icon(widget.icon, size: 15, color: widget.selected ? AppTheme.accentText(context) : fg),
-                        if (!widget.collapsed) ...[
-                          const SizedBox(width: Space.sm + 2),
-                          Expanded(
-                            child: Text(
-                              widget.label,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 14,
-                                color: fg,
-                                fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
-                              ),
+                // Not positioned, so the row's text sets the height.
+                Padding(
+                  padding: EdgeInsets.symmetric(horizontal: widget.collapsed ? 0 : Space.sm, vertical: 2),
+                  child: Row(
+                    mainAxisAlignment: widget.collapsed ? MainAxisAlignment.center : MainAxisAlignment.start,
+                    children: [
+                      Icon(widget.icon, size: 15, color: widget.selected ? AppTheme.accentText(context) : fg),
+                      if (!widget.collapsed) ...[
+                        const SizedBox(width: Space.sm + 2),
+                        Expanded(
+                          child: Text(
+                            widget.label,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: fg,
+                              fontWeight: widget.selected ? FontWeight.w500 : FontWeight.w400,
                             ),
                           ),
-                          // A plain count; only live work (open terminals,
-                          // forwards, transfers) is coloured.
-                          if (widget.badge != null)
-                            Text(
-                              widget.badge!,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: widget.badgeHighlight
-                                    ? StatusColors.text(StatusColors.online, theme.brightness)
-                                    : cs.mutedForeground,
-                                fontWeight: widget.badgeHighlight ? FontWeight.w500 : FontWeight.w400,
-                              ),
+                        ),
+                        // A plain count; only live work (open terminals,
+                        // forwards, transfers) is coloured.
+                        if (widget.badge != null)
+                          Text(
+                            widget.badge!,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: widget.badgeHighlight
+                                  ? StatusColors.text(StatusColors.online, theme.brightness)
+                                  : cs.mutedForeground,
+                              fontWeight: widget.badgeHighlight ? FontWeight.w500 : FontWeight.w400,
                             ),
-                        ],
+                          ),
                       ],
-                    ),
+                    ],
                   ),
                 ),
                 // The page that is open: a short marker in the accent on the
@@ -923,7 +919,8 @@ class TopBar extends ConsumerWidget {
             child: ExcludeSemantics(
               child: Container(
                 width: 270,
-                height: 28,
+                // A minimum, not a fixed height: large text sizes grow it.
+                constraints: const BoxConstraints(minHeight: 28),
                 padding: const EdgeInsets.symmetric(horizontal: Space.sm),
                 decoration: BoxDecoration(
                   color: theme.colorScheme.muted.withValues(alpha: 0.6),
@@ -1153,33 +1150,39 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
               );
             },
           );
-    return ContextMenu(
-      items: [
+    // The same items for the right-click menu and the keyboard's menu keys.
+    List<MenuItem> menuItems() => [
+      MenuButton(
+        leading: const Icon(LucideIcons.pencil, size: 14),
+        onPressed: (ctx) async {
+          final name = await _rename(context, widget.tab.customTitle ?? session?.origin.label ?? '');
+          if (name != null) ws.renameTab(widget.tab.id, name);
+        },
+        child: const Text('Rename tab'),
+      ),
+      if (session?.canSplit ?? false)
         MenuButton(
-          leading: const Icon(LucideIcons.pencil, size: 14),
-          onPressed: (ctx) async {
-            final name = await _rename(context, widget.tab.customTitle ?? session?.origin.label ?? '');
-            if (name != null) ws.renameTab(widget.tab.id, name);
+          leading: const Icon(LucideIcons.copy, size: 14),
+          onPressed: (ctx) {
+            ws.activateTab(widget.tab.id);
+            ws.duplicateFocused();
           },
-          child: const Text('Rename tab'),
+          child: Text(AppCommand.duplicateTab.label),
         ),
-        if (session?.canSplit ?? false)
-          MenuButton(
-            leading: const Icon(LucideIcons.copy, size: 14),
-            onPressed: (ctx) {
-              ws.activateTab(widget.tab.id);
-              ws.duplicateFocused();
-            },
-            child: Text(AppCommand.duplicateTab.label),
-          ),
-        const MenuDivider(),
-        MenuButton(
-          leading: const Icon(LucideIcons.x, size: 14),
-          onPressed: (ctx) => ws.closeTab(widget.tab.id),
-          child: const Text('Close tab'),
-        ),
-        MenuButton(onPressed: (ctx) => _closeOthers(context), child: const Text('Close other tabs')),
-      ],
+      const MenuDivider(),
+      MenuButton(
+        leading: const Icon(LucideIcons.x, size: 14),
+        onPressed: (ctx) => ws.closeTab(widget.tab.id),
+        child: const Text('Close tab'),
+      ),
+      MenuButton(onPressed: (ctx) => _closeOthers(context), child: const Text('Close other tabs')),
+    ];
+    void showMenu() => showDropdown<void>(
+      context: context,
+      builder: (_) => DropdownMenu(children: menuItems()),
+    );
+    return ContextMenu(
+      items: menuItems(),
       // A selectable button that Tab reaches and Enter or Space activates;
       // its name is the title and state the chip shows.
       child: Semantics(
@@ -1190,11 +1193,17 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
           mouseCursor: SystemMouseCursors.click,
           onShowHoverHighlight: (v) => setState(() => _hover = v),
           onShowFocusHighlight: (v) => setState(() => _focused = v),
-          shortcuts: _activateKeys,
+          shortcuts: _chipKeys,
           actions: {
             ActivateIntent: CallbackAction<ActivateIntent>(
               onInvoke: (_) {
                 widget.onTap();
+                return null;
+              },
+            ),
+            _ShowTabMenuIntent: CallbackAction<_ShowTabMenuIntent>(
+              onInvoke: (_) {
+                showMenu();
                 return null;
               },
             ),
@@ -1245,6 +1254,14 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
     SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
     SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
     SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
+  /// The chip's keys: activation, and the keyboard's way to the right-click
+  /// menu (Rename tab, Close other tabs), as on a connection row.
+  static const _chipKeys = <ShortcutActivator, Intent>{
+    ..._activateKeys,
+    SingleActivator(LogicalKeyboardKey.f10, shift: true): _ShowTabMenuIntent(),
+    SingleActivator(LogicalKeyboardKey.contextMenu): _ShowTabMenuIntent(),
   };
 
   Widget _closeButton(BuildContext context, TerminalSession? session) {
@@ -1550,4 +1567,8 @@ class StatusBar extends ConsumerWidget {
     TerminalStatus.disconnected => 'Disconnected',
     TerminalStatus.failed => 'Failed',
   };
+}
+
+class _ShowTabMenuIntent extends Intent {
+  const _ShowTabMenuIntent();
 }

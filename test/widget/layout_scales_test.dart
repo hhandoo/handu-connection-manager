@@ -54,15 +54,8 @@ void main() {
   /// where they fail, each with the finding it is reported under. Light and
   /// dark fail alike. Remove an entry once its finding is fixed.
   String? knownFailure(String size, double scale, String page) {
-    final phone = size.startsWith('phone');
-    // L3: SFTP connection rows have a fixed height that clips the name and
-    // address once text is larger.
-    if (page == '/sftp/servers' && scale >= 1.5) return 'L3: SFTP connection rows clip their text';
-    // L6 (phone, x2.0: the SFTP filter buttons overflow) is covered by the
-    // L3 entry above, which already skips that page.
-    // L7: checkbox labels in the connection and SFTP editors do not wrap on a
-    // phone.
-    if (page.contains('editor') && phone && scale >= 2) return 'L7: editor checkbox label overflows';
+    // Every known failure (L1-L7) is fixed; add an entry here, naming its
+    // finding, only for a new failure that cannot be fixed at once.
     return null;
   }
 

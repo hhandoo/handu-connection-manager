@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -698,77 +699,91 @@ class _GroupRow extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final tree = GroupTree(groups);
     final repo = ref.read(groupRepositoryProvider);
-    return ContextMenu(
-      items: [
-        MenuButton(
-          leading: const Icon(LucideIcons.plus, size: 14),
-          onPressed: (_) => showConnectionEditor(context, ref, groupId: group.id),
-          child: const Text('New connection here'),
-        ),
-        MenuButton(
-          leading: const Icon(LucideIcons.folderPlus, size: 14),
-          onPressed: (_) => editGroup(context, ref, groups: groups, parentId: group.id),
-          child: const Text('New subgroup'),
-        ),
-        MenuButton(
-          leading: const Icon(LucideIcons.pencil, size: 14),
-          onPressed: (_) => editGroup(context, ref, groups: groups, existing: group),
-          child: const Text('Rename…'),
-        ),
-        MenuButton(
-          leading: const Icon(LucideIcons.folderCog, size: 14),
-          onPressed: (_) => showGroupEditor(context, group),
-          child: const Text('Group settings…'),
-        ),
-        MenuButton(
-          leading: const Icon(LucideIcons.folderInput, size: 14),
-          subMenu: [
+    // The same items for the right-click menu and the keyboard's menu keys.
+    List<MenuItem> menuItems() => [
+      MenuButton(
+        leading: const Icon(LucideIcons.plus, size: 14),
+        onPressed: (_) => showConnectionEditor(context, ref, groupId: group.id),
+        child: const Text('New connection here'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.folderPlus, size: 14),
+        onPressed: (_) => editGroup(context, ref, groups: groups, parentId: group.id),
+        child: const Text('New subgroup'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.pencil, size: 14),
+        onPressed: (_) => editGroup(context, ref, groups: groups, existing: group),
+        child: const Text('Rename…'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.folderCog, size: 14),
+        onPressed: (_) => showGroupEditor(context, group),
+        child: const Text('Group settings…'),
+      ),
+      MenuButton(
+        leading: const Icon(LucideIcons.folderInput, size: 14),
+        subMenu: [
+          MenuButton(
+            enabled: group.parentId != null,
+            onPressed: (_) => guarded(
+              context,
+              () => repo.upsert(group.copyWith(parentId: () => null)),
+              errorTitle: 'Could not move the group',
+            ),
+            child: const Text('Top level'),
+          ),
+          for (final target in groups.where((g) => g.id != group.id && !tree.wouldCycle(group.id, g.id)))
             MenuButton(
-              enabled: group.parentId != null,
               onPressed: (_) => guarded(
                 context,
-                () => repo.upsert(group.copyWith(parentId: () => null)),
+                () => repo.upsert(group.copyWith(parentId: () => target.id)),
                 errorTitle: 'Could not move the group',
               ),
-              child: const Text('Top level'),
+              child: Text(tree.path(target.id)),
             ),
-            for (final target in groups.where((g) => g.id != group.id && !tree.wouldCycle(group.id, g.id)))
-              MenuButton(
-                onPressed: (_) => guarded(
-                  context,
-                  () => repo.upsert(group.copyWith(parentId: () => target.id)),
-                  errorTitle: 'Could not move the group',
-                ),
-                child: Text(tree.path(target.id)),
-              ),
-          ],
-          child: const Text('Move to'),
+        ],
+        child: const Text('Move to'),
+      ),
+      const MenuDivider(),
+      MenuButton(
+        leading: const Icon(LucideIcons.trash2, size: 14),
+        onPressed: (_) async {
+          final keep = await showDeleteGroupDialog(context, group);
+          if (keep != null && context.mounted) {
+            await guarded(
+              context,
+              () => ref
+                  .read(groupServiceProvider)
+                  .deleteGroup(group.id, keepValues: keep, app: ref.read(settingsProvider)),
+            );
+          }
+        },
+        child: const Text('Delete group…'),
+      ),
+    ];
+    void showMenu() => showDropdown<void>(
+      context: context,
+      builder: (_) => DropdownMenu(children: menuItems()),
+    );
+    return ContextMenu(
+      items: menuItems(),
+      // Shift+F10 and the Menu key open the same menu while the row has
+      // focus, as on a connection row.
+      child: CallbackShortcuts(
+        bindings: {
+          const SingleActivator(LogicalKeyboardKey.f10, shift: true): showMenu,
+          const SingleActivator(LogicalKeyboardKey.contextMenu): showMenu,
+        },
+        child: _GroupRowBase(
+          icon: selected ? LucideIcons.folderOpen : LucideIcons.folder,
+          iconColor: group.color == null ? null : Color(group.color!),
+          label: group.name,
+          count: count,
+          selected: selected,
+          depth: depth,
+          onTap: onTap,
         ),
-        const MenuDivider(),
-        MenuButton(
-          leading: const Icon(LucideIcons.trash2, size: 14),
-          onPressed: (_) async {
-            final keep = await showDeleteGroupDialog(context, group);
-            if (keep != null && context.mounted) {
-              await guarded(
-                context,
-                () => ref
-                    .read(groupServiceProvider)
-                    .deleteGroup(group.id, keepValues: keep, app: ref.read(settingsProvider)),
-              );
-            }
-          },
-          child: const Text('Delete group…'),
-        ),
-      ],
-      child: _GroupRowBase(
-        icon: selected ? LucideIcons.folderOpen : LucideIcons.folder,
-        iconColor: group.color == null ? null : Color(group.color!),
-        label: group.name,
-        count: count,
-        selected: selected,
-        depth: depth,
-        onTap: onTap,
       ),
     );
   }
@@ -801,8 +816,9 @@ class _GroupRowBase extends StatelessWidget {
       selected: selected,
       onPressed: onTap,
       builder: (context, s) => Container(
-        height: Layout.isTouch(context) ? 42 : 30,
-        padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm),
+        // A minimum, not a fixed height: large text sizes grow the row.
+        constraints: BoxConstraints(minHeight: Layout.isTouch(context) ? 42 : 30),
+        padding: EdgeInsets.only(left: Space.sm + depth * 14.0, right: Space.sm, top: 2, bottom: 2),
         decoration: BoxDecoration(
           color: selected ? cs.muted : (s.hovered ? cs.muted.withValues(alpha: 0.45) : null),
           borderRadius: BorderRadius.circular(theme.radiusMd),

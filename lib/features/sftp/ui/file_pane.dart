@@ -496,7 +496,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     final cs = Theme.of(context).colorScheme;
     return selected
         ? BoxDecoration(
-            color: cs.primary.withValues(alpha: 0.24),
+            color: cs.primary.withValues(alpha: fileRowSelectedTint),
             border: Border(
               left: BorderSide(color: AppTheme.accentText(context), width: _selectedEdge),
             ),
@@ -1203,6 +1203,11 @@ class FilePaneState extends ConsumerState<FilePane> {
 
 /// Numbers that keep their width, so sizes and dates line up in a column.
 const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+
+/// How strongly a selected row is tinted with the accent. Light enough that
+/// the row's muted text (date, permissions, owner) keeps 4.5:1 for every
+/// accent in both themes; the accent bar marks the selection as well.
+const fileRowSelectedTint = 0.12;
 
 /// The width of the accent bar on a selected row.
 const _selectedEdge = 2.0;
