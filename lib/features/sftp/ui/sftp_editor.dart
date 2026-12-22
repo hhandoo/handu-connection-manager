@@ -208,7 +208,8 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
     Widget? trailing,
   }) => LabeledField(
     label: label,
-    help: _errors[errorKey] ?? help,
+    help: help,
+    error: _errors[errorKey],
     trailing: trailing,
     child: TextField(
       controller: c,
@@ -217,7 +218,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
       keyboardType: number ? TextInputType.number : null,
       placeholder: placeholder == null ? null : Text(placeholder),
       maxLines: maxLines,
-      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 13) : null,
+      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body) : null,
       border: _errors.containsKey(errorKey) ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
     ),
   );
@@ -338,11 +339,10 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
           if (_auth == AuthMethod.publicKey)
             LabeledField(
               label: 'Private key',
-              help:
-                  _errors['key'] ??
-                  (keys.isEmpty
-                      ? 'No keys yet: import a key file or generate a new one. A key passphrase is kept with the key.'
-                      : 'A key passphrase is kept with the key in ${PlatformInfo.credentialStoreName}.'),
+              help: keys.isEmpty
+                  ? 'No keys yet: import a key file or generate a new one. A key passphrase is kept with the key.'
+                  : 'A key passphrase is kept with the key in ${PlatformInfo.credentialStoreName}.',
+              error: _errors['key'],
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [

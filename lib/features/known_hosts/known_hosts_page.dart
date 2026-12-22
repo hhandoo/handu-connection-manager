@@ -102,7 +102,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                       fontFamily: monoFont,
-                      fontSize: 11,
+                      fontSize: TypeScale.chip,
                       color: Theme.of(ctx).colorScheme.mutedForeground,
                     ),
                   ),
@@ -240,7 +240,9 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                               child: Icon(
                                 h.revoked ? LucideIcons.shieldOff : LucideIcons.shieldCheck,
                                 size: 15,
-                                color: h.revoked ? theme.colorScheme.destructive : theme.colorScheme.mutedForeground,
+                                color: h.revoked
+                                    ? AppTheme.destructiveText(context)
+                                    : theme.colorScheme.mutedForeground,
                               ),
                             ),
                             const SizedBox(width: Space.md),
@@ -256,7 +258,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                                           ? const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)
                                           : const TextStyle(
                                               fontFamily: monoFont,
-                                              fontSize: 13,
+                                              fontSize: TypeScale.body,
                                               fontWeight: FontWeight.w500,
                                             ),
                                     ),

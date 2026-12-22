@@ -628,7 +628,7 @@ class _MultiRunResultsState extends ConsumerState<MultiRunResults> {
                             t.output.isEmpty
                                 ? (t.status.finished ? '(no output)' : '…')
                                 : t.output.split('\n').map((l) => printable(l.replaceAll('\t', '    '))).join('\n'),
-                            style: const TextStyle(fontFamily: monoFont, fontSize: 11),
+                            style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.chip),
                           ),
                           if (t.truncated) const Text('Output was cut at 1 MiB.').xSmall().muted(),
                           if (t.output.isNotEmpty)

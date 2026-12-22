@@ -195,7 +195,7 @@ class ErrorPanel extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(LucideIcons.circleAlert, size: 16, color: theme.colorScheme.destructive),
+          Icon(LucideIcons.circleAlert, size: 16, color: AppTheme.destructiveText(context)),
           const SizedBox(width: Space.sm),
           Expanded(
             child: Column(
@@ -316,7 +316,9 @@ class LabeledField extends StatelessWidget {
           ),
           const SizedBox(height: Space.xs + 2),
           Semantics(label: label, hint: hint.isEmpty ? null : hint, child: child),
-          if (error != null) ...[const SizedBox(height: Space.xs), FieldError(error)],
+          // Read out as it appears (after a failed save), and again with the
+          // field's hint when the field takes focus.
+          if (error != null) ...[const SizedBox(height: Space.xs), FieldError(error, announce: true)],
           if (help != null) ...[
             const SizedBox(height: Space.xs),
             ExcludeSemantics(child: Text(help!).xSmall().muted()),
@@ -328,8 +330,8 @@ class LabeledField extends StatelessWidget {
 }
 
 /// A problem with a field's value, under the field: an icon and the text in
-/// the destructive text shade. [LabeledField] adds it for its `error`; it is
-/// left out of the semantics tree there, since the field's hint says it.
+/// the destructive text shade. [LabeledField] adds it for its `error`, read
+/// out as it appears; the field's hint says it again on focus.
 class FieldError extends StatelessWidget {
   const FieldError(this.message, {super.key, this.announce = false});
   final String message;
@@ -734,6 +736,7 @@ class PressableRow extends StatefulWidget {
     this.borderRadius,
     this.focusNode,
     this.autofocus = false,
+    this.link = false,
   });
 
   /// The row's name for screen readers; the row's own text is not read.
@@ -752,6 +755,9 @@ class PressableRow extends StatefulWidget {
   final BorderRadius? borderRadius;
   final FocusNode? focusNode;
   final bool autofocus;
+
+  /// Read as a link rather than a button: for a row that goes to a page.
+  final bool link;
 
   @override
   State<PressableRow> createState() => _PressableRowState();
@@ -780,7 +786,8 @@ class _PressableRowState extends State<PressableRow> {
     final state = PressableState(hovered: _hovered && enabled, focused: _focused, pressed: _pressed);
     return Semantics(
       container: true,
-      button: true,
+      button: !widget.link,
+      link: widget.link,
       enabled: enabled,
       selected: widget.selected,
       label: widget.label,

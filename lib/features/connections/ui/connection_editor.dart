@@ -110,11 +110,10 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _anchors[first]?.currentContext;
       if (target == null || !target.mounted) return;
-      final reduce = MediaQuery.maybeDisableAnimationsOf(target) ?? false;
       Scrollable.ensureVisible(
         target,
         alignment: 0.2,
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+        duration: Motion.duration(target, const Duration(milliseconds: 200)),
         curve: Curves.easeOut,
       );
       focusFirstTextField(target);
@@ -442,7 +441,14 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
 
   /// A row a group can set: the group's (or the app's) value while the
   /// connection takes it, else [child] with "Use group's value".
-  Widget _inheritable(InheritableField field, String label, Widget child, {String? help, Widget? trailing}) {
+  Widget _inheritable(
+    InheritableField field,
+    String label,
+    Widget child, {
+    String? help,
+    String? error,
+    Widget? trailing,
+  }) {
     final from = _groupFor(field);
     final inherited = _inherits.contains(field);
     final Inheritance<Object?>? inheritance;
@@ -467,6 +473,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       key: ValueKey('inheritable-${field.name}'),
       label: label,
       help: help,
+      error: error,
       trailing: trailing,
       inheritance: inheritance,
       onInheritChanged: (v) => setState(() => v ? _inherits.add(field) : _inherits.remove(field)),
@@ -552,7 +559,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                 InheritableField.port,
                 'Port',
                 _input(_port, errorKey: 'port', number: true, mono: true),
-                help: _errors['port'],
+                error: _errors['port'],
               ),
             ),
           ),
@@ -565,7 +572,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                 InheritableField.username,
                 'Username',
                 _input(_user, errorKey: 'user', mono: true),
-                help: _errors['user'],
+                error: _errors['user'],
               ),
             ),
           ),
@@ -705,8 +712,8 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
           'key',
           LabeledField(
             label: 'Private key',
-            help:
-                _errors['key'] ?? (keys.isEmpty ? 'No keys yet: import an existing key or generate a new one.' : null),
+            help: keys.isEmpty ? 'No keys yet: import an existing key or generate a new one.' : null,
+            error: _errors['key'],
             trailing: Row(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -767,7 +774,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       children: [
         LabeledField(
           label: 'Saved jump host',
-          help: _errors['jump'],
+          error: _errors['jump'],
           child: AppSelect<String?>(
             value: _jumpHostId,
             options: [null, ...profiles.map((p) => p.id)],
@@ -813,7 +820,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
               InheritableField.connectTimeout,
               'Connect timeout (s)',
               _input(_timeout, errorKey: 'timeout', number: true),
-              help: _errors['timeout'],
+              error: _errors['timeout'],
             ),
           ),
           _anchor(
@@ -822,7 +829,8 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
               InheritableField.keepAlive,
               'Keep-alive interval (s)',
               _input(_keepAlive, errorKey: 'keepAlive', number: true),
-              help: _errors['keepAlive'] ?? '0 disables',
+              help: '0 disables',
+              error: _errors['keepAlive'],
             ),
           ),
         ],
@@ -835,7 +843,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     final termProfiles = ref.watch(terminalProfilesProvider).value ?? const [];
     // The error shade made for text: the bright red falls short as small
     // text on a dark card.
-    final warning = StatusColors.text(StatusColors.error, Theme.of(context).brightness);
+    final warning = AppTheme.destructiveText(context);
     return [
       _inheritable(
         InheritableField.terminalProfile,

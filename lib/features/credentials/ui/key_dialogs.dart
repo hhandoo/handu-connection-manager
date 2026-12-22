@@ -184,7 +184,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
               enableIMEPersonalizedLearning: false,
               maxLines: 6,
               minLines: 6,
-              style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
+              style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.caption),
               placeholder: const Text('-----BEGIN OPENSSH PRIVATE KEY-----'),
               onChanged: (_) => _inspect(),
             ),
@@ -205,7 +205,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                         child: Text(
                           fingerprint,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
+                          style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.caption),
                         ),
                       ),
                     ],
@@ -232,7 +232,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                     child: Text(
                       info.fingerprint,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
+                      style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.caption),
                     ),
                   ),
                 ],

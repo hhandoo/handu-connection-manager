@@ -21,8 +21,8 @@ The tokens live in `lib/app/theme/app_theme.dart`; the shared pieces in
 | Quiet text | `#9A9AA3` | `#5F5F68` | Secondary text (6.4:1 and 5.9:1) |
 | Crest gold | `#C9962B` | `#C9962B` | The accent fill: primary buttons, selection markers |
 | Gold as text | `#E0B354` | `#8A6412` | Gold on a surface (`AppTheme.accentText`) and the focus ring |
-| Destructive | `#D92D20` | `#D92D20` | Destructive buttons, error icons and borders |
-| Destructive as text | `#FF6369` | `#B42318` | Error text (`AppTheme.destructiveText`) |
+| Destructive | `#D92D20` | `#D92D20` | Destructive buttons, error borders and fills |
+| Destructive as text | `#FF6369` | `#B42318` | Error text and icons (`AppTheme.destructiveText`) |
 
 The gold comes from the app's crest. It is the only accent: use it for the
 one primary action in a region, the current selection and keyboard focus,
@@ -46,8 +46,8 @@ white label passes. Neutral uses the zinc theme's own primary.
 | Amber | `#F59E0B` | `#8F5C06` | `#F59E0B` |
 | Rose | `#F43F5E` | `#D00C2E` | `#F55570` |
 
-Use `colorScheme.destructive` for fills, borders and icons (3:1 is enough
-there), and `AppTheme.destructiveText` for words.
+Use `colorScheme.destructive` for fills and borders, and
+`AppTheme.destructiveText` for words and for icons drawn on a surface.
 
 ### Environments are the loudest color
 

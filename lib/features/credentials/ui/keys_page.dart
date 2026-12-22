@@ -231,7 +231,7 @@ class _KeyRow extends ConsumerWidget {
                 const SizedBox(height: Space.xs),
                 SelectableText(k.fingerprint, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                 const SizedBox(height: Space.xxs),
-                SelectableText(k.publicKey, maxLines: 1, style: quietMono.copyWith(fontSize: 11)),
+                SelectableText(k.publicKey, maxLines: 1, style: quietMono.copyWith(fontSize: TypeScale.chip)),
                 if (k.hasCertificate) _CertificateLine(sshKey: k),
                 if (k.source == SshKeySource.securityKey)
                   Padding(
@@ -246,7 +246,7 @@ class _KeyRow extends ConsumerWidget {
                   spacing: Space.md,
                   runSpacing: Space.xxs,
                   children: [
-                    if (k.comment.isNotEmpty) Text(k.comment, style: quietMono.copyWith(fontSize: 11)),
+                    if (k.comment.isNotEmpty) Text(k.comment, style: quietMono.copyWith(fontSize: TypeScale.chip)),
                     Text(
                       usedBy.isEmpty
                           ? 'Not used by any connection'
@@ -291,7 +291,7 @@ class _CertificateLineState extends State<_CertificateLine> {
   Widget build(BuildContext context) => FutureBuilder<SshCertificate?>(
     future: _cert,
     builder: (context, snap) {
-      final destructive = Theme.of(context).colorScheme.destructive;
+      final destructive = AppTheme.destructiveText(context);
       final theme = Theme.of(context);
       final String text;
       String? principals;
@@ -324,19 +324,18 @@ class _CertificateLineState extends State<_CertificateLine> {
                   color: ok ? theme.colorScheme.mutedForeground : destructive,
                 ),
                 const SizedBox(width: Space.xs),
-                Text(
-                  text,
-                  style: TextStyle(
-                    color: ok ? theme.colorScheme.foreground : StatusColors.text(StatusColors.error, theme.brightness),
-                  ),
-                ).xSmall(),
+                Text(text, style: TextStyle(color: ok ? theme.colorScheme.foreground : destructive)).xSmall(),
               ],
             ),
             if (principals != null) Text(principals).xSmall().muted(),
             if (path != null)
               Text(
                 path,
-                style: TextStyle(fontFamily: monoFont, fontSize: 11, color: theme.colorScheme.mutedForeground),
+                style: TextStyle(
+                  fontFamily: monoFont,
+                  fontSize: TypeScale.chip,
+                  color: theme.colorScheme.mutedForeground,
+                ),
               ),
           ],
         ),

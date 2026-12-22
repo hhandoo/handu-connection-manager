@@ -569,7 +569,11 @@ class _SideSwitch extends StatelessWidget {
                   const SizedBox(width: Space.sm),
                   Text(
                     label,
-                    style: TextStyle(fontSize: 13.5, color: color, fontWeight: selected ? FontWeight.w600 : null),
+                    style: TextStyle(
+                      fontSize: TypeScale.body,
+                      color: color,
+                      fontWeight: selected ? FontWeight.w600 : null,
+                    ),
                   ),
                 ],
               ),
@@ -671,7 +675,7 @@ class _TransferPanelState extends ConsumerState<TransferPanel> {
                     if (failed > 0)
                       Text(
                         '$failed failed',
-                        style: _figures.copyWith(color: StatusColors.text(StatusColors.error, theme.brightness)),
+                        style: _figures.copyWith(color: AppTheme.destructiveText(context)),
                       ).xSmall(),
                     if ((completed > 0 || failed > 0) && cancelled > 0) const SizedBox(width: Space.md),
                     if (cancelled > 0) Text('$cancelled cancelled', style: _figures).xSmall().muted(),
@@ -831,9 +835,7 @@ class _TransferRow extends StatelessWidget {
     };
     final factStyle = _figures.copyWith(
       fontSize: 12,
-      color: t.status == TransferStatus.failed
-          ? StatusColors.text(StatusColors.error, theme.brightness)
-          : theme.colorScheme.mutedForeground,
+      color: t.status == TransferStatus.failed ? AppTheme.destructiveText(context) : theme.colorScheme.mutedForeground,
     );
     final scaler = MediaQuery.textScalerOf(context);
     return Container(

@@ -196,7 +196,7 @@ class _LineToggle extends StatelessWidget {
           child: Text(
             label,
             style: TextStyle(
-              fontSize: 11,
+              fontSize: TypeScale.chip,
               fontWeight: FontWeight.w600,
               color: on ? AppTheme.accentText(context) : theme.colorScheme.mutedForeground,
             ),

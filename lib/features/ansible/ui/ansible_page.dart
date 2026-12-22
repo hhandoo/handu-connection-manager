@@ -229,7 +229,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
             overflow: TextOverflow.ellipsis,
             style: _playbook.isEmpty
                 ? TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)
-                : const TextStyle(fontFamily: monoFont, fontSize: 13),
+                : const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
           ),
         ),
         const SizedBox(width: Space.sm),
@@ -362,7 +362,6 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
   );
 
   Widget _runBar(AnsibleSessionState session) {
-    final theme = Theme.of(context);
     final canRun = !session.running && _playbook.isNotEmpty && _selected.isNotEmpty;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -370,10 +369,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
         if (_problem case final problem?)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
-            child: Text(
-              problem,
-              style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.error, theme.brightness)),
-            ),
+            child: Text(problem, style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context))),
           ),
         Row(
           children: [
@@ -619,7 +615,7 @@ class _AnsibleRunConfirmationState extends State<AnsibleRunConfirmation> {
     return AppDialog(
       title: o.checkMode ? 'Run ${p.basename(o.playbook)} in check mode?' : 'Run ${p.basename(o.playbook)} for real?',
       icon: o.checkMode ? LucideIcons.workflow : LucideIcons.triangleAlert,
-      iconColor: o.checkMode ? null : theme.colorScheme.destructive,
+      iconColor: o.checkMode ? null : AppTheme.destructiveText(context),
       width: 520,
       actions: [
         const Spacer(),

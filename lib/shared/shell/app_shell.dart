@@ -301,7 +301,7 @@ class _AppShellState extends ConsumerState<AppShell> {
             alignment: Alignment.centerLeft,
             child: TweenAnimationBuilder<double>(
               tween: Tween(begin: -1, end: 0),
-              duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 180),
+              duration: Motion.duration(context, const Duration(milliseconds: 180)),
               curve: Curves.easeOutCubic,
               builder: (context, t, child) => FractionalTranslation(translation: Offset(t, 0), child: child),
               child: GestureDetector(
@@ -416,7 +416,7 @@ class PhoneTopBar extends ConsumerWidget {
           if (storage.state != SecretStoreState.available)
             IconAction(
               icon: LucideIcons.triangleAlert,
-              color: theme.colorScheme.destructive,
+              color: AppTheme.destructiveText(context),
               tooltip: 'Passwords cannot be saved',
               onPressed: () => onNavigate('/settings?section=security'),
             ),
@@ -493,7 +493,7 @@ class PhoneNavBar extends ConsumerWidget {
                       Text(
                         '$badge',
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: TypeScale.chip,
                           color: StatusColors.text(StatusColors.online, theme.brightness),
                           fontWeight: FontWeight.w600,
                         ),
@@ -674,7 +674,7 @@ class Sidebar extends ConsumerWidget {
     }
 
     return AnimatedContainer(
-      duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : slide,
+      duration: Motion.duration(context, slide),
       width: collapsed ? Chrome.sidebarCompactWidth : Chrome.sidebarWidth,
       color: theme.colorScheme.card,
       child: ListView(
@@ -1214,7 +1214,7 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
               foregroundDecoration: _focused
                   ? BoxDecoration(
                       borderRadius: BorderRadius.circular(theme.radiusMd),
-                      border: Border.all(color: cs.ring, width: 2),
+                      border: Border.all(color: cs.ring, width: Targets.focusRingWidth),
                     )
                   : null,
               child: Row(
@@ -1288,7 +1288,10 @@ class _WorkspaceTabChipState extends ConsumerState<_WorkspaceTabChip> {
             child: Container(
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(Theme.of(context).radiusSm),
-                border: Border.all(color: _closeFocused ? cs.ring : const Color(0x00000000), width: 2),
+                border: Border.all(
+                  color: _closeFocused ? cs.ring : const Color(0x00000000),
+                  width: Targets.focusRingWidth,
+                ),
               ),
               child: icon,
             ),
@@ -1521,12 +1524,9 @@ class StatusBar extends ConsumerWidget {
                     child: ExcludeSemantics(
                       child: Row(
                         children: [
-                          Icon(LucideIcons.triangleAlert, size: 12, color: theme.colorScheme.destructive),
+                          Icon(LucideIcons.triangleAlert, size: 12, color: AppTheme.destructiveText(context)),
                           const SizedBox(width: 4),
-                          Text(
-                            'Passwords cannot be saved',
-                            style: style(StatusColors.text(StatusColors.error, theme.brightness)),
-                          ),
+                          Text('Passwords cannot be saved', style: style(AppTheme.destructiveText(context))),
                         ],
                       ),
                     ),

@@ -209,10 +209,7 @@ class _ServerDetailState extends ConsumerState<ServerDetail> {
                   child: historyError.isNotEmpty
                       ? Text(
                           'Saved figures could not be read: $historyError',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: StatusColors.text(StatusColors.error, Theme.of(context).brightness),
-                          ),
+                          style: TextStyle(fontSize: 12, color: AppTheme.destructiveText(context)),
                         )
                       : Text(
                           historyLoading
@@ -468,7 +465,7 @@ class _FigureRow extends StatelessWidget {
                 f.label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: cs.mutedForeground),
+                style: TextStyle(fontSize: TypeScale.body, color: cs.mutedForeground),
               ),
             ),
             SizedBox(
@@ -588,7 +585,7 @@ class _ResourcesState extends State<_Resources> {
                                 printable(i.name),
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(fontFamily: monoFont, fontSize: 13),
+                                style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
                               ),
                             ),
                             _rate(context, received: true, i.rxPerSecond),
@@ -642,7 +639,10 @@ class _ResourcesState extends State<_Resources> {
                           ),
                         Text(
                           '${t.celsius.toStringAsFixed(0)} °C',
-                          style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()]),
+                          style: const TextStyle(
+                            fontSize: TypeScale.body,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
                         ),
                       ],
                     ),
@@ -771,7 +771,10 @@ class _ResourcesState extends State<_Resources> {
             color: Theme.of(context).colorScheme.mutedForeground,
           ),
           const SizedBox(width: Space.xs),
-          Text(formatRate(v), style: const TextStyle(fontSize: 13, fontFeatures: [FontFeature.tabularFigures()])),
+          Text(
+            formatRate(v),
+            style: const TextStyle(fontSize: TypeScale.body, fontFeatures: [FontFeature.tabularFigures()]),
+          ),
         ],
       ),
     ),
@@ -924,7 +927,7 @@ class _ProcessesSectionState extends State<_ProcessesSection> {
         printable(p.process.name),
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontFamily: monoFont, fontSize: 13),
+        style: const TextStyle(fontFamily: monoFont, fontSize: TypeScale.body),
       ),
       sortBy: (p) => p.process.name,
       flex: 2,

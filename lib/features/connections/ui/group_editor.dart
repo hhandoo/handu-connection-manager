@@ -86,11 +86,10 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final target = _anchors[first]?.currentContext;
       if (target == null || !target.mounted) return;
-      final reduce = MediaQuery.maybeDisableAnimationsOf(target) ?? false;
       Scrollable.ensureVisible(
         target,
         alignment: 0.2,
-        duration: reduce ? Duration.zero : const Duration(milliseconds: 200),
+        duration: Motion.duration(target, const Duration(milliseconds: 200)),
         curve: Curves.easeOut,
       );
       focusFirstTextField(target);
@@ -311,29 +310,30 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
                 ).xSmall().muted(),
                 const SizedBox(height: Space.md),
                 const FormSection('Login'),
-                _row(InheritableField.username, 'Username', _input(_user, 'user', mono: true), help: _errors['user']),
+                _row(InheritableField.username, 'Username', _input(_user, 'user', mono: true), error: _errors['user']),
                 _row(
                   InheritableField.port,
                   'Port',
                   _input(_port, 'port', number: true, mono: true),
-                  help: _errors['port'],
+                  error: _errors['port'],
                 ),
-                _row(InheritableField.login, 'Login', _login(), help: _errors['key']),
+                _row(InheritableField.login, 'Login', _login(), error: _errors['key']),
                 const FormSection('Route'),
-                _row(InheritableField.jump, 'Jump', _jump(), help: _errors['jump']),
-                _row(InheritableField.proxy, 'Proxy', _proxy(), help: _errors['proxy']),
+                _row(InheritableField.jump, 'Jump', _jump(), error: _errors['jump']),
+                _row(InheritableField.proxy, 'Proxy', _proxy(), error: _errors['proxy']),
                 const FormSection('Session'),
                 _row(
                   InheritableField.connectTimeout,
                   'Connect timeout (s)',
                   _input(_timeout, 'timeout', number: true),
-                  help: _errors['timeout'],
+                  error: _errors['timeout'],
                 ),
                 _row(
                   InheritableField.keepAlive,
                   'Keep-alive interval (s)',
                   _input(_keepAlive, 'keepAlive', number: true),
-                  help: _errors['keepAlive'] ?? '0 disables',
+                  help: '0 disables',
+                  error: _errors['keepAlive'],
                 ),
                 _row(
                   InheritableField.compression,
@@ -366,10 +366,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
                     key: _anchorFor('save'),
                     child: Semantics(
                       liveRegion: true,
-                      child: Text(
-                        error,
-                        style: TextStyle(color: StatusColors.text(StatusColors.error, Theme.of(context).brightness)),
-                      ).small(),
+                      child: Text(error, style: TextStyle(color: AppTheme.destructiveText(context))).small(),
                     ),
                   ),
               ],
@@ -379,7 +376,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
 
   /// A setting the group sets, or leaves to its parent (shown with the
   /// parent's value).
-  Widget _row(InheritableField field, String label, Widget child, {String? help}) {
+  Widget _row(InheritableField field, String label, Widget child, {String? help, String? error}) {
     final groups = ref.watch(groupsProvider).value ?? const <ConnectionGroup>[];
     final parent = groupSetting(
       field,
@@ -412,6 +409,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       key: ValueKey('group-${field.name}'),
       label: label,
       help: note ?? help,
+      error: error,
       inheritance: from,
       inheritLabel: 'Leave to the parent',
       onInheritChanged: (inherit) => setState(() => inherit ? _set.remove(field) : _set.add(field)),
@@ -618,7 +616,7 @@ class _DeleteGroupDialogState extends State<DeleteGroupDialog> {
     title: 'Delete group "${widget.group.name}"?',
     // As every other confirmation of a deletion.
     icon: LucideIcons.triangleAlert,
-    iconColor: Theme.of(context).colorScheme.destructive,
+    iconColor: AppTheme.destructiveText(context),
     actions: [
       OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
       DestructiveButton(onPressed: () => Navigator.of(context).pop(_keep), child: const Text('Delete group')),

@@ -594,7 +594,7 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
                       child: Text(
                         _error!,
                         textAlign: TextAlign.center,
-                        style: TextStyle(color: StatusColors.text(StatusColors.error, theme.brightness)),
+                        style: TextStyle(color: AppTheme.destructiveText(context)),
                       ).small(),
                     ),
                   ],
