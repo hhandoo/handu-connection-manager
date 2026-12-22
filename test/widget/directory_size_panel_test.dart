@@ -59,7 +59,9 @@ void main() {
   testWidgets('complete: exact total, counts and duration', (tester) async {
     final calls = await pump(tester, _result(DirectorySizeStatus.complete));
     expect(find.text('5.0 MB'), findsOneWidget);
-    expect(find.textContaining('120 files · 7 folders · 2 links not followed'), findsOneWidget);
+    expect(find.text('120 files'), findsOneWidget);
+    expect(find.text('7 folders'), findsOneWidget);
+    expect(find.text('2 links not followed'), findsOneWidget);
     expect(find.text('Complete in 3s'), findsOneWidget);
     expect(find.text('Cached'), findsNothing);
     await tester.tap(find.text('Recalculate'));
@@ -76,7 +78,7 @@ void main() {
   testWidgets('a cached result is labelled with its age', (tester) async {
     await pump(tester, _result(DirectorySizeStatus.complete, cached: true));
     expect(find.text('Cached'), findsOneWidget);
-    expect(find.textContaining('measured 5m ago'), findsOneWidget);
+    expect(find.text('Measured 5m ago'), findsOneWidget);
   });
 
   testWidgets('failed shows the reason', (tester) async {

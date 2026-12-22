@@ -238,7 +238,7 @@ void main() {
           theme: AppTheme.build(const AppSettings(), Brightness.dark),
           home: Scaffold(
             child: FilePane(
-              title: 'REMOTE',
+              title: 'Remote',
               source: LocalFileSource(startPath: dir.path),
               onTransfer: (_) async {},
               onOsDrop: (paths, _) async => dropped.addAll(paths),

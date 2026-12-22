@@ -53,6 +53,7 @@ class FilePane extends ConsumerStatefulWidget {
   const FilePane({
     super.key,
     required this.title,
+    this.titleDetail,
     required this.source,
     required this.onTransfer,
     this.onReceive,
@@ -65,7 +66,11 @@ class FilePane extends ConsumerStatefulWidget {
   /// Whether hidden files show when a new source is opened.
   final bool initialShowHidden;
 
+  /// "Local" or "Remote".
   final String title;
+
+  /// What the side is, when known: the connection's name on the remote side.
+  final String? titleDetail;
   final FileSource? source;
 
   /// Sends [entries] to the other pane. [targetDir] is null when invoked
@@ -485,7 +490,7 @@ class FilePaneState extends ConsumerState<FilePane> {
         MenuButton(
           leading: const Icon(LucideIcons.sigma, size: 14),
           onPressed: (_) => _showSize(e),
-          child: const Text('Calculate directory size'),
+          child: const Text('Calculate folder size'),
         ),
       if (targets.isNotEmpty)
         MenuButton(
@@ -559,7 +564,7 @@ class FilePaneState extends ConsumerState<FilePane> {
                   ? LucideIcons.circleCheck
                   : (e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file)),
               size: 20,
-              color: selected ? cs.primary : (e.isDirectory ? StatusColors.development : cs.mutedForeground),
+              color: selected ? AppTheme.accentText(context) : _iconColor(cs, e),
             ),
             const SizedBox(width: Space.md),
             Expanded(
@@ -569,16 +574,25 @@ class FilePaneState extends ConsumerState<FilePane> {
                 children: [
                   Text(
                     e.name,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, color: e.isHidden ? cs.mutedForeground : null),
                   ),
-                  Text(
-                    [
-                      if (e.size != null) formatBytes(e.size!),
-                      if (e.modified != null) formatDateTime(e.modified!),
-                    ].join('  ·  '),
-                    overflow: TextOverflow.ellipsis,
-                  ).xSmall().muted(),
+                  Row(
+                    children: [
+                      if (e.size != null) Text(formatBytes(e.size!), style: _figures).xSmall().muted(),
+                      if (e.size != null && e.modified != null) const SizedBox(width: Space.md),
+                      if (e.modified != null)
+                        Flexible(
+                          child: Text(
+                            formatDateTime(e.modified!),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _figures,
+                          ).xSmall().muted(),
+                        ),
+                    ],
+                  ),
                 ],
               ),
             ),
@@ -661,7 +675,12 @@ class FilePaneState extends ConsumerState<FilePane> {
   /// A file's size; a folder's only once measured, and then marked as cached.
   Widget _sizeCell(FileEntry e, Map<String, DirectorySizeResult> cache) {
     if (!e.isDirectory) {
-      return Text(e.size == null ? '' : formatBytes(e.size!), textAlign: TextAlign.right).xSmall().muted();
+      return Text(
+        e.size == null ? '' : formatBytes(e.size!),
+        textAlign: TextAlign.right,
+        maxLines: 1,
+        style: _figures,
+      ).xSmall().muted();
     }
     final src = widget.source;
     final known = src == null ? null : cache[DirectorySizeCache.key(src.cacheId, e.path)];
@@ -677,7 +696,8 @@ class FilePaneState extends ConsumerState<FilePane> {
       child: Text(
         '${incomplete ? '≥ ' : ''}${formatBytes(known.bytes)}',
         textAlign: TextAlign.right,
-        style: const TextStyle(fontStyle: FontStyle.italic),
+        maxLines: 1,
+        style: _figures.copyWith(fontStyle: FontStyle.italic),
       ).xSmall().muted(),
     );
   }
@@ -707,16 +727,36 @@ class FilePaneState extends ConsumerState<FilePane> {
       child: Row(
         children: [
           if (!phone)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.sm),
-              child: Text(widget.title).xSmall().semiBold(),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 200),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: Space.sm),
+                child: Semantics(
+                  header: true,
+                  child: Text.rich(
+                    TextSpan(
+                      text: widget.title,
+                      children: [
+                        if (src != null && (widget.titleDetail ?? '').isNotEmpty)
+                          TextSpan(
+                            text: ': ${widget.titleDetail}',
+                            style: TextStyle(color: cs.mutedForeground, fontWeight: FontWeight.w400),
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                  ),
+                ),
+              ),
             ),
           IconAction(
             icon: LucideIcons.arrowUp,
             tooltip: 'Parent folder (Backspace)',
             onPressed: src == null ? null : _up,
           ),
-          IconAction(icon: LucideIcons.house, tooltip: 'Home', onPressed: src == null ? null : _goHome),
+          IconAction(icon: LucideIcons.house, tooltip: 'Home folder', onPressed: src == null ? null : _goHome),
           Expanded(
             child: SizedBox(
               height: touch ? 36 : 28,
@@ -781,14 +821,14 @@ class FilePaneState extends ConsumerState<FilePane> {
         border: Border(bottom: BorderSide(color: cs.border)),
       ),
       child: DefaultTextStyle.merge(
-        style: TextStyle(fontSize: 11, color: cs.mutedForeground, fontWeight: FontWeight.w500),
+        style: TextStyle(fontSize: 12, color: cs.mutedForeground),
         child: Row(
           children: [
             const Expanded(child: Text('Name')),
             const SizedBox(width: 80, child: Text('Size', textAlign: TextAlign.right)),
             const SizedBox(width: Space.md),
             const SizedBox(width: 120, child: Text('Modified')),
-            const SizedBox(width: 82, child: Text('Mode')),
+            const SizedBox(width: 82, child: Text('Permissions', overflow: TextOverflow.ellipsis)),
             if (remote) const SizedBox(width: 90, child: Text('Owner')),
           ],
         ),
@@ -800,7 +840,7 @@ class FilePaneState extends ConsumerState<FilePane> {
       body = const EmptyState(
         icon: LucideIcons.cloudOff,
         title: 'Not connected',
-        message: 'Choose a connection above to browse remote files.',
+        message: 'Choose a server above to browse its files.',
       );
     } else if (_error != null && _entries.isEmpty) {
       body = Padding(
@@ -813,11 +853,23 @@ class FilePaneState extends ConsumerState<FilePane> {
       );
     } else if (_loading && _entries.isEmpty) {
       body = const LoadingState();
-    } else if (touch && visible.isEmpty) {
+    } else if (visible.isEmpty && _entries.isNotEmpty) {
+      // Only hidden files: say so, rather than look empty.
+      body = EmptyState(
+        icon: LucideIcons.eyeOff,
+        title: 'Only hidden files here',
+        action: OutlineButton(
+          onPressed: () => setState(() => _showHidden = true),
+          child: const Text('Show hidden files'),
+        ),
+      );
+    } else if (visible.isEmpty) {
       body = EmptyState(
         icon: LucideIcons.folderOpen,
         title: 'Empty folder',
-        message: src.root == null ? null : 'Files you download appear here. Add files from this phone to upload them.',
+        message: src.root != null
+            ? 'Files you download appear here. Add files from this phone to upload them.'
+            : (touch ? null : 'Drag files here, or create a folder.'),
         action: src.root == null ? null : OutlineButton(onPressed: _addFiles, child: const Text('Add files…')),
       );
     } else if (touch) {
@@ -843,15 +895,16 @@ class FilePaneState extends ConsumerState<FilePane> {
                 children: [
                   Icon(
                     e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file),
-                    size: 13,
-                    color: e.isDirectory ? StatusColors.development : cs.mutedForeground,
+                    size: 14,
+                    color: _iconColor(cs, e),
                   ),
                   const SizedBox(width: Space.sm),
                   Expanded(
                     child: Text(
                       e.name,
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 12.5, color: e.isHidden ? cs.mutedForeground : null),
+                      style: TextStyle(fontSize: 13, color: e.isHidden ? cs.mutedForeground : null),
                     ),
                   ),
                   SizedBox(width: 80, child: _sizeCell(e, cache)),
@@ -860,14 +913,17 @@ class FilePaneState extends ConsumerState<FilePane> {
                     width: 120,
                     child: Text(
                       e.modified == null ? '' : formatDateTime(e.modified!),
+                      maxLines: 1,
                       overflow: TextOverflow.ellipsis,
+                      style: _figures,
                     ).xSmall().muted(),
                   ),
                   SizedBox(
                     width: 82,
                     child: Text(
                       e.mode == null ? '' : '${e.isDirectory ? 'd' : '-'}${formatPermissions(e.mode)}',
-                      style: TextStyle(fontFamily: monoFont, fontSize: 11, color: cs.mutedForeground),
+                      maxLines: 1,
+                      style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
                     ),
                   ),
                   if (remote)
@@ -875,8 +931,10 @@ class FilePaneState extends ConsumerState<FilePane> {
                       width: 90,
                       child: Text(
                         [e.owner, e.group].whereType<String>().join(':'),
+                        maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                      ).xSmall().muted(),
+                        style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+                      ),
                     ),
                 ],
               ),
@@ -961,15 +1019,39 @@ class FilePaneState extends ConsumerState<FilePane> {
               border: Border(top: BorderSide(color: cs.border)),
             ),
             alignment: Alignment.centerLeft,
-            child: Text(
-              src == null
-                  ? ''
-                  : '${visible.length == 1 ? '1 item' : '${visible.length} items'}${_selected.isEmpty ? '' : ' · ${_selected.length} selected'}'
-                        '${_selected.isEmpty ? '' : ' · ${formatBytes(selected.fold<int>(0, (s, e) => s + (e.size ?? 0)))}'}',
-            ).xSmall().muted(),
+            child: src == null
+                ? null
+                : Row(
+                    children: [
+                      Text(
+                        visible.length == 1 ? '1 item' : '${visible.length} items',
+                        style: _figures,
+                      ).xSmall().muted(),
+                      if (_selected.isNotEmpty) ...[
+                        const SizedBox(width: Space.md),
+                        Flexible(
+                          child: Text(
+                            '${_selected.length} selected, '
+                            '${formatBytes(selected.fold<int>(0, (s, e) => s + (e.size ?? 0)))}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: _figures,
+                          ).xSmall().muted(),
+                        ),
+                      ],
+                    ],
+                  ),
           ),
         ],
       ),
     );
   }
 }
+
+/// Numbers that keep their width, so sizes and dates line up in a column.
+const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+
+/// Folders and files told apart by their icon, in quiet colours: the
+/// accent stays for the selection.
+Color _iconColor(ColorScheme cs, FileEntry e) =>
+    e.isDirectory ? cs.mutedForeground : cs.mutedForeground.withValues(alpha: 0.7);

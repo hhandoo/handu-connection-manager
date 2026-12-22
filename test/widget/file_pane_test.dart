@@ -96,7 +96,7 @@ void main() {
         child: ShadcnApp(
           theme: AppTheme.build(const AppSettings(), Brightness.dark),
           home: Scaffold(
-            child: FilePane(title: 'REMOTE', source: src, onTransfer: (_) async {}),
+            child: FilePane(title: 'Remote', source: src, onTransfer: (_) async {}),
           ),
         ),
       ),
@@ -191,7 +191,7 @@ void main() {
           home: Scaffold(
             child: ValueListenableBuilder<int>(
               valueListenable: token,
-              builder: (_, t, _) => FilePane(title: 'REMOTE', source: src, refreshToken: t, onTransfer: (_) async {}),
+              builder: (_, t, _) => FilePane(title: 'Remote', source: src, refreshToken: t, onTransfer: (_) async {}),
             ),
           ),
         ),
@@ -268,8 +268,8 @@ void main() {
           home: Scaffold(
             child: Row(
               children: [
-                Expanded(child: pane('LOCAL', local)),
-                Expanded(child: pane('REMOTE', remote)),
+                Expanded(child: pane('Local', local)),
+                Expanded(child: pane('Remote', remote)),
               ],
             ),
           ),
@@ -290,7 +290,7 @@ void main() {
 
     await drag('server.csv', find.text('mine.txt'));
     await drag('mine.txt', find.text('server.csv'));
-    expect(received, ['LOCAL receives (server.csv)', 'REMOTE receives (mine.txt)']);
+    expect(received, ['Local receives (server.csv)', 'Remote receives (mine.txt)']);
     addTearDown(env.dispose);
   });
 }
