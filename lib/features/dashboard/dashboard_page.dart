@@ -62,8 +62,11 @@ class DashboardPage extends ConsumerWidget {
     final sftpList = recentSftp.isEmpty ? (sftpServers.toList()..sort((a, b) => a.name.compareTo(b.name))) : recentSftp;
 
     // A failed read is not an empty list: the welcome page would invite
-    // someone with saved servers to create them again.
-    final readError = connectionsRead.error ?? sftpRead.error;
+    // someone with saved servers to create them again. A failed SFTP read
+    // alone keeps the SSH side of the page; the SFTP section says what failed.
+    final readError = connectionsRead.hasError
+        ? connectionsRead.error
+        : (sftpRead.hasError && connections.isEmpty ? sftpRead.error : null);
     if (readError != null) {
       return Padding(
         padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
@@ -133,7 +136,16 @@ class DashboardPage extends ConsumerWidget {
           inset: Space.md,
           title: 'SFTP connections',
           trailing: sftpServers.isEmpty ? null : viewAll('/sftp/servers'),
-          child: sftpServers.isEmpty
+          child: sftpRead.hasError
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                  child: ErrorPanel(
+                    message: 'Could not read your SFTP connections.',
+                    hint: AppException.from(sftpRead.error!).message,
+                    onRetry: () => ref.invalidate(sftpProfilesProvider),
+                  ),
+                )
+              : sftpServers.isEmpty
               ? Padding(
                   padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
                   child: Column(

@@ -203,8 +203,15 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
       ],
     ];
     final phone = Layout.isPhone(context);
+    // Where the tree does not show (a phone, or a narrow page with a
+    // connection open), this names the active group and changes it.
+    final groupChooser = OutlineButton(
+      leading: const Icon(LucideIcons.folder, size: 14),
+      onPressed: () => _chooseGroup(context),
+      child: Text(_groupId == null ? 'All groups' : tree.path(_groupId), maxLines: 1, overflow: TextOverflow.ellipsis),
+    );
     // Below this the search field would be squeezed out by the filters.
-    final toolbar = LayoutBuilder(
+    Widget toolbar({bool treeHidden = false}) => LayoutBuilder(
       builder: (context, constraints) => phone || constraints.maxWidth < 660
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -216,14 +223,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
                   padding: const EdgeInsets.fromLTRB(Space.lg, 0, Space.lg, Space.sm),
                   child: Row(
                     children: [
-                      if (phone && showTree) ...[
-                        OutlineButton(
-                          leading: const Icon(LucideIcons.folder, size: 14),
-                          onPressed: () => _chooseGroup(context),
-                          child: Text(_groupId == null ? 'All groups' : tree.path(_groupId)),
-                        ),
-                        const SizedBox(width: Space.sm),
-                      ],
+                      if (showTree && (phone || treeHidden)) ...[groupChooser, const SizedBox(width: Space.sm)],
                       ...filters,
                     ],
                   ),
@@ -234,6 +234,10 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
               padding: const EdgeInsets.fromLTRB(Space.lg, Space.md, Space.lg, Space.sm),
               child: Row(
                 children: [
+                  if (showTree && treeHidden) ...[
+                    ConstrainedBox(constraints: const BoxConstraints(maxWidth: 200), child: groupChooser),
+                    const SizedBox(width: Space.sm),
+                  ],
                   Expanded(child: search),
                   const SizedBox(width: Space.sm),
                   ...filters,
@@ -307,7 +311,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             header,
-            toolbar,
+            toolbar(),
             Expanded(child: listView),
           ],
         ),
@@ -345,7 +349,7 @@ class _ConnectionsPageState extends ConsumerState<ConnectionsPage> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        toolbar,
+                        toolbar(treeHidden: showTree && !withTree),
                         Expanded(child: listView),
                       ],
                     ),
@@ -908,18 +912,18 @@ class _ConnectionDetails extends ConsumerWidget {
         ),
         if (p.description.isNotEmpty) ...[const SizedBox(height: Space.md), Text(p.description).small()],
         const SizedBox(height: Space.lg),
-        Row(
+        // Wraps rather than squeezing: the panel is narrow, and larger text
+        // must not shrink Connect to nothing or push Edit off the edge.
+        Wrap(
+          spacing: Space.sm,
+          runSpacing: Space.sm,
           children: [
-            Expanded(
-              child: PrimaryButton(
-                leading: const Icon(LucideIcons.plug, size: 14),
-                onPressed: () => connectProfile(context, ref, p),
-                child: const Text('Connect'),
-              ),
+            PrimaryButton(
+              leading: const Icon(LucideIcons.plug, size: 14),
+              onPressed: () => connectProfile(context, ref, p),
+              child: const Text('Connect'),
             ),
-            const SizedBox(width: Space.sm),
             OutlineButton(onPressed: () => context.go('/sftp?profile=${p.id}'), child: const Text('Browse files')),
-            const SizedBox(width: Space.xs),
             OutlineButton(onPressed: () => editProfile(context, ref, p), child: const Text('Edit')),
           ],
         ),

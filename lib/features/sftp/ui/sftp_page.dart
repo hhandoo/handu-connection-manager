@@ -902,5 +902,3 @@ class _TransferRow extends StatelessWidget {
 
 /// Numbers that keep their width as they change: sizes, rates, percentages.
 const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-
-/// "1 file", "3 files".

@@ -1207,8 +1207,6 @@ const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
 /// The width of the accent bar on a selected row.
 const _selectedEdge = 2.0;
 
-/// "1 item", "3 items".
-
 /// Folders and files told apart by their icon, in quiet colours: the
 /// accent stays for the selection.
 Color _iconColor(ColorScheme cs, FileEntry e) =>

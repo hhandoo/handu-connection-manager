@@ -1709,7 +1709,15 @@ class _LinkRow extends StatelessWidget {
           Icon(icon, size: 16),
           const SizedBox(width: Space.sm),
           Expanded(child: Text(label).small()),
-          LinkButton(size: ButtonSize.small, onPressed: () => _open(context), child: Text(link)),
+          // Shrinks with an ellipsis when larger text leaves no room for the
+          // whole address; the label keeps its share.
+          Flexible(
+            child: LinkButton(
+              size: ButtonSize.small,
+              onPressed: () => _open(context),
+              child: Text(link, maxLines: 1, overflow: TextOverflow.ellipsis),
+            ),
+          ),
         ],
       ),
     );

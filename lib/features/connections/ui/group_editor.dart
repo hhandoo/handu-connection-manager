@@ -654,5 +654,3 @@ class _DeleteGroupDialogState extends State<DeleteGroupDialog> {
     ),
   );
 }
-
-/// "1 connection", "3 connections".
