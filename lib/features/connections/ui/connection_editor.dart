@@ -490,6 +490,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
       _host,
       errorKey: 'host',
       placeholder: 'server.example.com or 10.0.0.5',
+      mono: true,
       // Typing can start at once (Ctrl+Shift+N); a phone keeps its keyboard
       // down until a field is chosen.
       autofocus: widget.existing == null && !Layout.isTouch(context),
@@ -505,7 +506,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             child: _inheritable(
               InheritableField.port,
               'Port',
-              _input(_port, errorKey: 'port', number: true),
+              _input(_port, errorKey: 'port', number: true, mono: true),
               help: _errors['port'],
             ),
           ),
@@ -515,7 +516,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             child: _inheritable(
               InheritableField.username,
               'Username',
-              _input(_user, errorKey: 'user'),
+              _input(_user, errorKey: 'user', mono: true),
               help: _errors['user'],
             ),
           ),
@@ -593,7 +594,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
         label: (fp) {
           if (fp == null) return 'Any key in the agent';
           final name = labels[fp];
-          return name == null ? '$fp (not in the agent now)' : '$name · $fp';
+          return name == null ? '$fp (not in the agent now)' : '$name ($fp)';
         },
         onChanged: (v) => setState(() => _agentKey = v),
       ),
@@ -663,7 +664,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                   final k = await showImportKeyDialog(context, ref);
                   if (k != null) setState(() => _keyId = k.id);
                 },
-                child: const Text('Import…'),
+                child: const Text('Import key…'),
               ),
               GhostButton(
                 size: ButtonSize.small,
@@ -671,7 +672,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
                   final k = await showGenerateKeyDialog(context, ref);
                   if (k != null) setState(() => _keyId = k.id);
                 },
-                child: const Text('Generate…'),
+                child: const Text('Generate key…'),
               ),
             ],
           ),
@@ -681,9 +682,13 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             placeholder: 'Select a key',
             label: (id) {
               final k = keys.firstWhere((k) => k.id == id);
-              return '${k.label} · ${k.algorithm}${k.encrypted ? ' · encrypted' : ''}'
-                  '${k.source == SshKeySource.securityKey ? ' · security key, through the agent' : ''}'
-                  '${k.hasCertificate ? ' · with certificate' : ''}';
+              final notes = [
+                k.algorithm,
+                if (k.encrypted) 'encrypted',
+                if (k.source == SshKeySource.securityKey) 'security key, through the agent',
+                if (k.hasCertificate) 'with certificate',
+              ];
+              return '${k.label} (${notes.join(', ')})';
             },
             onChanged: (v) => setState(() => _keyId = v),
           ),
@@ -708,7 +713,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     final jumpRow = FieldRow(
       children: [
         LabeledField(
-          label: 'Jump host (saved)',
+          label: 'Saved jump host',
           help: _errors['jump'],
           child: AppSelect<String?>(
             value: _jumpHostId,
@@ -717,7 +722,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
             onChanged: (v) => setState(() => _jumpHostId = v),
           ),
         ),
-        _field('or ProxyJump', _proxyJump, placeholder: 'user@bastion:22,other', mono: true),
+        _field('Or a ProxyJump value', _proxyJump, placeholder: 'user@bastion:22,other', mono: true),
       ],
     );
     return [
@@ -739,7 +744,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
           label: (id) {
             if (id == null) return 'None (connect directly)';
             final p = proxies.where((p) => p.id == id).firstOrNull;
-            return p == null ? 'Missing proxy' : '${p.name} · ${p.address}';
+            return p == null ? 'Missing proxy' : '${p.name} (${p.address})';
           },
           onChanged: (v) => setState(() => _proxyId = v),
         ),

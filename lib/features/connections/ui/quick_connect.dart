@@ -292,7 +292,7 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
           AppSelect<String>(
             value: keys.any((k) => k.id == _keyId) ? _keyId : null,
             options: keys.map((k) => k.id).toList(),
-            placeholder: keys.isEmpty ? 'No keys — import one under SSH keys' : 'Select a key',
+            placeholder: keys.isEmpty ? 'No keys yet. Import one under SSH keys.' : 'Select a key',
             label: (id) => keys.firstWhere((k) => k.id == id).label,
             onChanged: (v) => setState(() => _keyId = v),
           ),
@@ -313,7 +313,13 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
               connect,
             ],
           ),
-        if (_error != null) ...[const SizedBox(height: Space.sm), Text(_error!).xSmall().muted()],
+        if (_error != null) ...[
+          const SizedBox(height: Space.sm),
+          Text(
+            _error!,
+            style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.error, Theme.of(context).brightness)),
+          ),
+        ],
         if (!widget.compact) ...[
           const SizedBox(height: Space.md),
           const Text(

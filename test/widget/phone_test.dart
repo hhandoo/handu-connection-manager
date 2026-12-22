@@ -202,7 +202,7 @@ void main() {
 
   testPhone('the connection form fits above the keyboard and hides ssh-agent', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2, location: '/connections');
-    await tester.tap(find.text('New'));
+    await tester.tap(find.text('New connection'));
     await settle(tester);
     await shot(tester, 'editor');
     expectNoOverflow(tester);
@@ -284,7 +284,7 @@ void main() {
   testPhone('every dialog fits a phone', (tester) async {
     final env = await pumpApp(tester, data: true, size: portrait, pixelRatio: 2);
     for (final (path, button) in [
-      ('/connections', 'New'),
+      ('/connections', 'New connection'),
       ('/connections', 'Import'),
       ('/connections', 'Export'),
       ('/connections', 'All groups'),

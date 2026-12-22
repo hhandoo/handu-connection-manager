@@ -140,7 +140,7 @@ class EnvVarsEditor extends StatelessWidget {
                         controller: controller._rows[i].name,
                         autocorrect: false,
                         enableSuggestions: false,
-                        placeholder: const Text('NAME'),
+                        placeholder: const Text('Name'),
                         style: mono,
                         onChanged: (_) => controller._nameChanged(i),
                       ),
@@ -160,7 +160,7 @@ class EnvVarsEditor extends StatelessWidget {
                         enableIMEPersonalizedLearning: false,
                         style: mono,
                         placeholder: Text(
-                          controller._rows[i].secret && controller._rows[i].saved ? 'Saved (unchanged)' : 'value',
+                          controller._rows[i].secret && controller._rows[i].saved ? 'Saved (unchanged)' : 'Value',
                         ),
                         features: [if (controller._rows[i].secret) const InputFeature.passwordToggle()],
                       ),
