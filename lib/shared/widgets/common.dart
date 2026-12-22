@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/theme/app_theme.dart';
@@ -17,12 +18,13 @@ class StatusDot extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dot = _dot();
+    // With reduced motion the dot holds still; the state is said in words.
+    final dot = _dot(animate: pulse && !Motion.reduced(context));
     if (semanticLabel == null) return dot;
     return Semantics(label: semanticLabel, child: dot);
   }
 
-  Widget _dot() {
+  Widget _dot({required bool animate}) {
     final dot = Container(
       width: size,
       height: size,
@@ -32,7 +34,7 @@ class StatusDot extends StatelessWidget {
         boxShadow: [BoxShadow(color: color.withValues(alpha: 0.45), blurRadius: size)],
       ),
     );
-    if (!pulse) return dot;
+    if (!animate) return dot;
     return _Pulse(child: dot);
   }
 }
@@ -252,7 +254,6 @@ class NoticePanel extends StatelessWidget {
   }
 }
 
-/// A form row: label above the control, optional help text below.
 /// A heading that starts a group of fields in a form.
 class FormSection extends StatelessWidget {
   const FormSection(this.title, {super.key});
@@ -269,7 +270,7 @@ class FormSection extends StatelessWidget {
           children: [
             Text(
               title,
-              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.mutedForeground),
+              style: TextStyle(fontSize: TypeScale.caption, fontWeight: FontWeight.w600, color: cs.mutedForeground),
             ),
             const SizedBox(width: Space.sm),
             Expanded(child: Container(height: 1, color: cs.border)),
@@ -280,32 +281,89 @@ class FormSection extends StatelessWidget {
   }
 }
 
+/// A form row: label above the control, then an error and help text below.
+///
+/// The visible label is the control's name for screen readers, and the
+/// error and help are its hint, so a field is announced as "Host, edit
+/// text, Error: …". Pass a problem with the value as [error], not as [help]:
+/// it is drawn in the destructive text shade with an icon, so it does not
+/// rely on the red border alone. Keep the red border on the field itself.
 class LabeledField extends StatelessWidget {
-  const LabeledField({super.key, required this.label, required this.child, this.help, this.trailing});
+  const LabeledField({super.key, required this.label, required this.child, this.help, this.trailing, this.error});
   final String label;
   final Widget child;
   final String? help;
   final Widget? trailing;
 
+  /// What is wrong with the value, or null when nothing is.
+  final String? error;
+
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: Space.md),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Row(
-          children: [
-            Expanded(child: Text(label).small().medium()),
-            ?trailing,
+  Widget build(BuildContext context) {
+    final error = this.error;
+    final hint = [if (error != null) 'Error: $error', ?help].join('. ');
+    return Padding(
+      padding: const EdgeInsets.only(bottom: Space.md),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(child: ExcludeSemantics(child: Text(label).small().medium())),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: Space.xs + 2),
+          Semantics(label: label, hint: hint.isEmpty ? null : hint, child: child),
+          if (error != null) ...[const SizedBox(height: Space.xs), FieldError(error)],
+          if (help != null) ...[
+            const SizedBox(height: Space.xs),
+            ExcludeSemantics(child: Text(help!).xSmall().muted()),
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A problem with a field's value, under the field: an icon and the text in
+/// the destructive text shade. [LabeledField] adds it for its `error`; it is
+/// left out of the semantics tree there, since the field's hint says it.
+class FieldError extends StatelessWidget {
+  const FieldError(this.message, {super.key, this.announce = false});
+  final String message;
+
+  /// Read out by itself; leave false where the field's hint carries it.
+  final bool announce;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = AppTheme.destructiveText(context);
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 1),
+          child: Icon(LucideIcons.circleAlert, size: TypeScale.caption, color: color),
         ),
-        const SizedBox(height: Space.xs + 2),
-        child,
-        if (help != null) ...[const SizedBox(height: Space.xs), Text(help!).xSmall().muted()],
+        const SizedBox(width: Space.xs),
+        Expanded(
+          child: Text(
+            message,
+            style: TextStyle(fontSize: TypeScale.caption, color: color),
+          ),
+        ),
       ],
-    ),
-  );
+    );
+    if (!announce) return ExcludeSemantics(child: row);
+    return Semantics(
+      container: true,
+      liveRegion: true,
+      label: 'Error: $message',
+      child: ExcludeSemantics(child: row),
+    );
+  }
 }
 
 /// A settings-style row: title and description left, control right.
@@ -418,7 +476,9 @@ class SectionCard extends StatelessWidget {
   }
 }
 
-/// Small ghost icon button with tooltip.
+/// Small ghost icon button with tooltip. It is never smaller than
+/// [Targets.minDesktop] square on a desktop, so neighbours in a toolbar do
+/// not crowd each other's target; on a touch screen it is larger still.
 class IconAction extends StatelessWidget {
   const IconAction({super.key, required this.icon, required this.tooltip, this.onPressed, this.size = 15, this.color});
   final IconData icon;
@@ -438,11 +498,14 @@ class IconAction extends StatelessWidget {
           button: true,
           enabled: onPressed != null,
           label: tooltip,
-          child: IconButton.ghost(
-            icon: Icon(icon, size: touch ? size + 3 : size, color: color),
-            size: touch ? ButtonSize.normal : ButtonSize.small,
-            density: touch ? ButtonDensity.icon : ButtonDensity.iconDense,
-            onPressed: onPressed,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: Targets.minDesktop, minHeight: Targets.minDesktop),
+            child: IconButton.ghost(
+              icon: Icon(icon, size: touch ? size + 3 : size, color: color),
+              size: touch ? ButtonSize.normal : ButtonSize.small,
+              density: touch ? ButtonDensity.icon : ButtonDensity.iconDense,
+              onPressed: onPressed,
+            ),
           ),
         ),
       ),
@@ -496,7 +559,7 @@ class Pill extends StatelessWidget {
         overflow: TextOverflow.ellipsis,
         style: TextStyle(
           color: StatusColors.text(c, theme.brightness),
-          fontSize: 11,
+          fontSize: TypeScale.chip,
           fontWeight: FontWeight.w500,
           height: 1.4,
         ),
@@ -522,7 +585,10 @@ class KeyHint extends StatelessWidget {
         borderRadius: BorderRadius.circular(theme.radiusXs + 1),
         border: Border.all(color: theme.colorScheme.border),
       ),
-      child: Text(label, style: TextStyle(fontSize: 11, color: theme.colorScheme.mutedForeground)),
+      child: Text(
+        label,
+        style: TextStyle(fontSize: TypeScale.chip, color: theme.colorScheme.mutedForeground),
+      ),
     );
   }
 }
@@ -549,7 +615,7 @@ class SectionLabel extends StatelessWidget {
                 label,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.mutedForeground),
+                style: TextStyle(fontSize: TypeScale.caption, fontWeight: FontWeight.w600, color: cs.mutedForeground),
               ),
             ),
             ?trailing,
@@ -618,7 +684,10 @@ class PageSection extends StatelessWidget {
                 Expanded(
                   child: Semantics(
                     header: true,
-                    child: Text(title, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600)),
+                    child: Text(
+                      title,
+                      style: const TextStyle(fontSize: TypeScale.body, fontWeight: FontWeight.w600),
+                    ),
                   ),
                 ),
                 ?trailing,
@@ -631,6 +700,126 @@ class PageSection extends StatelessWidget {
         const SizedBox(height: Space.sm),
         child,
       ],
+    );
+  }
+}
+
+/// What a [PressableRow] is doing, for its builder to draw.
+class PressableState {
+  const PressableState({required this.hovered, required this.focused, required this.pressed});
+  final bool hovered;
+  final bool focused;
+  final bool pressed;
+
+  /// Hovered or held down: the moment to light the row.
+  bool get highlight => hovered || pressed;
+}
+
+/// A row that acts as a button: a list entry, a tile, a link to a page.
+///
+/// It takes keyboard focus and shows it with a [Targets.focusRingWidth]
+/// ring in `colorScheme.ring`, acts on Enter, Numpad Enter and Space as
+/// well as a tap, shows the click cursor, and is one button to a screen
+/// reader, named by [label]. [builder] draws the row and is told whether it
+/// is hovered, focused or pressed.
+class PressableRow extends StatefulWidget {
+  const PressableRow({
+    super.key,
+    required this.label,
+    required this.onPressed,
+    required this.builder,
+    this.selected,
+    this.onSecondaryTapUp,
+    this.onLongPress,
+    this.borderRadius,
+    this.focusNode,
+    this.autofocus = false,
+  });
+
+  /// The row's name for screen readers; the row's own text is not read.
+  final String label;
+
+  /// Null disables the row.
+  final VoidCallback? onPressed;
+  final Widget Function(BuildContext context, PressableState state) builder;
+
+  /// Whether the row is the current choice, for screen readers.
+  final bool? selected;
+  final GestureTapUpCallback? onSecondaryTapUp;
+  final VoidCallback? onLongPress;
+
+  /// Rounds the focus ring; defaults to the theme's medium radius.
+  final BorderRadius? borderRadius;
+  final FocusNode? focusNode;
+  final bool autofocus;
+
+  @override
+  State<PressableRow> createState() => _PressableRowState();
+}
+
+class _PressableRowState extends State<PressableRow> {
+  bool _hovered = false;
+  bool _focused = false;
+  bool _pressed = false;
+
+  static const _keys = <ShortcutActivator, Intent>{
+    SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+    SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+  };
+
+  void _press(bool down) {
+    if (_pressed != down) setState(() => _pressed = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final onPressed = widget.onPressed;
+    final enabled = onPressed != null;
+    final state = PressableState(hovered: _hovered && enabled, focused: _focused, pressed: _pressed);
+    return Semantics(
+      container: true,
+      button: true,
+      enabled: enabled,
+      selected: widget.selected,
+      label: widget.label,
+      child: FocusableActionDetector(
+        enabled: enabled,
+        focusNode: widget.focusNode,
+        autofocus: widget.autofocus,
+        mouseCursor: enabled ? SystemMouseCursors.click : MouseCursor.defer,
+        shortcuts: _keys,
+        onShowHoverHighlight: (v) => setState(() => _hovered = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              onPressed?.call();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onPressed,
+          onTapDown: enabled ? (_) => _press(true) : null,
+          onTapUp: enabled ? (_) => _press(false) : null,
+          onTapCancel: enabled ? () => _press(false) : null,
+          onSecondaryTapUp: widget.onSecondaryTapUp,
+          onLongPress: widget.onLongPress,
+          child: ExcludeSemantics(
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                borderRadius: widget.borderRadius ?? BorderRadius.circular(theme.radiusMd),
+                border: _focused ? Border.all(color: theme.colorScheme.ring, width: Targets.focusRingWidth) : null,
+              ),
+              child: widget.builder(context, state),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -59,7 +59,7 @@ class _StatTileState extends State<StatTile> {
       padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm + 2),
       decoration: BoxDecoration(
         color: _hovered && onTap != null ? cs.muted : cs.card,
-        border: Border.all(color: _focused ? cs.ring : cs.border, width: _focused ? 1.5 : 1),
+        border: Border.all(color: _focused ? cs.ring : cs.border, width: _focused ? Targets.focusRingWidth : 1),
         borderRadius: BorderRadius.circular(theme.radiusLg),
       ),
       child: Column(

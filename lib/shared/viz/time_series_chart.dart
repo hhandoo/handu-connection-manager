@@ -331,7 +331,10 @@ class _TimeSeriesChartState extends State<TimeSeriesChart> {
             ],
             DecoratedBox(
               decoration: BoxDecoration(
-                border: Border.all(color: _focused ? theme.colorScheme.ring : const Color(0x00000000), width: 1.5),
+                border: Border.all(
+                  color: _focused ? theme.colorScheme.ring : const Color(0x00000000),
+                  width: Targets.focusRingWidth,
+                ),
                 borderRadius: BorderRadius.circular(theme.radiusMd),
               ),
               child: SizedBox(height: widget.height, child: plot),
