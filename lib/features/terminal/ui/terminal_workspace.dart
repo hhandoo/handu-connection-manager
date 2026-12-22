@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 import 'package:xterm2/xterm.dart' hide CursorStyle, TerminalThemes;
 
@@ -81,10 +82,27 @@ class TerminalWorkspace extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(workspaceProvider);
     if (state.tabs.isEmpty) {
-      return const EmptyState(
+      return EmptyState(
         icon: LucideIcons.squareTerminal,
         title: 'No open terminals',
         message: 'Connect to a saved server or use quick connect to open a terminal.',
+        action: Wrap(
+          alignment: WrapAlignment.center,
+          spacing: Space.sm,
+          runSpacing: Space.sm,
+          children: [
+            PrimaryButton(
+              leading: const Icon(LucideIcons.zap, size: 14),
+              onPressed: () => ref.read(commandDispatcherProvider).run(AppCommand.quickConnect),
+              child: Text(AppCommand.quickConnect.label),
+            ),
+            OutlineButton(
+              leading: const Icon(LucideIcons.server, size: 14),
+              onPressed: () => context.go('/connections'),
+              child: const Text('Open SSH connections'),
+            ),
+          ],
+        ),
       );
     }
     final index = state.tabs.indexWhere((t) => t.id == state.activeTabId).clamp(0, state.tabs.length - 1);
@@ -477,7 +495,7 @@ class _TerminalPaneState extends ConsumerState<TerminalPane> {
       if (live && settings.autocompleteMode != AutocompleteMode.off)
         MenuButton(
           leading: const Icon(LucideIcons.sparkles, size: 14),
-          trailing: shortcut('Ctrl+Space'),
+          trailing: shortcut(completionShortcutLabel()),
           onPressed: (_) => unawaited(_completion.open()),
           child: const Text('Suggest commands'),
         ),
@@ -971,33 +989,14 @@ class _FindBarState extends State<_FindBar> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    Widget toggle(String label, bool value, String tip, ValueChanged<bool> set) => Tooltip(
-      tooltip: (_) => TooltipContainer(child: Text(tip)),
-      child: Semantics(
-        button: true,
-        toggled: value,
-        label: tip,
-        excludeSemantics: true,
-        onTap: () {
-          set(!value);
-          _search();
-        },
-        child: GestureDetector(
-          onTap: () {
-            set(!value);
-            _search();
-          },
-          child: Container(
-            margin: const EdgeInsets.only(left: 2),
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-            decoration: BoxDecoration(
-              color: value ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
-              borderRadius: BorderRadius.circular(theme.radiusSm),
-            ),
-            child: Text(label, style: const TextStyle(fontSize: 12, fontFamily: monoFont)),
-          ),
-        ),
-      ),
+    Widget toggle(String label, bool value, String tip, ValueChanged<bool> set) => _FindToggle(
+      label: label,
+      value: value,
+      tooltip: tip,
+      onChanged: (v) {
+        set(v);
+        _search();
+      },
     );
     return Container(
       height: Layout.isTouch(context) ? 46 : 38,
@@ -1125,4 +1124,78 @@ List<MenuItem> serialMenuItems(BuildContext context, TerminalSession s) {
     ),
     const MenuDivider(),
   ];
+}
+
+/// A find option (Match case, Whole word, Regular expression): focusable,
+/// works with Enter and Space, shows a ring when focused, and marks the on
+/// state with a border as well as a tint so it does not rest on colour alone.
+class _FindToggle extends StatefulWidget {
+  const _FindToggle({required this.label, required this.value, required this.tooltip, required this.onChanged});
+  final String label;
+  final bool value;
+  final String tooltip;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  State<_FindToggle> createState() => _FindToggleState();
+}
+
+class _FindToggleState extends State<_FindToggle> {
+  bool _focused = false;
+
+  void _toggle() => widget.onChanged(!widget.value);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final on = widget.value;
+    final accent = AppTheme.accentText(context);
+    return Tooltip(
+      tooltip: (_) => TooltipContainer(child: Text(widget.tooltip)),
+      child: Semantics(
+        button: true,
+        toggled: on,
+        label: widget.tooltip,
+        excludeSemantics: true,
+        onTap: _toggle,
+        child: FocusableActionDetector(
+          mouseCursor: SystemMouseCursors.click,
+          onShowFocusHighlight: (v) => setState(() => _focused = v),
+          actions: {
+            ActivateIntent: CallbackAction<ActivateIntent>(
+              onInvoke: (_) {
+                _toggle();
+                return null;
+              },
+            ),
+          },
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: _toggle,
+            child: Container(
+              margin: const EdgeInsets.only(left: 2),
+              constraints: const BoxConstraints(minWidth: 24, minHeight: 24),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+              decoration: BoxDecoration(
+                color: on ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
+                borderRadius: BorderRadius.circular(theme.radiusSm),
+                border: _focused
+                    ? Border.all(color: theme.colorScheme.ring, width: 1.5)
+                    : Border.all(color: on ? accent : const Color(0x00000000)),
+              ),
+              child: Text(
+                widget.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontFamily: monoFont,
+                  color: on ? theme.colorScheme.foreground : theme.colorScheme.mutedForeground,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }

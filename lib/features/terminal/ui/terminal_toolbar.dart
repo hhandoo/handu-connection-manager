@@ -138,7 +138,7 @@ class TerminalToolbar extends ConsumerWidget {
           ],
           action(
             LucideIcons.plus,
-            s.splitBlockedReason ?? tip('New tab on this connection', keymap.labelFor(AppCommand.duplicateTab)),
+            s.splitBlockedReason ?? tip(AppCommand.duplicateTab.label, keymap.labelFor(AppCommand.duplicateTab)),
             s.canSplit ? () => dispatcher.run(AppCommand.duplicateTab) : null,
           ),
           action(
@@ -198,7 +198,7 @@ class _LineToggle extends StatelessWidget {
             style: TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w600,
-              color: on ? theme.colorScheme.primary : theme.colorScheme.mutedForeground,
+              color: on ? AppTheme.accentText(context) : theme.colorScheme.mutedForeground,
             ),
           ),
         ),
