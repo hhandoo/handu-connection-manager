@@ -301,7 +301,10 @@ class LabeledField extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final error = this.error;
-    final hint = [if (error != null) 'Error: $error', ?help].join('. ');
+    // Joined into one hint; a part that already ends a sentence gets no second period.
+    final hint = [if (error != null) 'Error: $error', ?help]
+        .map((s) => s.trimRight())
+        .fold('', (a, b) => a.isEmpty ? b : (RegExp(r'[.!?…]$').hasMatch(a) ? '$a $b' : '$a. $b'));
     return Padding(
       padding: const EdgeInsets.only(bottom: Space.md),
       child: Column(
