@@ -7,6 +7,32 @@ and the app shows them in Settings → About → What's new.
 Add a `## <next version>` section before merging to `main`; leave out
 screenshots, the app does not show them.
 
+## 0.4.3
+
+### Easier to use with a keyboard, a screen reader or large text
+
+- The focus ring on buttons, fields and switches now stands out in every
+  accent color, in light and dark.
+- Group actions and terminal tab actions open from the keyboard with
+  Shift+F10 or the Menu key.
+- Tables show when they have focus and mark the selected row with a bar.
+  Selected files keep readable dates and permissions.
+- The phone's bottom navigation and the Local/Server switch in the file
+  browser can be used with a keyboard.
+- Quick connect's fields keep their names for screen readers after you type.
+  Messages about a page that could not load are read out.
+- With large text, page headers, buttons and rows wrap or grow instead of
+  being cut off, including the connection details, the overview, the SFTP
+  connections list, the About page and checkbox labels on phones.
+- Two status colors and the favorite star are easier to see in light mode.
+
+### Fixes
+
+- If only the SFTP connections cannot be read, the overview still shows
+  your SSH connections, and the SFTP section offers Retry on its own.
+- On a narrow window, the connections page shows a group chooser while a
+  connection is open.
+
 ## 0.4.2
 
 ### A new logo
