@@ -180,9 +180,11 @@ void main() {
       await wait(const Duration(milliseconds: 300));
 
       // The monitor's live view covers 15 minutes, and it only reads while
-      // it is open: let it fill most of that.
+      // it is open: let it fill most of that. SHOTS_QUICK=1 waits 20 s
+      // instead, for checking a design change (the chart is then short).
       go('/monitor?server=live');
-      await wait(const Duration(minutes: 12, seconds: 30));
+      final quick = Platform.environment['SHOTS_QUICK'] == '1';
+      await wait(quick ? const Duration(seconds: 20) : const Duration(minutes: 12, seconds: 30));
       await shot('server-monitor');
 
       // Files: local on the left, the server on the right.
