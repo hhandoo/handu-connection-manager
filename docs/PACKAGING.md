@@ -20,6 +20,13 @@ with `MAX_GLIBC=2.35`: `tool/package_linux.sh` then stops, naming the
 libraries, if the build would need a newer glibc. Set `MAX_GLIBC` the same
 way for your own builds. Arch users can use the `.AppImage` or `.tar.gz`.
 
+Every `.AppImage` starts with the AppImage runtime, which contains libfuse
+(LGPL-2.1). Whoever publishes an `.AppImage` also publishes the runtime's
+source: `tool/appimage_runtime_source.sh dist` writes it as
+`handu-link-<version>-appimage-runtime-source.tar.gz`, and the release does
+this on its own. Keep the pins in that script in step with
+`tool/fetch_appimage_tools.sh` (a test checks). See [COMPLIANCE.md](COMPLIANCE.md).
+
 The version comes from `pubspec.yaml`. Set `DEB_MAINTAINER="Name <email>"`
 to change the maintainer shown in the `.deb`.
 

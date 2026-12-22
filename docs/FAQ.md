@@ -8,7 +8,9 @@ Yes. There is no paid version, no account and no subscription.
 **Does it send my data anywhere?**
 No. There is no server of ours to send it to. The app connects only to the
 servers you tell it to, and to GitHub once a day to check for a new version
-(Settings → About turns that off). [NETWORK_OPERATIONS.md](NETWORK_OPERATIONS.md)
+(Settings → About turns that off). That check sends nothing about you, though
+GitHub sees your IP address, as with any web request. [PRIVACY.md](../PRIVACY.md)
+says what the app stores and for how long. [NETWORK_OPERATIONS.md](NETWORK_OPERATIONS.md)
 lists every network call in the code.
 
 **Where are my passwords stored?**
@@ -44,8 +46,8 @@ unencrypted.
 
 **Does it remember the commands I type?**
 Not unless you ask. Command history is off by default; when you turn it on
-for a server, commands are kept encrypted on this device, never in backups,
-and never from password prompts, full-screen programs, Telnet or serial
+for a server, commands are kept encrypted on this device, never in the
+backups or exports you make, and never from password prompts, full-screen programs, Telnet or serial
 lines. See [Command history](USER_GUIDE.md#command-history).
 
 **Does the server monitor need an agent on the server?**
@@ -226,4 +228,5 @@ and install it over the old one. Your data is kept.
 
 [Open an issue](https://github.com/hhandoo/handu-link/issues/new/choose).
 Settings → Diagnostics has a report with secrets removed that you can paste
-into it. For a security problem, follow [SECURITY.md](../SECURITY.md) instead.
+into it. It still contains host names, user names, connection names and file
+paths, so read it first and replace anything you don't want to be public. For a security problem, follow [SECURITY.md](../SECURITY.md) instead.

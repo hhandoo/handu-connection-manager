@@ -32,6 +32,13 @@ no scalable icon, and Android 13's themed (monochrome) icons fall back to
 the full-colour icon. A designer's SVG or 1024 px master would fill all
 three.
 
+**Provenance (to be completed by the owner).** The repository does not record
+who made the crest, with what tool, or on what terms, so it is covered by
+nothing more than the repository's Apache-2.0 licence on its face. Record the
+creator or tool, the date, and the licence or assignment here, and keep the
+agreement or invoice outside the repository. See
+[COMPLIANCE.md](COMPLIANCE.md).
+
 After the first release, do not change:
 
 - `secretNamespace` in `app_identity.dart`: saved passwords and keys would no

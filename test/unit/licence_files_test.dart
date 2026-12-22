@@ -157,9 +157,17 @@ void main() {
       'SQLite',
       'Microsoft Visual C++',
       'Android',
+      'email_validator',
+      'phonecodes',
+      'AppImage runtime',
     ]) {
       expect(components, contains(name));
     }
+    // LGPL-2.1: the AppImage runtime's libfuse comes with its licence and a
+    // pointer to the source published with each release.
+    expect(text, contains('GNU LESSER GENERAL PUBLIC LICENSE'));
+    expect(text, contains('appimage-runtime-source.tar.gz'));
+    expect(text, contains('No Dart package is under the GPL, LGPL or AGPL.'));
     expect(text, contains('SIL OPEN FONT LICENSE Version 1.1'));
     expect(text, contains('Will Glozer'));
     // MPL-2.0 section 3.2(a): say where the source of the dbus package is.
@@ -175,5 +183,26 @@ void main() {
       _read('macos/Runner/Configs/AppInfo.xcconfig'),
       contains('PRODUCT_COPYRIGHT = Copyright © 2026 Harsh Handoo\n'),
     );
+  });
+
+  test('the app shows the Part 2 texts and the NOTICE file, also where no notices file is shipped', () {
+    final app = _read('assets/licenses/other_components.txt');
+    expect(_read('pubspec.yaml'), contains('    - assets/licenses/other_components.txt'));
+    expect(app, startsWith('handuLINK NOTICE file\n\nhanduLINK\nCopyright 2026 Harsh Handoo\n'));
+    for (final name in ['Android libraries', 'scrypt', 'SQLite', 'AppImage runtime', 'email_validator', 'phonecodes']) {
+      expect(app, contains(name));
+    }
+    // The fonts have files of their own; not twice.
+    expect(app, isNot(contains('IBM Plex Sans and IBM Plex Mono fonts')));
+  });
+
+  test('the AppImage runtime pins agree across its scripts', () {
+    final fetch = _read('tool/fetch_appimage_tools.sh');
+    final source = _read('tool/appimage_runtime_source.sh');
+    final commit = RegExp(r'runtime_commit=([0-9a-f]{40})').firstMatch(source)!.group(1)!;
+    expect(fetch, contains('type2-runtime/releases/download/20251108/'));
+    expect(fetch, contains('(commit ${commit.substring(0, 7)})'));
+    expect(source, contains('runtime_release=20251108'));
+    expect(_read('THIRD_PARTY_NOTICES.txt'), contains(commit));
   });
 }

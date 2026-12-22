@@ -99,8 +99,9 @@ Then run `handu_link` from the extracted folder.
 
 - **A keyring** for saving passwords and keys: GNOME Keyring, KWallet or
   KeePassXC (any Secret Service provider). Most desktops have one. Without
-  one the app shows a message at start-up instead of opening: it never falls
-  back to keeping passwords or keys in a plain file.
+  one the app still opens, but it cannot save passwords, keys or passphrases
+  (you type them when asked, or use the SSH agent), and command history stays
+  off. It never falls back to keeping them in a plain file.
 - **glibc 2.35 or newer** (Ubuntu 22.04, Debian 12, Fedora 36 and later).
   The packages are built on Ubuntu 22.04, and the build stops if anything
   would need a newer glibc. They are install-tested on Ubuntu 22.04 and

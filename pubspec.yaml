@@ -94,8 +94,8 @@ flutter:
     - assets/branding/logo.png
 
   # The interface typefaces: IBM Plex Sans and IBM Plex Mono (SIL OFL 1.1),
-  # converted to TTF from IBM's own @ibm/plex-sans 2.0.0 and @ibm/plex-mono
-  # 2.5.0 packages. Only the weights the app uses are bundled.
+  # IBM's own TrueType files from IBM Plex release v6.4.0, unmodified. Only
+  # the weights the app uses are bundled.
   fonts:
     - family: IBMPlexSans
       fonts:
@@ -122,7 +122,10 @@ flutter:
   # Flutter collects only each package's root LICENSE, which misses these:
   # IBM Plex is bundled by the app itself (fonts above), Geist and the icon
   # fonts come with shadcn_flutter, Material Icons with Flutter
-  # (uses-material-design above).
+  # (uses-material-design above). other_components.txt carries the rest of
+  # THIRD_PARTY_NOTICES.txt Part 2 and the NOTICE file, so the Android app,
+  # which has no notices file beside it, shows them too; it is written by
+  # tool/third_party_notices.py.
   licenses:
     - assets/licenses/ibm_plex.txt
     - assets/licenses/geist.txt
@@ -130,6 +133,7 @@ flutter:
     - assets/licenses/bootstrap_icons.txt
     - assets/licenses/radix_icons.txt
     - assets/licenses/material_icons.txt
+    - assets/licenses/other_components.txt
 
   # To add assets to your application, add an assets section, like this:
   # assets:

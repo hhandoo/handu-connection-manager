@@ -140,6 +140,7 @@ jobs:
           tool/fetch_appimage_tools.sh "$RUNNER_TEMP/appimage"
           export APPIMAGETOOL="$RUNNER_TEMP/appimage/appimagetool" APPIMAGE_RUNTIME="$RUNNER_TEMP/appimage/runtime"
           tool/package_linux.sh 2>&1 | tee logs/package-linux.log
+          tool/appimage_runtime_source.sh dist 2>&1 | tee -a logs/package-linux.log
           ls -l dist | tee -a logs/package-linux.log
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
