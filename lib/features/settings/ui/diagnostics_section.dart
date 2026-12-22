@@ -235,7 +235,10 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
                     IconAction(
                       icon: LucideIcons.copy,
                       tooltip: 'Copy log file path',
-                      onPressed: () => Clipboard.setData(ClipboardData(text: file.path)),
+                      onPressed: () async {
+                        await Clipboard.setData(ClipboardData(text: file.path));
+                        if (context.mounted) showSuccess(context, 'Log file path copied');
+                      },
                     ),
                   ],
                 ),

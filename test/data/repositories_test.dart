@@ -282,7 +282,7 @@ void main() {
       // keys and certificates.
       final s = await backup(other).import(text, importKnownHosts: true);
       expect(s.endpoints, 1);
-      expect(s.toString(), endsWith(', 1 endpoints'));
+      expect(s.toString(), endsWith(', 1 endpoint'));
       expect(s.warnings, contains(contains('"Telnet box": telnet-from-the-future endpoints are not supported')));
       final e1 = (await other.endpoints.getById('e1'))!;
       expect((e1.groupId, e1.http.pinnedCertificate, e1.uri.path), ('g1', 'cd' * 32, '/api/health'));

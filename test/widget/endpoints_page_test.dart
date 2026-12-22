@@ -160,7 +160,7 @@ void main() {
     // Delete asks first.
     await tester.tap(find.byType(MenuIconButton).last);
     await settle(tester);
-    await tester.tap(find.text('Delete').last);
+    await tester.tap(find.text('Delete…').last);
     await settle(tester);
     expect(find.text('Delete "NAS"?'), findsOneWidget);
     expect(find.textContaining('the certificate you trusted for it'), findsOneWidget);

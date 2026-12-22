@@ -3,6 +3,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/layout.dart';
@@ -96,7 +97,7 @@ class _CompareViewState extends ConsumerState<CompareView> {
     for (final e in chosen) {
       final async = ref.watch(compareHistoryProvider((e.key, _range)));
       loading |= async.isLoading && !async.hasValue;
-      if (async.hasError) errors.add('${names[e.key]}: ${async.error}');
+      if (async.hasError) errors.add('${names[e.key]}: ${AppException.from(async.error!).message}');
       final data = MetricSeries.history(async.value ?? const [], start: start, end: _end);
       series.add(ChartSeries(name: names[e.key]!, points: _metric.of(data), slot: e.value));
     }
@@ -228,7 +229,8 @@ class _CompareViewState extends ConsumerState<CompareView> {
               binary: rate,
               height: 280,
               maxGap: MetricSeries.history(const [], start: start, end: _end).maxGap,
-              semanticLabel: '${_metric.title} of ${chosen.length} servers over ${_range.label}',
+              semanticLabel:
+                  '${_metric.title} of ${chosen.length} ${chosen.length == 1 ? 'server' : 'servers'} over ${_range.label}',
               emptyLabel: 'No saved figures for this period',
             ),
           ),

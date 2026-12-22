@@ -370,6 +370,26 @@ void main() {
     await finish(tester, env);
   });
 
+  testApp('the time range is one choice of several, and the chosen one is marked', (tester) async {
+    final env = await pumpApp(
+      tester,
+      location: '/monitor?server=web',
+      settings: watching,
+      before: _servers,
+      overrides: [monitorSourceProvider.overrideWithValue(_Source())],
+    );
+    await readings(tester, 2);
+    Toggle range(String label) => tester.widget<Toggle>(find.widgetWithText(Toggle, label));
+    expect(find.byType(SecondaryButton), findsNothing, reason: 'no do-nothing button marks the choice');
+    expect(range('Live').value, isTrue);
+    expect(range('1 hour').value, isFalse);
+    await tester.tap(find.widgetWithText(Toggle, '1 hour'));
+    await settle(tester);
+    expect(range('Live').value, isFalse);
+    expect(range('1 hour').value, isTrue);
+    await finish(tester, env);
+  });
+
   testApp('exported figures are saved readable by this user only', (tester) async {
     final picker = SavingFilePicker.install(tester);
     final env = await pumpApp(

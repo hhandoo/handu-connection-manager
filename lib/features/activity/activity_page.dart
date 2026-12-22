@@ -5,6 +5,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/security/private_files.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
@@ -176,7 +177,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
         PageHeader(
           title: 'Activity',
           subtitle: recording
-              ? 'What was done from this computer. Kept here for $retention days; never sent anywhere.'
+              ? 'What was done from this computer. Kept here for $retention ${retention == 1 ? 'day' : 'days'}; never sent anywhere.'
               : 'Recording is turned off. Turn it on in Settings, under Backup and data.',
           actions: [
             OutlineButton(
@@ -189,7 +190,7 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.trash2, size: 14),
               onPressed: events.isEmpty && !filtered ? null : _clear,
-              child: const Text('Clear history'),
+              child: const Text('Clear history…'),
             ),
           ],
         ),
@@ -244,9 +245,16 @@ class _ActivityPageState extends ConsumerState<ActivityPage> {
         ),
         Expanded(
           child: switch (async) {
-            AsyncError(:final error) => Padding(
+            // Errors first: while Riverpod retries a failed read the state is
+            // also "loading", which would otherwise keep the skeleton up.
+            _ when async.hasError => Padding(
               padding: const EdgeInsets.all(Space.xl),
-              child: ErrorPanel(message: 'Could not read the activity history.', hint: '$error'),
+              // The cause goes through AppException, which redacts secrets.
+              child: ErrorPanel(
+                message: 'Could not read the activity history.',
+                hint: _cause(async.error!),
+                onRetry: () => ref.invalidate(activityEventsProvider(filter)),
+              ),
             ),
             _ when async.isLoading && events.isEmpty => const SkeletonList(),
             _ when events.isEmpty => EmptyState(
@@ -383,7 +391,10 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
       width: 560,
       actions: [
         OutlineButton(
-          onPressed: () => Clipboard.setData(ClipboardData(text: text)),
+          onPressed: () async {
+            await Clipboard.setData(ClipboardData(text: text));
+            if (ctx.mounted) showSuccess(ctx, 'Event details copied');
+          },
           leading: const Icon(LucideIcons.copy, size: 14),
           child: const Text('Copy'),
         ),
@@ -407,4 +418,10 @@ Future<void> showActivityDetails(BuildContext context, ActivityEvent e, {String?
       ),
     ),
   );
+}
+
+/// A failed read's cause, redacted, with its hint when there is one.
+String _cause(Object error) {
+  final e = AppException.from(error);
+  return e.hint == null ? e.message : '${e.message} ${e.hint}';
 }

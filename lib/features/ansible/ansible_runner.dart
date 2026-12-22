@@ -157,7 +157,7 @@ class AnsibleRunner {
         var retry = false;
         while (true) {
           passphrase ??= await ask(meta, retry: retry);
-          if (passphrase == null) throw AppException(FailureKind.cancelled, 'Passphrase entry was cancelled.');
+          if (passphrase == null) throw AppException(FailureKind.cancelled, 'Passphrase entry was canceled.');
           try {
             pairs = await SshKeyCodec.decodeInBackground(pem, passphrase: passphrase);
             break;

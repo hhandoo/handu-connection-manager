@@ -101,6 +101,7 @@ class ServerCard extends ConsumerWidget {
           PhasePill(state: s),
           MenuIconButton(
             size: 16,
+            tooltip: 'More actions for "${p.name}"',
             items: () => [
               MenuButton(
                 leading: const Icon(LucideIcons.chartLine, size: 14),

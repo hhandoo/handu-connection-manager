@@ -3,6 +3,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../domain/protocols/check_result.dart';
 import '../../../domain/protocols/protocol.dart';
@@ -44,9 +45,16 @@ class EndpointsPage extends ConsumerWidget {
     final anyRunning = endpoints.any((e) => running.contains(CheckKey.endpoint(e.id)));
 
     final body = switch (async) {
-      AsyncError(:final error) => Padding(
+      // Errors first: while Riverpod retries a failed read the state is also
+      // "loading", which would otherwise keep the skeleton up.
+      _ when async.hasError => Padding(
         padding: const EdgeInsets.all(Space.xl),
-        child: ErrorPanel(message: 'Could not read the endpoints.', hint: '$error'),
+        // The cause goes through AppException, which redacts secrets.
+        child: ErrorPanel(
+          message: 'Could not read the endpoints.',
+          hint: _cause(async.error!),
+          onRetry: () => ref.invalidate(endpointsProvider),
+        ),
       ),
       _ when async.isLoading && endpoints.isEmpty => const SkeletonList(),
       _ when endpoints.isEmpty => const EmptyState(
@@ -221,7 +229,7 @@ class _EndpointRow extends ConsumerWidget {
                     tooltip: 'Open "${e.name}" in the browser',
                     onPressed: () => openEndpoint(context, ref, e),
                   ),
-                MenuIconButton(items: () => endpointMenu(context, ref, e)),
+                MenuIconButton(tooltip: 'More actions for "${e.name}"', items: () => endpointMenu(context, ref, e)),
               ],
             ),
             Padding(
@@ -272,4 +280,10 @@ class _EndpointRow extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A failed read's cause, redacted, with its hint when there is one.
+String _cause(Object error) {
+  final e = AppException.from(error);
+  return e.hint == null ? e.message : '${e.message} ${e.hint}';
 }

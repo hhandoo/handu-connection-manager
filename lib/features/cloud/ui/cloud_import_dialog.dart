@@ -402,10 +402,13 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
               ),
             ),
           if (_optionsError case final problem?)
-            Text(problem, style: TextStyle(fontSize: 12, color: theme.colorScheme.destructive)),
+            Text(
+              problem,
+              style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.error, theme.brightness)),
+            ),
           const SizedBox(height: Space.xs),
           const Text(
-            'No password or key is copied from the cloud. Address changes are saved only for the rows you tick, '
+            'No password or key is copied from the cloud. Address changes are saved only for the rows you check, '
             'and nothing is ever deleted.',
           ).xSmall().muted(),
           _errorPanel(),
@@ -484,7 +487,10 @@ class _LoginHint extends StatelessWidget {
       IconAction(
         icon: LucideIcons.copy,
         tooltip: 'Copy the sign-in command',
-        onPressed: () => Clipboard.setData(ClipboardData(text: command.split('   ').first)),
+        onPressed: () async {
+          await Clipboard.setData(ClipboardData(text: command.split('   ').first));
+          if (context.mounted) showSuccess(context, 'Sign-in command copied');
+        },
       ),
     ],
   );

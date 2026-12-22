@@ -13,6 +13,7 @@ import '../../../shared/layout.dart';
 import '../../../shared/widgets/app_select.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
+import '../../../shared/widgets/skeleton.dart';
 import '../../terminal/workspace_controller.dart';
 import '../forwarding_service.dart';
 
@@ -21,7 +22,8 @@ class ForwardingPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final rules = ref.watch(forwardRulesProvider).value ?? const <PortForwardRule>[];
+    final async = ref.watch(forwardRulesProvider);
+    final rules = async.value ?? const <PortForwardRule>[];
     final profiles = ref.watch(connectionsProvider).value ?? const <ConnectionProfile>[];
     final service = ref.watch(forwardingServiceProvider);
     final byConnection = <String, List<PortForwardRule>>{};
@@ -51,7 +53,19 @@ class ForwardingPage extends ConsumerWidget {
           ],
         ),
         Expanded(
-          child: rules.isEmpty
+          // Errors first: a failed read must not look like "no rules yet".
+          child: async.hasError
+              ? Padding(
+                  padding: EdgeInsets.all(side),
+                  child: ErrorPanel(
+                    message: 'Could not read your forwarding rules.',
+                    hint: AppException.from(async.error!).message,
+                    onRetry: () => ref.invalidate(forwardRulesProvider),
+                  ),
+                )
+              : async.isLoading && rules.isEmpty
+              ? const SkeletonList()
+              : rules.isEmpty
               ? EmptyState(
                   icon: LucideIcons.arrowLeftRight,
                   title: 'No forwarding rules',
