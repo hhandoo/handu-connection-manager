@@ -13,6 +13,56 @@ class Space {
   static const xl = 24.0;
 }
 
+/// The type scale, in logical pixels. Use these instead of `fontSize:`
+/// literals; there is no 13 or 15.
+class TypeScale {
+  const TypeScale._();
+
+  /// Chips only: pills and key hints.
+  static const chip = 11.0;
+
+  /// Captions, section labels, meta lines, chart labels.
+  static const caption = 12.0;
+
+  /// Body text and rows.
+  static const body = 14.0;
+
+  /// Emphasis: a stat's value, a dialog's lead line.
+  static const emphasis = 16.0;
+
+  /// Page titles.
+  static const title = 18.0;
+
+  /// Rare display numbers.
+  static const display = 24.0;
+}
+
+/// Sizes of things a person points at or looks for.
+class Targets {
+  const Targets._();
+
+  /// The smallest pointer target on a desktop (WCAG 2.5.8).
+  static const minDesktop = 24.0;
+
+  /// The smallest touch target on a phone or tablet.
+  static const minTouch = 44.0;
+
+  /// Width of every focus ring, drawn in `colorScheme.ring`.
+  static const focusRingWidth = 2.0;
+}
+
+/// Motion that respects the platform's reduced-motion setting. Wrap every
+/// duration a shared widget animates with in [duration].
+class Motion {
+  const Motion._();
+
+  /// True when the person asked the platform for less motion.
+  static bool reduced(BuildContext context) => MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+
+  /// [d], or no time at all when motion is reduced.
+  static Duration duration(BuildContext context, Duration d) => reduced(context) ? Duration.zero : d;
+}
+
 /// Fixed chrome dimensions.
 class Chrome {
   const Chrome._();
@@ -80,6 +130,51 @@ class Crest {
   static const ink = Color(0xFF1A1405);
 }
 
+/// The shades of one accent: its [fill] for buttons and selection markers,
+/// and the shades that read as text, an icon or a focus ring on the page's
+/// surfaces, at least 4.5:1 on the page, a card, a popover and a muted row.
+class AccentShades {
+  const AccentShades({required this.fill, required this.onLight, required this.onDark});
+  final Color fill;
+  final Color onLight;
+  final Color onDark;
+
+  Color on(Brightness brightness) => brightness == Brightness.dark ? onDark : onLight;
+
+  /// The stored accent is kept as it is; only how it is drawn changes.
+  /// Neutral has none: it uses the zinc theme's own primary.
+  static AccentShades? of(AccentColor accent) => switch (accent) {
+    AccentColor.gold => const AccentShades(fill: Crest.gold, onLight: Crest.goldOnLight, onDark: Crest.goldOnDark),
+    AccentColor.blue => const AccentShades(
+      fill: Color(0xFF3B82F6),
+      onLight: Color(0xFF0B5EE7),
+      onDark: Color(0xFF4C8DF7),
+    ),
+    // White on #8B5CF6 is 4.23:1; the deeper violet takes white at 5.7:1.
+    AccentColor.violet => const AccentShades(
+      fill: Color(0xFF7C3AED),
+      onLight: Color(0xFF763FF4),
+      onDark: Color(0xFF9E77F7),
+    ),
+    AccentColor.emerald => const AccentShades(
+      fill: Color(0xFF10B981),
+      onLight: Color(0xFF0A7753),
+      onDark: Color(0xFF10B981),
+    ),
+    AccentColor.amber => const AccentShades(
+      fill: Color(0xFFF59E0B),
+      onLight: Color(0xFF8F5C06),
+      onDark: Color(0xFFF59E0B),
+    ),
+    AccentColor.rose => const AccentShades(
+      fill: Color(0xFFF43F5E),
+      onLight: Color(0xFFD00C2E),
+      onDark: Color(0xFFF55570),
+    ),
+    AccentColor.neutral => null,
+  };
+}
+
 /// Monospace font for UI text (fingerprints, paths, addresses, host names):
 /// IBM Plex Mono, bundled by the app (pubspec.yaml). The terminal uses the
 /// font chosen in Settings instead.
@@ -96,8 +191,7 @@ class AppTheme {
   static ThemeData build(AppSettings settings, Brightness brightness) {
     final dark = brightness == Brightness.dark;
     final base = dark ? ColorSchemes.darkZinc : ColorSchemes.lightZinc;
-    final neutralAccent = settings.accent == AccentColor.neutral;
-    final accent = Color(settings.accent.argb);
+    final shades = AccentShades.of(settings.accent);
     final scheme = base.copyWith(
       background: () => dark ? const Color(0xFF121214) : const Color(0xFFF7F7F8),
       foreground: () => dark ? const Color(0xFFECECEE) : const Color(0xFF18181B),
@@ -112,9 +206,11 @@ class AppTheme {
       input: () => dark ? const Color(0xFF33333A) : const Color(0xFFD4D4D9),
       destructive: () => const Color(0xFFD92D20),
       destructiveForeground: () => const Color(0xFFFFFFFF),
-      primary: neutralAccent ? null : () => accent,
-      primaryForeground: neutralAccent ? null : () => onAccent(accent),
-      ring: () => accent,
+      primary: shades == null ? null : () => shades.fill,
+      primaryForeground: shades == null ? null : () => onAccent(shades.fill),
+      // Opaque and in the accent's text shade, so a focus ring reaches 3:1
+      // against every surface in both modes; neutral uses its primary.
+      ring: () => shades?.on(brightness) ?? base.primary,
     );
     return ThemeData(
       colorScheme: scheme,
@@ -129,17 +225,32 @@ class AppTheme {
     );
   }
 
-  /// Text on an [accent] fill: near-black on the light accents (gold, amber,
-  /// emerald), white on the dark ones, whichever is the more legible.
-  static Color onAccent(Color accent) => accent.computeLuminance() > 0.2 ? Crest.ink : const Color(0xFFFFFFFF);
+  /// Text on an [accent] fill: near-black ([Crest.ink]) or white, whichever
+  /// has the higher contrast with it.
+  static Color onAccent(Color accent) {
+    const white = Color(0xFFFFFFFF);
+    return contrast(Crest.ink, accent) >= contrast(white, accent) ? Crest.ink : white;
+  }
 
-  /// The accent as text or an icon on the page's surfaces, legible in both
-  /// modes: the gold's own shades, or the accent itself.
-  static Color accentText(BuildContext context) {
-    final theme = Theme.of(context);
-    final primary = theme.colorScheme.primary;
-    if (primary == Crest.gold) return theme.brightness == Brightness.dark ? Crest.goldOnDark : Crest.goldOnLight;
-    return primary;
+  /// The accent as text or an icon on the page's surfaces, at least 4.5:1 in
+  /// both modes. It is the same shade as the focus ring.
+  static Color accentText(BuildContext context) => Theme.of(context).colorScheme.ring;
+
+  /// The destructive red as text: the fill (`colorScheme.destructive`) is
+  /// below 4.5:1 on the dark surfaces. Keep the fill for buttons, borders
+  /// and icons.
+  static Color destructiveText(BuildContext context) =>
+      StatusColors.text(StatusColors.error, Theme.of(context).brightness);
+
+  /// The outline of a text field or a select: at least 3:1 against the page,
+  /// a card and a popover. `colorScheme.border` stays for dividers.
+  static Color fieldBorder(Brightness brightness) =>
+      brightness == Brightness.dark ? const Color(0xFF6B6B74) : const Color(0xFF85858D);
+
+  /// WCAG 2 contrast ratio of two opaque colours.
+  static double contrast(Color a, Color b) {
+    final (x, y) = (a.computeLuminance(), b.computeLuminance());
+    return (x > y ? x + 0.05 : y + 0.05) / (x > y ? y + 0.05 : x + 0.05);
   }
 
   static Color environmentColor(String env) => switch (env) {
@@ -149,4 +260,45 @@ class AppTheme {
     'testing' => StatusColors.testing,
     _ => StatusColors.offline,
   };
+}
+
+/// The component themes the app's colour scheme alone cannot express:
+///
+/// * focus rings: shadcn draws its focus outline in `ring` at half opacity,
+///   below 3:1 on every surface; here it is opaque and [Targets.focusRingWidth]
+///   wide;
+/// * text field and select outlines in [AppTheme.fieldBorder], at least 3:1.
+///
+/// Placed above every page (the shell and each dialog go through `MenuHost`,
+/// which adds it), and best also at the app's root.
+class AppComponentThemes extends StatelessWidget {
+  const AppComponentThemes({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final field = AppTheme.fieldBorder(theme.brightness);
+    return ComponentTheme<FocusOutlineTheme>(
+      data: FocusOutlineTheme(
+        border: Border.all(color: theme.colorScheme.ring, width: Targets.focusRingWidth),
+      ),
+      child: ComponentTheme<TextFieldTheme>(
+        data: TextFieldTheme(
+          border: Border.all(color: field, strokeAlign: BorderSide.strokeAlignCenter),
+        ),
+        child: ComponentTheme<SelectTheme>(
+          data: SelectTheme(decoration: (context, states, value) => _selectOutline(states, value, field)),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  static Decoration _selectOutline(Set<WidgetState> states, Decoration value, Color field) {
+    if (states.contains(WidgetState.disabled) || value is! BoxDecoration || value.border == null) return value;
+    return value.copyWith(
+      border: Border.all(color: field, strokeAlign: BorderSide.strokeAlignCenter),
+    );
+  }
 }

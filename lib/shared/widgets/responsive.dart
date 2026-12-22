@@ -196,12 +196,16 @@ class MenuHostState extends State<MenuHost> {
     return found;
   }
 
+  // Every page and dialog passes through a host, so this is also where the
+  // app's component themes (opaque focus rings, field outlines) are added.
   @override
-  Widget build(BuildContext context) => PlatformInfo.isAndroid
-      // Menus go to the outermost host they can see. Without the boundary,
-      // those of a dialog would open behind it, on the page.
-      ? Data<DrawerLayerData>.boundary(
-          child: DrawerOverlay(key: _overlay, child: widget.child),
-        )
-      : widget.child;
+  Widget build(BuildContext context) => AppComponentThemes(
+    child: PlatformInfo.isAndroid
+        // Menus go to the outermost host they can see. Without the boundary,
+        // those of a dialog would open behind it, on the page.
+        ? Data<DrawerLayerData>.boundary(
+            child: DrawerOverlay(key: _overlay, child: widget.child),
+          )
+        : widget.child,
+  );
 }
