@@ -152,7 +152,7 @@ class DialogSshInteraction implements SshInteraction {
     };
   }
 
-  static String _storeName() => 'the system keychain';
+  static String _storeName() => 'the system credential store';
 }
 
 class _AgentUseDialog extends StatelessWidget {

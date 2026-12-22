@@ -5,6 +5,7 @@ import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/providers.dart';
 import '../../app/theme/app_theme.dart';
+import '../../core/errors/app_exception.dart';
 import '../../core/platform/platform_info.dart';
 import '../../core/utilities/format.dart';
 import '../../domain/entities/entities.dart';
@@ -60,17 +61,37 @@ class DashboardPage extends ConsumerWidget {
       });
     final sftpList = recentSftp.isEmpty ? (sftpServers.toList()..sort((a, b) => a.name.compareTo(b.name))) : recentSftp;
 
+    // A failed read is not an empty list: the welcome page would invite
+    // someone with saved servers to create them again.
+    final readError = connectionsRead.error ?? sftpRead.error;
+    if (readError != null) {
+      return Padding(
+        padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
+        child: Align(
+          alignment: Alignment.topCenter,
+          child: ErrorPanel(
+            message: 'Could not read your saved connections.',
+            hint: AppException.from(readError).message,
+            onRetry: () {
+              ref.invalidate(connectionsProvider);
+              ref.invalidate(sftpProfilesProvider);
+            },
+          ),
+        ),
+      );
+    }
+
     if (connections.isEmpty && sftpServers.isEmpty) {
       // Nothing until both lists are read: the welcome page would otherwise
       // flash up for everyone as the app opens.
-      bool read(AsyncValue<Object?> v) => v.hasValue || v.hasError;
-      if (!read(connectionsRead) || !read(sftpRead)) return const SizedBox.shrink();
+      if (!connectionsRead.hasValue || !sftpRead.hasValue) return const SizedBox.shrink();
       return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
     }
 
+    // A finger needs a full-size target; a pointer gets the compact one.
     Widget viewAll(String route) => GhostButton(
-      size: ButtonSize.small,
-      density: ButtonDensity.dense,
+      size: Layout.isTouch(context) ? ButtonSize.normal : ButtonSize.small,
+      density: Layout.isTouch(context) ? ButtonDensity.normal : ButtonDensity.dense,
       onPressed: () => context.go(route),
       child: const Text('View all'),
     );
@@ -478,7 +499,8 @@ class _SftpLine extends ConsumerWidget {
                 Flexible(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium()),
                 if (server.favorite) ...[
                   const SizedBox(width: Space.xs),
-                  const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+                  // Muted, as on SSH rows: orange means the staging environment.
+                  Icon(LucideIcons.star, size: 11, color: cs.mutedForeground),
                 ],
                 const SizedBox(width: Space.sm),
                 Flexible(
