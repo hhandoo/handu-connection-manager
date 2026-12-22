@@ -66,7 +66,7 @@ String groupValueLabel(InheritableField field, GroupDefaults d, GroupValueLookup
     InheritableField.proxy => name(
       l.proxies,
       d.proxyId,
-      (p) => '${p.name} · ${p.address}',
+      (p) => '${p.name} (${p.address})',
       (p) => p.id == d.proxyId,
       'Missing proxy',
     ),

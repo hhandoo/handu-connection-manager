@@ -234,9 +234,13 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
         container: true,
         button: true,
         selected: widget.selected,
-        label:
-            '${p.name}, ${active ? 'Connected' : (failed ? 'Last attempt failed' : 'Not connected')}, '
-            '${p.displayAddress}',
+        label: [
+          p.name,
+          active ? 'Connected' : (failed ? 'Last attempt failed' : 'Not connected'),
+          p.displayAddress,
+          if (p.environment != EnvironmentTag.none) '${p.environment.label} environment',
+          if (p.favorite) 'Favorite',
+        ].join(', '),
         // Not shadcn's Clickable: its double tap needs two clicks within
         // 40 ms. The detector gives focus, Enter/Space and the menu keys.
         child: FocusableActionDetector(
@@ -272,8 +276,8 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
             onTap: widget.onTap ?? (touch ? open : null),
             onDoubleTap: touch ? null : () => connectProfile(context, ref, p),
             child: Container(
-              height: touch ? 58 : 44,
-              padding: const EdgeInsets.symmetric(horizontal: Space.md),
+              height: touch ? 58 : 48,
+              padding: const EdgeInsets.only(left: Space.xs, right: Space.md),
               decoration: BoxDecoration(
                 color: widget.selected ? cs.muted : (_hover || _focused ? cs.muted.withValues(alpha: 0.45) : null),
                 borderRadius: BorderRadius.circular(theme.radiusMd),
@@ -281,6 +285,11 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
               ),
               child: Row(
                 children: [
+                  // The environment, on the leading edge; the row's label says it in words.
+                  ExcludeSemantics(
+                    child: EnvironmentRail(environment: p.environment, height: touch ? 40 : 32),
+                  ),
+                  const SizedBox(width: Space.sm + 2),
                   ExcludeSemantics(child: StatusDot(color: healthColor, size: 7)),
                   const SizedBox(width: Space.md),
                   Expanded(
@@ -293,13 +302,23 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                             builder: (context, constraints) {
                               // The name comes first: show only the tags that leave it some room.
                               const tagWidth = 90.0, nameAndEnvironment = 230.0;
-                              final tags = ((constraints.maxWidth - nameAndEnvironment) ~/ (tagWidth + 4)).clamp(0, 3);
+                              final tags = ((constraints.maxWidth - nameAndEnvironment) ~/ (tagWidth + Space.sm)).clamp(
+                                0,
+                                3,
+                              );
                               return Row(
                                 children: [
-                                  Flexible(child: Text(p.name, overflow: TextOverflow.ellipsis).small().medium()),
+                                  Flexible(
+                                    child: Text(
+                                      p.name,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                                    ),
+                                  ),
                                   if (p.favorite) ...[
-                                    const SizedBox(width: 4),
-                                    const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+                                    const SizedBox(width: Space.xs),
+                                    Icon(LucideIcons.star, size: 12, color: cs.mutedForeground),
                                   ],
                                   if (p.environment != EnvironmentTag.none) ...[
                                     const SizedBox(width: Space.sm),
@@ -309,32 +328,51 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                                     ),
                                   ],
                                   for (final t in p.tags.take(tags)) ...[
-                                    const SizedBox(width: 4),
-                                    Pill(label: t, maxWidth: tagWidth),
+                                    const SizedBox(width: Space.sm),
+                                    _QuietTag(t, maxWidth: tagWidth),
                                   ],
                                 ],
                               );
                             },
                           ),
-                          Text(
-                            [
-                              p.displayAddress,
-                              if (widget.showGroup != null && widget.showGroup!.isNotEmpty) widget.showGroup!,
-                            ].join('  ·  '),
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(fontSize: 11.5, color: cs.mutedForeground, fontFamily: monoFont),
+                          const SizedBox(height: Space.xxs),
+                          Row(
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  p.displayAddress,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(fontSize: 12, color: cs.mutedForeground, fontFamily: monoFont),
+                                ),
+                              ),
+                              if (widget.showGroup case final group? when group.isNotEmpty) ...[
+                                const SizedBox(width: Space.md),
+                                Icon(LucideIcons.folder, size: 12, color: cs.mutedForeground),
+                                const SizedBox(width: Space.xs),
+                                Flexible(
+                                  child: Text(
+                                    group,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontSize: 12, color: cs.mutedForeground),
+                                  ),
+                                ),
+                              ],
+                            ],
                           ),
                         ],
                       ),
                     ),
                   ),
                   const SizedBox(width: Space.sm),
-                  if (p.lastConnectedAt != null && !_hover) Text(formatRelative(p.lastConnectedAt!)).xSmall().muted(),
+                  if (p.lastConnectedAt != null && !_hover)
+                    Text(formatRelative(p.lastConnectedAt!), style: TextStyle(fontSize: 12, color: cs.mutedForeground)),
                   if (touch)
                     IconAction(
                       icon: LucideIcons.plug,
                       tooltip: 'Connect to ${p.name}',
-                      color: cs.primary,
+                      color: AppTheme.accentText(context),
                       onPressed: () => connectProfile(context, ref, p),
                     )
                   else if (_hover) ...[
@@ -364,6 +402,25 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
       ),
     );
   }
+}
+
+/// A tag beside a connection's name: quiet text, so that the environment
+/// pill stays the only coloured label in the row.
+class _QuietTag extends StatelessWidget {
+  const _QuietTag(this.tag, {required this.maxWidth});
+  final String tag;
+  final double maxWidth;
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxWidth: maxWidth),
+    child: Text(
+      '#$tag',
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(fontSize: 12, color: Theme.of(context).colorScheme.mutedForeground),
+    ),
+  );
 }
 
 class _ShowMenuIntent extends Intent {

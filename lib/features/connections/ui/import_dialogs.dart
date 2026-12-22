@@ -123,7 +123,7 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
                 .small(),
             if (r.warnings.isNotEmpty) ...[
               const SizedBox(height: Space.md),
-              const Text('Review these settings — they were not applied:').small().medium(),
+              const Text('These settings were not applied. Check them in each connection:').small().medium(),
               const SizedBox(height: Space.xs),
               for (final w in r.warnings)
                 Padding(padding: const EdgeInsets.only(bottom: 2), child: Text('• $w').xSmall().muted()),
@@ -142,33 +142,30 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
         GhostButton(onPressed: _choose, child: const Text('Choose another file…')),
         const Spacer(),
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        PrimaryButton(onPressed: _busy || selected == 0 ? null : _import, child: Text('Import $selected')),
+        PrimaryButton(
+          onPressed: _busy || selected == 0 ? null : _import,
+          child: Text('Import $selected ${selected == 1 ? 'host' : 'hosts'}'),
+        ),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.parsed.warnings.isNotEmpty)
-            Container(
-              margin: const EdgeInsets.only(bottom: Space.md),
-              padding: const EdgeInsets.all(Space.md),
-              decoration: BoxDecoration(
-                color: StatusColors.staging.withValues(alpha: 0.08),
-                border: Border.all(color: StatusColors.staging.withValues(alpha: 0.4)),
-                borderRadius: BorderRadius.circular(theme.radiusMd),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Text('File-level notes').small().medium(),
-                  for (final w in widget.parsed.warnings.take(12)) Text('• $w').xSmall().muted(),
-                  if (widget.parsed.warnings.length > 12)
-                    Text('…and ${widget.parsed.warnings.length - 12} more').xSmall().muted(),
-                ],
+            Padding(
+              padding: const EdgeInsets.only(bottom: Space.md),
+              child: NoticePanel(
+                tone: NoticeTone.warning,
+                message: 'Notes on the file',
+                hint: [
+                  for (final w in widget.parsed.warnings.take(12)) '• $w',
+                  if (widget.parsed.warnings.length > 12) '…and ${widget.parsed.warnings.length - 12} more',
+                ].join('\n'),
               ),
             ),
           if (widget.candidates.isEmpty)
             const Text(
-              'No concrete Host entries were found (wildcard-only patterns such as "Host *" are applied as defaults, not imported).',
+              'No host to import. Only named Host entries are imported; patterns such as "Host *" apply as '
+              'defaults to the others.',
             ).small()
           else
             Container(
@@ -203,25 +200,61 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
                                   title: Text(c.host.alias, overflow: TextOverflow.ellipsis).small().medium(),
                                   pills: [
                                     if (c.duplicateOf != null)
-                                      Pill(label: 'matches "${c.duplicateOf}"', color: StatusColors.staging),
+                                      Pill(label: 'Matches "${c.duplicateOf}"', color: StatusColors.warning),
                                   ],
                                 ),
+                                const SizedBox(height: Space.xxs),
                                 Text(
-                                  [
-                                    '${c.host.user ?? '(default user)'}@${c.host.effectiveHost}${c.host.port != null && c.host.port != 22 ? ':${c.host.port}' : ''}',
-                                    if (c.host.proxyJump != null) 'via ${c.host.proxyJump}',
-                                    if (c.host.identityFiles.isNotEmpty)
-                                      'key ${p.basename(c.host.identityFiles.first)}',
-                                    if (c.host.forwards.isNotEmpty) '${c.host.forwards.length} forward(s)',
-                                  ].join('  ·  '),
-                                  style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
+                                  '${c.host.user ?? '(default user)'}@${c.host.effectiveHost}${c.host.port != null && c.host.port != 22 ? ':${c.host.port}' : ''}',
+                                  style: TextStyle(
+                                    fontFamily: monoFont,
+                                    fontSize: 12,
+                                    color: theme.colorScheme.mutedForeground,
+                                  ),
                                 ),
+                                if (c.host.proxyJump != null ||
+                                    c.host.identityFiles.isNotEmpty ||
+                                    c.host.forwards.isNotEmpty)
+                                  Wrap(
+                                    spacing: Space.md,
+                                    children: [
+                                      if (c.host.proxyJump != null)
+                                        _Fact(label: 'Through', value: c.host.proxyJump!, mono: true),
+                                      if (c.host.identityFiles.isNotEmpty)
+                                        _Fact(label: 'Key', value: p.basename(c.host.identityFiles.first), mono: true),
+                                      if (c.host.forwards.isNotEmpty)
+                                        _Fact(
+                                          label: 'Forwarding',
+                                          value:
+                                              '${c.host.forwards.length} ${c.host.forwards.length == 1 ? 'rule' : 'rules'}',
+                                        ),
+                                    ],
+                                  ),
                                 for (final w in c.host.warnings)
-                                  Text(
-                                    '⚠ $w',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: StatusColors.text(StatusColors.staging, theme.brightness),
+                                  Padding(
+                                    padding: const EdgeInsets.only(top: Space.xxs),
+                                    child: Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Padding(
+                                          padding: const EdgeInsets.only(top: 2),
+                                          child: Icon(
+                                            LucideIcons.triangleAlert,
+                                            size: 12,
+                                            color: StatusColors.text(StatusColors.warning, theme.brightness),
+                                          ),
+                                        ),
+                                        const SizedBox(width: Space.xs),
+                                        Expanded(
+                                          child: Text(
+                                            w,
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              color: StatusColors.text(StatusColors.warning, theme.brightness),
+                                            ),
+                                          ),
+                                        ),
+                                      ],
                                     ),
                                   ),
                               ],
@@ -236,25 +269,26 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
           const SizedBox(height: Space.md),
           FieldRow(
             children: [
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: Space.sm),
-                child: ToggleSemantics(
-                  child: Checkbox(
-                    state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
-                    onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
-                    trailing: Flexible(
-                      child: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
-                    ),
-                  ),
+              LabeledField(
+                label: 'Group',
+                child: AppSelect<String?>(
+                  value: _groupId,
+                  options: [null, ...groups.map((g) => g.id)],
+                  label: (id) => id == null ? 'No group' : tree.path(id),
+                  onChanged: (v) => setState(() => _groupId = v),
                 ),
               ),
-              AppSelect<String?>(
-                value: _groupId,
-                options: [null, ...groups.map((g) => g.id)],
-                label: (id) => id == null ? 'No group' : tree.path(id),
-                onChanged: (v) => setState(() => _groupId = v),
-              ),
+              const SizedBox.shrink(),
             ],
+          ),
+          ToggleSemantics(
+            child: Checkbox(
+              state: _identityFiles ? CheckboxState.checked : CheckboxState.unchecked,
+              onChanged: (s) => setState(() => _identityFiles = s == CheckboxState.checked),
+              trailing: Flexible(
+                child: Text('Import IdentityFile keys into ${PlatformInfo.credentialStoreName}').small(),
+              ),
+            ),
           ),
           const SizedBox(height: Space.xs),
           const Text(
@@ -384,8 +418,8 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
               value: _format,
               options: _ExportFormat.values,
               label: (f) => f == _ExportFormat.json
-                  ? '${AppIdentity.name} (JSON) — re-importable'
-                  : 'OpenSSH config — hosts only',
+                  ? '${AppIdentity.name} JSON, for importing again'
+                  : 'OpenSSH config, hosts only',
               onChanged: (v) => setState(() => _format = v ?? _ExportFormat.json),
             ),
           ),
@@ -397,7 +431,8 @@ class _ExportDialogState extends ConsumerState<_ExportDialog> {
             ).xSmall().muted()
           else ...[
             const Text(
-              'Includes connections, groups, snippets, port-forwarding rules, known hosts, terminal profiles and credential/key metadata.',
+              'Includes connections, groups, snippets, port-forwarding rules, known hosts, terminal profiles, and the names '
+              'of saved passwords and keys.',
             ).xSmall().muted(),
             const SizedBox(height: Space.md),
             ToggleSemantics(
@@ -488,7 +523,7 @@ Future<void> importJsonExport(BuildContext context, WidgetRef ref) async {
     if (!context.mounted) return;
     passphrase = await promptText(
       context,
-      title: 'Encrypted export',
+      title: 'Open an encrypted export',
       label: 'Passphrase',
       obscure: true,
       confirmLabel: 'Decrypt',
@@ -574,7 +609,7 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
     final pins = preview.pinnedCertificates;
     final commands = preview.startupCommands;
     return AppDialog(
-      title: 'Import',
+      title: 'Import from an export',
       subtitle: widget.fileName,
       icon: LucideIcons.download,
       width: 560,
@@ -656,10 +691,12 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
                 child: Text('${c.name}: ${c.command}', style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
               ),
             if (commands.length > 20) Text('…and ${commands.length - 20} more').xSmall().muted(),
-            Checkbox(
-              state: _startupCommands ? CheckboxState.checked : CheckboxState.unchecked,
-              onChanged: (s) => setState(() => _startupCommands = s == CheckboxState.checked),
-              trailing: Flexible(child: const Text('Keep startup commands from this file').small()),
+            ToggleSemantics(
+              child: Checkbox(
+                state: _startupCommands ? CheckboxState.checked : CheckboxState.unchecked,
+                onChanged: (s) => setState(() => _startupCommands = s == CheckboxState.checked),
+                trailing: Flexible(child: const Text('Keep startup commands from this file').small()),
+              ),
             ),
             Padding(
               padding: const EdgeInsets.only(top: Space.xs, left: 28),
@@ -674,6 +711,34 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// One fact about a host to import: a quiet label and its value.
+class _Fact extends StatelessWidget {
+  const _Fact({required this.label, required this.value, this.mono = false});
+  final String label;
+  final String value;
+  final bool mono;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = Theme.of(context).colorScheme.mutedForeground;
+    return Text.rich(
+      TextSpan(
+        children: [
+          TextSpan(
+            text: '$label ',
+            style: TextStyle(color: muted),
+          ),
+          TextSpan(
+            text: value,
+            style: TextStyle(fontFamily: mono ? monoFont : null),
+          ),
+        ],
+      ),
+      style: const TextStyle(fontSize: 12),
     );
   }
 }

@@ -269,8 +269,13 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
                 ).xSmall().muted(),
                 const SizedBox(height: Space.md),
                 const FormSection('Login'),
-                _row(InheritableField.username, 'Username', _input(_user, 'user'), help: _errors['user']),
-                _row(InheritableField.port, 'Port', _input(_port, 'port', number: true), help: _errors['port']),
+                _row(InheritableField.username, 'Username', _input(_user, 'user', mono: true), help: _errors['user']),
+                _row(
+                  InheritableField.port,
+                  'Port',
+                  _input(_port, 'port', number: true, mono: true),
+                  help: _errors['port'],
+                ),
                 _row(InheritableField.login, 'Login', _login(), help: _errors['key']),
                 const FormSection('Route'),
                 _row(InheritableField.jump, 'Jump', _jump(), help: _errors['jump']),
@@ -399,7 +404,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
             options: [null, ...creds.map((c) => c.id)],
             label: (id) => id == null
                 ? 'Ask every time'
-                : creds.where((c) => c.id == id).map((c) => 'Saved: ${c.label}').firstOrNull ?? 'Missing credential',
+                : creds.where((c) => c.id == id).map((c) => 'Saved as ${c.label}').firstOrNull ?? 'Missing credential',
             onChanged: (v) => setState(() => _credentialId = v),
           ),
         if (_auth == AuthMethod.publicKey)
@@ -407,7 +412,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
             value: keys.any((k) => k.id == _keyId) ? _keyId : null,
             options: keys.map((k) => k.id).toList(),
             placeholder: 'Select a key',
-            label: (id) => keys.where((k) => k.id == id).map((k) => '${k.label} · ${k.algorithm}').first,
+            label: (id) => keys.where((k) => k.id == id).map((k) => '${k.label} (${k.algorithm})').first,
             onChanged: (v) => setState(() => _keyId = v),
           ),
       ],
@@ -433,7 +438,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
           autocorrect: false,
           enableSuggestions: false,
           enabled: _jumpHostId == null,
-          placeholder: const Text('or ProxyJump: user@bastion:22'),
+          placeholder: const Text('Or a ProxyJump value: user@bastion:22'),
           style: const TextStyle(fontFamily: monoFont, fontSize: 13),
         ),
       ],
@@ -448,7 +453,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
       placeholder: 'Select a proxy',
       label: (id) => id == null
           ? 'Select a proxy'
-          : proxies.where((p) => p.id == id).map((p) => '${p.name} · ${p.address}').firstOrNull ?? 'Missing proxy',
+          : proxies.where((p) => p.id == id).map((p) => '${p.name} (${p.address})').firstOrNull ?? 'Missing proxy',
       onChanged: (v) => setState(() => _proxyId = v),
     );
   }
