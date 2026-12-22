@@ -141,7 +141,7 @@ class _PlaceholderDialogState extends State<_PlaceholderDialog> {
             ),
             child: Text(
               SnippetTemplate.render(widget.snippet.command, _values),
-              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+              style: const TextStyle(fontFamily: monoFont, fontSize: 12),
             ),
           ),
         ],

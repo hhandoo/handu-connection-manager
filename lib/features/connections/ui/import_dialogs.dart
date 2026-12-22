@@ -214,7 +214,7 @@ class _SshConfigImportDialogState extends ConsumerState<SshConfigImportDialog> {
                                       'key ${p.basename(c.host.identityFiles.first)}',
                                     if (c.host.forwards.isNotEmpty) '${c.host.forwards.length} forward(s)',
                                   ].join('  ·  '),
-                                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                                  style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
                                 ),
                                 for (final w in c.host.warnings)
                                   Text(
@@ -653,10 +653,7 @@ class _JsonImportDialogState extends ConsumerState<JsonImportDialog> {
             for (final c in commands.take(20))
               Padding(
                 padding: const EdgeInsets.only(left: Space.sm, bottom: Space.xs),
-                child: Text(
-                  '${c.name}: ${c.command}',
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                ),
+                child: Text('${c.name}: ${c.command}', style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
               ),
             if (commands.length > 20) Text('…and ${commands.length - 20} more').xSmall().muted(),
             Checkbox(

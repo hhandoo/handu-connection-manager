@@ -322,12 +322,7 @@ class _ConnectionRowState extends ConsumerState<ConnectionRow> {
                               if (widget.showGroup != null && widget.showGroup!.isNotEmpty) widget.showGroup!,
                             ].join('  ·  '),
                             overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: cs.mutedForeground,
-                              fontFamily: monoFont,
-                              package: monoPackage,
-                            ),
+                            style: TextStyle(fontSize: 11.5, color: cs.mutedForeground, fontFamily: monoFont),
                           ),
                         ],
                       ),

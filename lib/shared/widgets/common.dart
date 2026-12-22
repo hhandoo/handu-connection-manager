@@ -1,6 +1,7 @@
 import 'package:shadcn_flutter/shadcn_flutter.dart';
 
 import '../../app/theme/app_theme.dart';
+import '../../domain/entities/connection_profile.dart';
 import '../layout.dart';
 
 /// Small filled circle used for connection state.
@@ -267,13 +268,8 @@ class FormSection extends StatelessWidget {
         child: Row(
           children: [
             Text(
-              title.toUpperCase(),
-              style: TextStyle(
-                fontSize: 10.5,
-                letterSpacing: 0.6,
-                fontWeight: FontWeight.w600,
-                color: cs.mutedForeground,
-              ),
+              title,
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.mutedForeground),
             ),
             const SizedBox(width: Space.sm),
             Expanded(child: Container(height: 1, color: cs.border)),
@@ -527,6 +523,69 @@ class KeyHint extends StatelessWidget {
         border: Border.all(color: theme.colorScheme.border),
       ),
       child: Text(label, style: TextStyle(fontSize: 10.5, color: theme.colorScheme.mutedForeground)),
+    );
+  }
+}
+
+/// A heading over a group of rows in a list or a sidebar: sentence case,
+/// small and quiet, so that it organises without shouting.
+class SectionLabel extends StatelessWidget {
+  const SectionLabel(this.label, {super.key, this.trailing, this.padding = EdgeInsets.zero});
+  final String label;
+  final Widget? trailing;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Padding(
+      padding: padding,
+      child: Semantics(
+        header: true,
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: cs.mutedForeground),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The environment rail: a bar in the environment's colour along the
+/// leading edge of whatever belongs to that server (a row, a tab, a
+/// terminal pane), so that production can be told apart at a glance.
+/// Keeps its width but draws nothing for a server with no environment, so
+/// that rows with and without one stay aligned.
+class EnvironmentRail extends StatelessWidget {
+  const EnvironmentRail({super.key, required this.environment, this.width = 3, this.height});
+  final EnvironmentTag environment;
+  final double width;
+
+  /// Leave it out to fill the height the parent gives.
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    if (environment == EnvironmentTag.none) return SizedBox(width: width, height: height);
+    return Semantics(
+      label: '${environment.label} environment',
+      child: Container(
+        width: width,
+        height: height,
+        decoration: BoxDecoration(
+          color: AppTheme.environmentColor(environment.name),
+          borderRadius: BorderRadius.circular(width),
+        ),
+      ),
     );
   }
 }

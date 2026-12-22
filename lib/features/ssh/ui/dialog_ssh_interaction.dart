@@ -188,10 +188,7 @@ class _AgentUseDialog extends StatelessWidget {
             'or an ssh to another server.',
           ).small(),
           const SizedBox(height: Space.sm),
-          SelectableText(
-            request.fingerprint,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
-          ),
+          SelectableText(request.fingerprint, style: const TextStyle(fontFamily: monoFont, fontSize: 12.5)),
         ],
       ),
     );
@@ -230,10 +227,7 @@ class _HostKeyDialog extends StatelessWidget {
           const SizedBox(height: 2),
           Text(type).small().medium(),
           const SizedBox(height: 2),
-          SelectableText(
-            fp,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
-          ),
+          SelectableText(fp, style: const TextStyle(fontFamily: monoFont, fontSize: 12.5)),
         ],
       ),
     );

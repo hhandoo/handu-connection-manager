@@ -260,7 +260,7 @@ class _CompletionPopupState extends State<CompletionPopup> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: c.kind == CompletionKind.history ? monoFont : null,
-                                      package: c.kind == CompletionKind.history ? monoPackage : null,
+
                                       fontSize: 12,
                                     ),
                                   ),

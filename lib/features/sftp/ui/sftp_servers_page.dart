@@ -393,12 +393,7 @@ class _ServerRow extends ConsumerWidget {
                       s.address,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontFamily: monoFont,
-                        package: monoPackage,
-                        fontSize: 11,
-                        color: cs.mutedForeground,
-                      ),
+                      style: TextStyle(fontFamily: monoFont, fontSize: 11, color: cs.mutedForeground),
                     ),
                   ],
                 ),

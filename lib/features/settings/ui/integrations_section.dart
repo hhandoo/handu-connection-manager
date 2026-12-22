@@ -142,7 +142,7 @@ class _PathFieldState extends State<_PathField> {
       autocorrect: false,
       enableSuggestions: false,
       placeholder: const Text('Found automatically'),
-      style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+      style: const TextStyle(fontFamily: monoFont, fontSize: 12),
       onSubmitted: (v) {
         if (v.trim() != widget.value) widget.onCommit(v);
       },

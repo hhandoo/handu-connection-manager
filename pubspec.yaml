@@ -93,11 +93,38 @@ flutter:
     # The splash screen's logo (lib/app/splash.dart).
     - assets/branding/logo.png
 
+  # The interface typefaces: IBM Plex Sans and IBM Plex Mono (SIL OFL 1.1),
+  # converted to TTF from IBM's own @ibm/plex-sans 2.0.0 and @ibm/plex-mono
+  # 2.5.0 packages. Only the weights the app uses are bundled.
+  fonts:
+    - family: IBMPlexSans
+      fonts:
+        - asset: assets/fonts/IBMPlexSans-Regular.ttf
+        - asset: assets/fonts/IBMPlexSans-Italic.ttf
+          style: italic
+        - asset: assets/fonts/IBMPlexSans-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexSans-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexSans-Bold.ttf
+          weight: 700
+    - family: IBMPlexMono
+      fonts:
+        - asset: assets/fonts/IBMPlexMono-Regular.ttf
+        - asset: assets/fonts/IBMPlexMono-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/IBMPlexMono-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/IBMPlexMono-Bold.ttf
+          weight: 700
+
   # Licences of the bundled fonts, added to the app's open-source licences.
   # Flutter collects only each package's root LICENSE, which misses these:
-  # Geist and the icon fonts come with shadcn_flutter, Material Icons with
-  # Flutter (uses-material-design above).
+  # IBM Plex is bundled by the app itself (fonts above), Geist and the icon
+  # fonts come with shadcn_flutter, Material Icons with Flutter
+  # (uses-material-design above).
   licenses:
+    - assets/licenses/ibm_plex.txt
     - assets/licenses/geist.txt
     - assets/licenses/lucide.txt
     - assets/licenses/bootstrap_icons.txt

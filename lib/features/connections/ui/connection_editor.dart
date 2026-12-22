@@ -393,7 +393,7 @@ class _ConnectionEditorState extends ConsumerState<ConnectionEditor> {
     enableSuggestions: false,
     keyboardType: number ? TextInputType.number : null,
     placeholder: placeholder == null ? null : Text(placeholder),
-    style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+    style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 13) : null,
     border: _errors[errorKey] != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
   );
 

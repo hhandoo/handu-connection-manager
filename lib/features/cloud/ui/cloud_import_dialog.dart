@@ -458,10 +458,7 @@ class _AccountCard extends StatelessWidget {
                 children: [
                   SizedBox(width: 120, child: Text(label).xSmall().muted()),
                   Expanded(
-                    child: SelectableText(
-                      value,
-                      style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                    ),
+                    child: SelectableText(value, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                   ),
                 ],
               ),
@@ -482,10 +479,7 @@ class _LoginHint extends StatelessWidget {
   Widget build(BuildContext context) => Row(
     children: [
       Expanded(
-        child: SelectableText(
-          command,
-          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-        ),
+        child: SelectableText(command, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
       ),
       IconAction(
         icon: LucideIcons.copy,
@@ -546,7 +540,7 @@ class _ServerRow extends StatelessWidget {
                   detail,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                  style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
                 ),
               ],
             ),

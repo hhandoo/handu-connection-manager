@@ -195,7 +195,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
                 minLines: 3,
                 autocorrect: false,
                 enableSuggestions: false,
-                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11.5),
+                style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
                 placeholder: const Text('ssh-ed25519-cert-v01@openssh.com AAAA…'),
                 onChanged: (_) => _check(),
               ),
@@ -211,7 +211,7 @@ class _CertificateDialogState extends ConsumerState<CertificateDialog> {
                 controller: _path,
                 autocorrect: false,
                 enableSuggestions: false,
-                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                style: const TextStyle(fontFamily: monoFont, fontSize: 12),
                 placeholder: Text(
                   PlatformInfo.isWindows
                       ? r'C:\Users\me\.ssh\id_ed25519-cert.pub'

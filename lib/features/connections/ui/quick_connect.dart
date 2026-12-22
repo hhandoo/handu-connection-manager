@@ -247,7 +247,7 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
       enableSuggestions: false,
       keyboardType: TextInputType.emailAddress,
       placeholder: const Text('user@host:port'),
-      style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+      style: const TextStyle(fontFamily: monoFont, fontSize: 13),
       features: const [InputFeature.leading(Icon(LucideIcons.terminal, size: 14))],
       onSubmitted: (_) => _connect(),
     );

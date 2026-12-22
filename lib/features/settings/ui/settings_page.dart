@@ -1420,10 +1420,7 @@ class _Data extends ConsumerWidget {
           child: Row(
             children: [
               Expanded(
-                child: SelectableText(
-                  info.databasePath,
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                ),
+                child: SelectableText(info.databasePath, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
               ),
               IconAction(
                 icon: LucideIcons.copy,

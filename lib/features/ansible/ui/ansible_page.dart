@@ -225,7 +225,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
             _playbook.isEmpty ? 'No playbook chosen.' : _playbook,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+            style: const TextStyle(fontFamily: monoFont, fontSize: 12),
           ),
         ),
         const SizedBox(width: Space.sm),
@@ -539,7 +539,6 @@ class _OutputLine extends StatelessWidget {
       t,
       style: TextStyle(
         fontFamily: monoFont,
-        package: monoPackage,
         fontSize: 12,
         color: color,
         fontWeight: heading ? FontWeight.w600 : FontWeight.w400,

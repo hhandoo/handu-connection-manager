@@ -20,7 +20,7 @@ Color certificateColor(CertificateTrust trust) => switch (trust) {
   CertificateTrust.changed => StatusColors.danger,
 };
 
-const _mono = TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12);
+const _mono = TextStyle(fontFamily: monoFont, fontSize: 12);
 
 /// A dot, the summary, the time it took and when: one line for lists.
 class CheckSummaryLine extends StatelessWidget {

@@ -196,7 +196,6 @@ class _EndpointCard extends ConsumerWidget {
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontFamily: monoFont,
-                          package: monoPackage,
                           fontSize: 11.5,
                           color: theme.colorScheme.mutedForeground,
                         ),

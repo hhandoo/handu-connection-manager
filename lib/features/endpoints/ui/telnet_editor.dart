@@ -148,7 +148,7 @@ class _TelnetEditorState extends ConsumerState<TelnetEditor> {
                     enableSuggestions: false,
                     keyboardType: TextInputType.url,
                     placeholder: const Text('switch.lan or 192.168.1.2'),
-                    style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+                    style: const TextStyle(fontFamily: monoFont, fontSize: 13),
                     border: errorBorder(_hostError),
                     onSubmitted: (_) => _save(),
                   ),

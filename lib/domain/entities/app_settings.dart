@@ -46,6 +46,8 @@ enum HostKeyPolicy {
 }
 
 enum AccentColor {
+  /// The gold of the app's crest: the default.
+  gold('Gold', 0xFFC9962B),
   blue('Blue', 0xFF3B82F6),
   violet('Violet', 0xFF8B5CF6),
   emerald('Emerald', 0xFF10B981),
@@ -64,7 +66,7 @@ enum AccentColor {
 class AppSettings {
   const AppSettings({
     this.themePreference = ThemePreference.dark,
-    this.accent = AccentColor.blue,
+    this.accent = AccentColor.gold,
     this.sidebarDensity = SidebarDensity.comfortable,
     this.systemTitleBar = false,
     this.collapsedNavSections = const {},

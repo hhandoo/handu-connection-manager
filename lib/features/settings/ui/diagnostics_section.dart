@@ -236,10 +236,7 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
                 Row(
                   children: [
                     Expanded(
-                      child: SelectableText(
-                        file.path,
-                        style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                      ),
+                      child: SelectableText(file.path, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                     ),
                     IconAction(
                       icon: LucideIcons.copy,
@@ -354,7 +351,6 @@ class _LogList extends StatelessWidget {
                   redactAgain ? redact('$e') : '$e',
                   style: TextStyle(
                     fontFamily: monoFont,
-                    package: monoPackage,
                     fontSize: 11,
                     color: e.level >= Level.SEVERE
                         ? theme.colorScheme.destructive

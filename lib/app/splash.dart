@@ -5,6 +5,7 @@ import 'package:flutter/widgets.dart';
 
 import '../core/platform/platform_info.dart';
 import 'configuration/app_identity.dart';
+import 'theme/app_theme.dart';
 
 /// The window's own background (see `AppWindow.configure`, the Linux runner
 /// and Android's `app_background`), so nothing flashes between the window
@@ -93,8 +94,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                       AppIdentity.name,
                       textDirection: TextDirection.ltr,
                       style: TextStyle(
-                        fontFamily: 'GeistSans',
-                        package: 'shadcn_flutter',
+                        fontFamily: sansFont,
                         fontSize: 22,
                         fontWeight: FontWeight.w600,
                         letterSpacing: 0.3,

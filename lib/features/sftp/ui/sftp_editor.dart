@@ -217,7 +217,7 @@ class _SftpEditorState extends ConsumerState<SftpEditor> {
       keyboardType: number ? TextInputType.number : null,
       placeholder: placeholder == null ? null : Text(placeholder),
       maxLines: maxLines,
-      style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+      style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 13) : null,
       border: _errors.containsKey(errorKey) ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
     ),
   );

@@ -203,10 +203,7 @@ class _KeyCard extends ConsumerWidget {
             ),
           ),
           const SizedBox(height: Space.sm),
-          SelectableText(
-            k.fingerprint,
-            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-          ),
+          SelectableText(k.fingerprint, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
           const SizedBox(height: Space.xs),
           Container(
             padding: const EdgeInsets.all(Space.sm),
@@ -217,12 +214,7 @@ class _KeyCard extends ConsumerWidget {
             child: SelectableText(
               k.publicKey,
               maxLines: 2,
-              style: TextStyle(
-                fontFamily: monoFont,
-                package: monoPackage,
-                fontSize: 11,
-                color: theme.colorScheme.mutedForeground,
-              ),
+              style: TextStyle(fontFamily: monoFont, fontSize: 11, color: theme.colorScheme.mutedForeground),
             ),
           ),
           if (k.hasCertificate) _CertificateLine(sshKey: k),

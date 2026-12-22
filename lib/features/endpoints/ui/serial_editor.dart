@@ -205,7 +205,7 @@ class _SerialEditorState extends ConsumerState<SerialEditor> {
                   autocorrect: false,
                   enableSuggestions: false,
                   placeholder: Text(_windows ? 'COM3' : (_macos ? '/dev/cu.usbserial-1410' : '/dev/ttyUSB0')),
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+                  style: const TextStyle(fontFamily: monoFont, fontSize: 13),
                   border: errorBorder(_portError),
                   onChanged: (_) => setState(() => _portError = null),
                 ),

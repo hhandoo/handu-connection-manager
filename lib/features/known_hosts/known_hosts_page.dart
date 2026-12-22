@@ -191,11 +191,7 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                                     title: Text(
                                       hashed ? 'Hashed host entry' : h.hostPattern,
                                       overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontFamily: monoFont,
-                                        package: monoPackage,
-                                        fontSize: 12.5,
-                                      ),
+                                      style: const TextStyle(fontFamily: monoFont, fontSize: 12.5),
                                     ),
                                     pills: [
                                       Pill(label: h.keyType),
@@ -207,7 +203,6 @@ class _KnownHostsPageState extends ConsumerState<KnownHostsPage> {
                                     h.fingerprint,
                                     style: TextStyle(
                                       fontFamily: monoFont,
-                                      package: monoPackage,
                                       fontSize: 11.5,
                                       color: theme.colorScheme.mutedForeground,
                                     ),

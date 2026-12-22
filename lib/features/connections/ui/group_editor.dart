@@ -376,7 +376,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
     autocorrect: false,
     enableSuggestions: false,
     keyboardType: number ? TextInputType.number : null,
-    style: mono ? const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13) : null,
+    style: mono ? const TextStyle(fontFamily: monoFont, fontSize: 13) : null,
     border: _errors[key] != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
   );
 
@@ -434,7 +434,7 @@ class _GroupEditorState extends ConsumerState<GroupEditor> {
           enableSuggestions: false,
           enabled: _jumpHostId == null,
           placeholder: const Text('or ProxyJump: user@bastion:22'),
-          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+          style: const TextStyle(fontFamily: monoFont, fontSize: 13),
         ),
       ],
     );

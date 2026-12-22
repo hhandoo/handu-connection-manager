@@ -122,7 +122,7 @@ class EnvVarsEditor extends StatelessWidget {
     listenable: controller,
     builder: (context, _) {
       final theme = Theme.of(context);
-      const mono = TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13);
+      const mono = TextStyle(fontFamily: monoFont, fontSize: 13);
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

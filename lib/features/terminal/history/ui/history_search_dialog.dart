@@ -184,7 +184,7 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
                           e.command,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                          style: const TextStyle(fontFamily: monoFont, fontSize: 12),
                         ),
                       ),
                       const SizedBox(width: Space.sm),

@@ -306,7 +306,7 @@ class _SnippetCard extends ConsumerWidget {
               s.command,
               maxLines: 6,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+              style: const TextStyle(fontFamily: monoFont, fontSize: 12),
             ),
           ),
           if (s.useCount > 0) ...[
@@ -408,7 +408,7 @@ class _SnippetDialogState extends ConsumerState<_SnippetDialog> {
               enableSuggestions: false,
               maxLines: 6,
               minLines: 3,
-              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12.5),
+              style: const TextStyle(fontFamily: monoFont, fontSize: 12.5),
               placeholder: const Text('docker logs -f --tail {{lines:200}} {{container}}'),
               onChanged: (_) => setState(() {}),
             ),

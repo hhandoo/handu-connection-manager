@@ -137,7 +137,7 @@ class _EndpointEditorState extends ConsumerState<_EndpointEditor> {
               enableSuggestions: false,
               keyboardType: TextInputType.url,
               placeholder: const Text('https://grafana.example.com:3000'),
-              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
+              style: const TextStyle(fontFamily: monoFont, fontSize: 13),
               border: _addressError != null ? Border.all(color: Theme.of(context).colorScheme.destructive) : null,
               onSubmitted: (_) => _save(),
             ),

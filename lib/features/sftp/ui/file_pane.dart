@@ -723,7 +723,7 @@ class FilePaneState extends ConsumerState<FilePane> {
               child: TextField(
                 controller: _pathField,
                 enabled: src != null && src.root == null,
-                style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+                style: const TextStyle(fontFamily: monoFont, fontSize: 12),
                 onSubmitted: (v) => _load(v.trim()),
               ),
             ),
@@ -867,12 +867,7 @@ class FilePaneState extends ConsumerState<FilePane> {
                     width: 82,
                     child: Text(
                       e.mode == null ? '' : '${e.isDirectory ? 'd' : '-'}${formatPermissions(e.mode)}',
-                      style: TextStyle(
-                        fontFamily: monoFont,
-                        package: monoPackage,
-                        fontSize: 11,
-                        color: cs.mutedForeground,
-                      ),
+                      style: TextStyle(fontFamily: monoFont, fontSize: 11, color: cs.mutedForeground),
                     ),
                   ),
                   if (remote)

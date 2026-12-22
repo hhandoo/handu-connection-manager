@@ -786,10 +786,7 @@ class _ConnectionDetails extends ConsumerWidget {
         children: [
           SizedBox(width: 110, child: Text(k).xSmall().muted()),
           Expanded(
-            child: SelectableText(
-              v,
-              style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null, package: mono ? monoPackage : null),
-            ),
+            child: SelectableText(v, style: TextStyle(fontSize: 12, fontFamily: mono ? monoFont : null)),
           ),
         ],
       ),
@@ -808,10 +805,7 @@ class _ConnectionDetails extends ConsumerWidget {
               IconAction(icon: LucideIcons.x, tooltip: 'Close', onPressed: onClose),
           ],
         ),
-        Text(
-          p.displayAddress,
-          style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-        ).muted(),
+        Text(p.displayAddress, style: const TextStyle(fontFamily: monoFont, fontSize: 12)).muted(),
         if (p.description.isNotEmpty) ...[const SizedBox(height: Space.sm), Text(p.description).small()],
         const SizedBox(height: Space.md),
         Row(

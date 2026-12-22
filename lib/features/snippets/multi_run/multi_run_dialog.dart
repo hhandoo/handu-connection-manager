@@ -581,7 +581,7 @@ class _MultiRunResultsState extends ConsumerState<MultiRunResults> {
                             t.output.isEmpty
                                 ? (t.status.finished ? '(no output)' : '…')
                                 : t.output.split('\n').map((l) => printable(l.replaceAll('\t', '    '))).join('\n'),
-                            style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 11),
+                            style: const TextStyle(fontFamily: monoFont, fontSize: 11),
                           ),
                           if (t.truncated) const Text('Output was cut at 1 MiB.').xSmall().muted(),
                           if (t.output.isNotEmpty)
@@ -645,7 +645,7 @@ class _CommandBox extends StatelessWidget {
         text,
         maxLines: 8,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
+        style: const TextStyle(fontFamily: monoFont, fontSize: 12),
       ),
     );
   }

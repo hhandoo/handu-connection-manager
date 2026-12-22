@@ -895,10 +895,7 @@ class _FindBarState extends State<_FindBar> {
             color: value ? theme.colorScheme.primary.withValues(alpha: 0.25) : null,
             borderRadius: BorderRadius.circular(theme.radiusSm),
           ),
-          child: Text(
-            label,
-            style: const TextStyle(fontSize: 11.5, fontFamily: monoFont, package: monoPackage),
-          ),
+          child: Text(label, style: const TextStyle(fontSize: 11.5, fontFamily: monoFont)),
         ),
       ),
     );

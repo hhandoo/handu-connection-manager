@@ -69,10 +69,7 @@ class DirectorySizePanel extends StatelessWidget {
                 const SizedBox(width: Space.sm),
                 Flexible(child: Text(r.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().semiBold()),
                 const SizedBox(width: Space.sm),
-                Text(
-                  total,
-                  style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 13),
-                ),
+                Text(total, style: const TextStyle(fontFamily: monoFont, fontSize: 13)),
                 if (r.cached) ...[const SizedBox(width: Space.sm), const _Tag('Cached')],
                 const Spacer(),
                 if (running)
@@ -98,7 +95,7 @@ class DirectorySizePanel extends StatelessWidget {
                 r.currentPath!,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 10.5, color: cs.mutedForeground),
+                style: TextStyle(fontFamily: monoFont, fontSize: 10.5, color: cs.mutedForeground),
               ),
             if (running) ...[const SizedBox(height: Space.xs), const LinearProgressIndicator(minHeight: 2)],
           ],

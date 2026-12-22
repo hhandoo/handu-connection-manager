@@ -200,12 +200,7 @@ class _RuleRow extends ConsumerWidget {
                   Text(rule.displayName).small().medium(),
                   Text(
                     rule.summary,
-                    style: TextStyle(
-                      fontFamily: monoFont,
-                      package: monoPackage,
-                      fontSize: 11.5,
-                      color: theme.colorScheme.mutedForeground,
-                    ),
+                    style: TextStyle(fontFamily: monoFont, fontSize: 11.5, color: theme.colorScheme.mutedForeground),
                   ),
                   if (s?.status == ForwardStatus.failed && s?.error != null)
                     Text(s!.error!, style: const TextStyle(fontSize: 11.5, color: StatusColors.error)),

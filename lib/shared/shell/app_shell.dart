@@ -714,10 +714,10 @@ class _SectionHeadingState extends State<_SectionHeading> {
               children: [
                 Expanded(
                   child: Text(
-                    widget.label.toUpperCase(),
+                    widget.label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10.5, letterSpacing: 0.6, fontWeight: FontWeight.w600, color: color),
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: color),
                   ),
                 ),
                 if (hidden) ...[

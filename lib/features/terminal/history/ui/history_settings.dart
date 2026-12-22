@@ -270,10 +270,7 @@ class _TerminalProductivitySettingsState extends ConsumerState<TerminalProductiv
                         child: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(
-                              p,
-                              style: const TextStyle(fontFamily: monoFont, package: monoPackage, fontSize: 12),
-                            ),
+                            Text(p, style: const TextStyle(fontFamily: monoFont, fontSize: 12)),
                             IconAction(
                               icon: LucideIcons.x,
                               size: 12,
