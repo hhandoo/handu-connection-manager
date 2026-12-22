@@ -112,16 +112,16 @@ void main() {
 
   testApp('a security key is imported as a public-only reference', (tester) async {
     final env = await pumpApp(tester, location: '/keys');
-    await tester.tap(find.text('Import'));
+    await tester.tap(find.text('Import key'));
     await settle(tester);
     await tester.enterText(
       inDialog(field('Private key')),
       'sk-ssh-ed25519@openssh.com ${base64.encode(_skBlob())} me@yubikey',
     );
     await settle(tester);
-    expect(find.text('security key'), findsWidgets);
+    expect(find.text('Security key'), findsWidgets);
     expect(find.text('Passphrase'), findsNothing);
-    await tester.tap(inDialog(find.text('Import')));
+    await tester.tap(inDialog(find.text('Import key')));
     await settle(tester);
     final key = (await tester.runAsync(env.keys.getAll))!.single;
     expect(key.source, SshKeySource.securityKey);

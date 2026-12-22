@@ -109,7 +109,7 @@ void main() {
     rootNavigatorKey.currentContext!.go('/ansible');
     await settle(tester);
     expect(find.text('Ansible is not installed'), findsOneWidget);
-    expect(find.text('Settings → Integrations'), findsOneWidget);
+    expect(find.text('Open Integrations settings'), findsOneWidget);
     await finish(tester, env);
   });
 

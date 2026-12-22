@@ -149,7 +149,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
       width: 580,
       actions: [
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
-        PrimaryButton(onPressed: _busy ? null : _import, child: const Text('Import')),
+        PrimaryButton(onPressed: _busy ? null : _import, child: const Text('Import key')),
       ],
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -197,7 +197,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                 children: [
                   Row(
                     children: [
-                      const Pill(label: 'security key', color: StatusColors.staging),
+                      const Pill(label: 'Security key'),
                       const SizedBox(width: Space.sm),
                       Pill(label: type),
                       const SizedBox(width: Space.sm),
@@ -226,7 +226,7 @@ class _ImportKeyDialogState extends ConsumerState<_ImportKeyDialog> {
                 children: [
                   Pill(label: info.algorithm),
                   const SizedBox(width: Space.sm),
-                  if (info.encrypted) const Pill(label: 'encrypted', color: StatusColors.staging),
+                  if (info.encrypted) const Pill(label: 'Encrypted'),
                   const SizedBox(width: Space.sm),
                   Expanded(
                     child: Text(
@@ -330,7 +330,7 @@ class _GenerateKeyDialogState extends ConsumerState<_GenerateKeyDialog> {
         PrimaryButton(
           onPressed: _busy ? null : _generate,
           leading: _busy ? const CircularProgressIndicator(size: 14) : null,
-          child: Text(_busy ? 'Generating…' : 'Generate'),
+          child: Text(_busy ? 'Generating…' : 'Generate key'),
         ),
       ],
       child: Column(

@@ -12,6 +12,7 @@ import '../../../core/platform/local_process.dart';
 import '../../../domain/entities/entities.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
+import '../../../shared/layout.dart';
 import '../../../shared/widgets/common.dart';
 import '../../../shared/widgets/responsive.dart';
 import '../../terminal/workspace_controller.dart';
@@ -178,7 +179,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
               action: status.level == SupportLevel.needsTool
                   ? OutlineButton(
                       onPressed: () => context.go('/settings?section=integrations'),
-                      child: const Text('Settings → Integrations'),
+                      child: const Text('Open Integrations settings'),
                     )
                   : null,
             ),
@@ -190,23 +191,24 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
     // Group settings can change what a connection uses (its login, proxy or
     // policy), so the plan follows the connections as they are used.
     ref.listen(effectiveConnectionsProvider, (_, _) => _replan());
+    final side = Layout.isPhone(context) ? Space.lg : Space.xl;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         header,
         Expanded(
           child: ListView(
-            padding: const EdgeInsets.all(Space.lg),
+            padding: EdgeInsets.fromLTRB(side, Space.lg, side, Space.xl),
             children: [
               _playbookCard(session.running),
-              const SizedBox(height: Space.md),
+              const _SectionBreak(),
               _serversCard(session.running),
-              const SizedBox(height: Space.md),
+              const _SectionBreak(),
               _optionsCard(session.running),
-              const SizedBox(height: Space.md),
+              const _SectionBreak(),
               _runBar(session),
               if (session.lines.isNotEmpty || session.running || session.result != null) ...[
-                const SizedBox(height: Space.md),
+                const _SectionBreak(),
                 _outputCard(session),
               ],
             ],
@@ -216,16 +218,18 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
     );
   }
 
-  Widget _playbookCard(bool busy) => SectionCard(
+  Widget _playbookCard(bool busy) => _Section(
     title: 'Playbook',
     child: Row(
       children: [
         Expanded(
           child: Text(
-            _playbook.isEmpty ? 'No playbook chosen.' : _playbook,
+            _playbook.isEmpty ? 'Choose the playbook to run.' : _playbook,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontFamily: monoFont, fontSize: 12),
+            style: _playbook.isEmpty
+                ? TextStyle(fontSize: 14, color: Theme.of(context).colorScheme.mutedForeground)
+                : const TextStyle(fontFamily: monoFont, fontSize: 13),
           ),
         ),
         const SizedBox(width: Space.sm),
@@ -245,7 +249,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
           ..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final excluded = {for (final e in _plan?.excluded ?? const <AnsibleExclusion>[]) e.profile.id: e.reason};
     final aliases = {for (final h in _plan?.hosts ?? const <AnsibleHost>[]) h.profile.id: h.alias};
-    return SectionCard(
+    return _Section(
       title: 'Servers',
       trailing: Text('${_selected.length} selected').xSmall().muted(),
       child: Column(
@@ -259,7 +263,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
           TextField(controller: _search, placeholder: const Text('Filter servers'), onChanged: (_) => setState(() {})),
           const SizedBox(height: Space.sm),
           if (all.isEmpty)
-            const Text('No saved SSH connections yet.').small().muted()
+            const Text('No saved SSH connections yet. Add one on the Connections page.').small().muted()
           else
             ConstrainedBox(
               constraints: const BoxConstraints(maxHeight: 280),
@@ -295,7 +299,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
     );
   }
 
-  Widget _optionsCard(bool busy) => SectionCard(
+  Widget _optionsCard(bool busy) => _Section(
     title: 'Options',
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -366,7 +370,10 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
         if (_problem case final problem?)
           Padding(
             padding: const EdgeInsets.only(bottom: Space.sm),
-            child: Text(problem, style: TextStyle(fontSize: 12, color: theme.colorScheme.destructive)),
+            child: Text(
+              problem,
+              style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.error, theme.brightness)),
+            ),
           ),
         Row(
           children: [
@@ -408,7 +415,7 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
         ? 'Finished: ${AnsibleRecap.summary(result.recap)}'
         : 'Failed (exit code ${result.exitCode}): ${AnsibleRecap.summary(result.recap)}';
     final shown = s.lines.length > 2000 ? s.lines.sublist(s.lines.length - 2000) : s.lines;
-    return SectionCard(
+    return _Section(
       title: 'Output',
       trailing: Text(status).xSmall().muted(),
       child: Column(
@@ -440,7 +447,12 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
             for (final h in result.recap)
               Text(
                 '${_nameOf(s.plan, h.host)}: ${h.counts.entries.where((e) => e.value > 0).map((e) => '${e.key} ${e.value}').join(', ')}',
-                style: TextStyle(fontSize: 12, color: h.failed ? StatusColors.danger : theme.colorScheme.foreground),
+                style: TextStyle(
+                  fontSize: 12,
+                  color: h.failed
+                      ? StatusColors.text(StatusColors.danger, theme.brightness)
+                      : theme.colorScheme.foreground,
+                ),
               ),
           ],
         ],
@@ -450,6 +462,36 @@ class _AnsiblePageState extends ConsumerState<AnsiblePage> {
 
   static String _nameOf(AnsiblePlan? plan, String alias) =>
       plan?.hosts.where((h) => h.alias == alias).firstOrNull?.profile.name ?? alias;
+}
+
+/// A part of the page: a quiet heading over its content.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.trailing});
+  final String title;
+  final Widget child;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      SectionLabel(title, trailing: trailing),
+      const SizedBox(height: Space.sm),
+      child,
+    ],
+  );
+}
+
+/// The space and line between two parts of the page.
+class _SectionBreak extends StatelessWidget {
+  const _SectionBreak();
+
+  @override
+  Widget build(BuildContext context) => const Padding(
+    padding: EdgeInsets.symmetric(vertical: Space.lg),
+    child: Divider(),
+  );
 }
 
 class _ServerTick extends StatelessWidget {
@@ -476,6 +518,11 @@ class _ServerTick extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(top: 2),
+            child: EnvironmentRail(environment: profile.environment, height: 16),
+          ),
+          const SizedBox(width: Space.sm),
           ToggleSemantics(
             label: 'Select ${profile.name}',
             child: Checkbox(
@@ -493,20 +540,27 @@ class _ServerTick extends StatelessWidget {
                   TitleWithPills(
                     title: Text(profile.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium(),
                     pills: [
-                      if (profile.environment == EnvironmentTag.production)
-                        const Pill(label: 'Production', color: StatusColors.production),
+                      if (profile.environment != EnvironmentTag.none)
+                        Pill(
+                          label: profile.environment.label,
+                          color: AppTheme.environmentColor(profile.environment.name),
+                        ),
                       if (alias != null && ticked) Pill(label: alias!),
                     ],
                   ),
                   Text(
-                    out ? excludedBecause! : profile.displayAddress,
-                    maxLines: 2,
+                    profile.displayAddress,
+                    maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: out ? StatusColors.warning : theme.colorScheme.mutedForeground,
-                    ),
+                    style: TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground),
                   ),
+                  if (out)
+                    Text(
+                      excludedBecause!,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: StatusColors.text(StatusColors.warning, theme.brightness)),
+                    ),
                 ],
               ),
             ),
@@ -525,12 +579,13 @@ class _OutputLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final t = line.text;
+    final b = theme.brightness;
     final color = t.startsWith('ok:')
-        ? StatusColors.success
+        ? StatusColors.text(StatusColors.success, b)
         : t.startsWith('changed:')
-        ? StatusColors.warning
+        ? StatusColors.text(StatusColors.warning, b)
         : t.startsWith('fatal:') || t.startsWith('failed:') || t.startsWith('ERROR!') || line.isError
-        ? StatusColors.danger
+        ? StatusColors.text(StatusColors.danger, b)
         : t.startsWith('skipping:')
         ? theme.colorScheme.mutedForeground
         : theme.colorScheme.foreground;
@@ -607,12 +662,36 @@ class _AnsibleRunConfirmationState extends State<AnsibleRunConfirmation> {
           ).small(),
           const SizedBox(height: Space.sm),
           for (final h in plan.hosts.take(12))
-            Text(
-              '• ${h.profile.name}  (${h.profile.displayAddress})'
-              '${h.profile.environment == EnvironmentTag.production ? '  Production' : ''}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ).xSmall(),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: Space.xxs),
+              child: Row(
+                children: [
+                  EnvironmentRail(environment: h.profile.environment, height: 14),
+                  const SizedBox(width: Space.sm),
+                  Flexible(child: Text(h.profile.name, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall()),
+                  const SizedBox(width: Space.sm),
+                  Flexible(
+                    child: Text(
+                      h.profile.displayAddress,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontFamily: monoFont, fontSize: 12, color: theme.colorScheme.mutedForeground),
+                    ),
+                  ),
+                  if (h.profile.environment == EnvironmentTag.production) ...[
+                    const SizedBox(width: Space.sm),
+                    Text(
+                      'Production',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: StatusColors.text(StatusColors.production, theme.brightness),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           if (plan.hosts.length > 12) Text('…and ${plan.hosts.length - 12} more.').xSmall().muted(),
           if (plan.excluded.isNotEmpty) ...[
             const SizedBox(height: Space.xs),

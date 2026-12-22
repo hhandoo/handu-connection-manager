@@ -143,7 +143,7 @@ void main() {
     );
     expect(find.text('open'), findsOneWidget);
     expect(find.text('closed'), findsOneWidget);
-    expect(find.text('all interfaces'), findsOneWidget);
+    expect(find.text('All interfaces'), findsOneWidget);
     expectNoOverflow(tester);
     await finish(tester, env);
   });
@@ -262,7 +262,7 @@ void main() {
       final env = await pumpApp(tester);
       final answer = DialogSshInteraction(rootNavigatorKey).confirmHostKey(request(HostKeyStatus.changed));
       await settle(tester);
-      expect(find.textContaining('WARNING'), findsOneWidget);
+      expect(find.textContaining('Warning:'), findsOneWidget);
       expect(find.textContaining('SHA256:OLD'), findsOneWidget);
       expect(find.textContaining('SHA256:NEW'), findsOneWidget);
       expect(find.text('Connect once'), findsNothing);
@@ -280,7 +280,7 @@ void main() {
       final env = await pumpApp(tester);
       final answer = DialogSshInteraction(rootNavigatorKey).confirmHostKey(request(HostKeyStatus.newKeyType));
       await settle(tester);
-      expect(find.textContaining('WARNING'), findsOneWidget);
+      expect(find.textContaining('Warning:'), findsOneWidget);
       expect(find.textContaining('SHA256:OLD'), findsOneWidget);
       expect(find.textContaining('SHA256:NEW'), findsOneWidget);
       expect(find.text('Connect once'), findsNothing);

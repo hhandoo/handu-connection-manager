@@ -43,15 +43,12 @@ class CheckSummaryLine extends StatelessWidget {
     if (r == null) return const Text('Not checked yet').xSmall().muted();
     return Row(
       children: [
-        StatusDot(color: checkColor(r.outcome), size: 7),
+        StatusDot(color: checkColor(r.outcome), size: 7, semanticLabel: r.outcome.label),
         const SizedBox(width: Space.sm),
-        Flexible(
-          child: Text(
-            [r.summary, if (r.latency != null) formatLatency(r.latency!), formatRelative(r.at)].join('  ·  '),
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-          ).xSmall().muted(),
-        ),
+        Flexible(child: Text(r.summary, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted()),
+        if (r.latency != null) ...[const SizedBox(width: Space.md), Text(formatLatency(r.latency!)).xSmall().muted()],
+        const SizedBox(width: Space.md),
+        Text(formatRelative(r.at)).xSmall().muted(),
       ],
     );
   }
@@ -71,7 +68,7 @@ class _Field extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SizedBox(width: 110, child: Text(label).xSmall().muted()),
-        Expanded(child: SelectableText(value, style: mono ? _mono : const TextStyle(fontSize: 12.5))),
+        Expanded(child: SelectableText(value, style: mono ? _mono : const TextStyle(fontSize: 13))),
         ?trailing,
       ],
     ),

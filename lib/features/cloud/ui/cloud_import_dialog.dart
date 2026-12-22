@@ -229,7 +229,7 @@ class _CloudImportDialogState extends ConsumerState<CloudImportDialog> {
                 ToolLookup(:final problem?) => problem,
                 _ =>
                   '${_provider.tool.program} was not found. Install the ${_provider.tool.label}, or set its path in '
-                      'Settings → Integrations.',
+                      'Settings, under Integrations.',
               },
               child: AppSelect<CloudProvider>(
                 value: _provider,
@@ -500,19 +500,14 @@ class _ServerRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final s = row.server;
+    // Quiet unless the row needs a second look.
     final color = switch (row.status) {
-      CloudRowStatus.newServer => StatusColors.info,
-      CloudRowStatus.alreadyImported => StatusColors.neutral,
       CloudRowStatus.addressChanged => StatusColors.warning,
       CloudRowStatus.notInCloud => StatusColors.danger,
-      CloudRowStatus.noAddress => StatusColors.neutral,
+      _ => null,
     };
-    final detail = [
-      if (row.status == CloudRowStatus.addressChanged) '${row.existing!.host} → ${row.address}' else ?row.address,
-      if (s != null && s.region.isNotEmpty) s.region,
-      if (s != null && s.state.isNotEmpty) s.state,
-      ?s?.displayId,
-    ].join('  ·  ');
+    final quiet = TextStyle(fontSize: 12, color: theme.colorScheme.mutedForeground);
+    final mono = quiet.copyWith(fontFamily: monoFont);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
       decoration: BoxDecoration(
@@ -536,11 +531,18 @@ class _ServerRow extends StatelessWidget {
                   title: Text(row.name, overflow: TextOverflow.ellipsis, maxLines: 1).small().medium(),
                   pills: [Pill(label: row.status.label, color: color)],
                 ),
-                Text(
-                  detail,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(fontFamily: monoFont, fontSize: 11.5),
+                const SizedBox(height: Space.xxs),
+                Wrap(
+                  spacing: Space.md,
+                  runSpacing: Space.xxs,
+                  children: [
+                    if (row.address case final address?)
+                      Text(address, style: mono.copyWith(color: theme.colorScheme.foreground)),
+                    if (row.status == CloudRowStatus.addressChanged) Text('was ${row.existing!.host}', style: mono),
+                    if (s != null && s.region.isNotEmpty) Text(s.region, style: mono),
+                    if (s != null && s.state.isNotEmpty) Text(s.state, style: quiet),
+                    if (s?.displayId case final id?) Text(id, style: mono),
+                  ],
                 ),
               ],
             ),
