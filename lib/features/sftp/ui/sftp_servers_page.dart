@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
+import '../../../core/errors/app_exception.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../core/utilities/format.dart';
 import '../../../domain/entities/entities.dart';
@@ -19,6 +20,7 @@ import '../../../shared/widgets/responsive.dart';
 import '../../../shared/widgets/skeleton.dart';
 import '../../launch/launch_links.dart';
 import '../../launch/launch_request.dart';
+import '../../ssh/ssh_connector.dart' show ConnectCancellation;
 import '../../ssh/ui/connection_test.dart';
 import 'sftp_editor.dart';
 import 'sftp_page.dart' show sftpOpenServerProvider;
@@ -175,7 +177,11 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
     final body = switch (async) {
       AsyncError(:final error) => Padding(
         padding: const EdgeInsets.all(Space.xl),
-        child: ErrorPanel(message: 'Could not read the saved SFTP connections.', hint: '$error'),
+        child: ErrorPanel(
+          message: 'Could not read the saved SFTP connections.',
+          hint: _hint(AppException.from(error)),
+          onRetry: () => ref.invalidate(sftpProfilesProvider),
+        ),
       ),
       _ when async.isLoading && all.isEmpty => const SkeletonList(),
       _ when all.isEmpty => EmptyState(
@@ -241,6 +247,9 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
     );
   }
 
+  /// The cause, redacted, and what to do about it when known.
+  static String _hint(AppException e) => e.hint == null ? e.message : '${e.message} ${e.hint}';
+
   static String? _groupLabel(GroupTree tree, SftpProfile s) => s.groupId == null ? null : tree.path(s.groupId!);
 }
 
@@ -255,11 +264,18 @@ List<MenuItem> sftpServerMenu(BuildContext context, WidgetRef ref, SftpProfile s
     onPressed: (_) => showSftpEditor(context, ref, existing: s),
     child: const Text('Edit…'),
   ),
-  MenuButton(
-    leading: const Icon(LucideIcons.plugZap, size: 14),
-    onPressed: (_) => unawaited(_test(context, ref, s)),
-    child: const Text('Test connection'),
-  ),
+  if (_tests[s.id] case final running?)
+    MenuButton(
+      leading: const Icon(LucideIcons.x, size: 14),
+      onPressed: (_) => running.cancel(),
+      child: const Text('Stop testing'),
+    )
+  else
+    MenuButton(
+      leading: const Icon(LucideIcons.plugZap, size: 14),
+      onPressed: (_) => unawaited(_test(context, ref, s)),
+      child: const Text('Test connection'),
+    ),
   MenuButton(
     leading: const Icon(LucideIcons.copyPlus, size: 14),
     onPressed: (_) => showSftpEditor(
@@ -306,13 +322,28 @@ Future<void> _copy(BuildContext context, String text, String done) async {
   if (context.mounted) showSuccess(context, done);
 }
 
+/// The connection tests running now, by SFTP connection id, so a second
+/// request for the same one is not started alongside it.
+final _tests = <String, ConnectCancellation>{};
+
 Future<void> _test(BuildContext context, WidgetRef ref, SftpProfile s) async {
-  final result = await guarded(context, () async {
-    final target = await ref.read(targetResolverProvider).resolveSftp(s, ref.read(settingsProvider));
-    return testConnection(ref, target, sftp: true);
-  });
+  if (_tests.containsKey(s.id)) return showInfo(context, 'Already testing ${s.name}…');
+  final cancel = _tests[s.id] = ConnectCancellation();
+  // Connecting can take until the timeout: say at once that it has started.
+  showInfo(context, 'Testing ${s.name}…');
+  final ConnectionTestResult? result;
+  try {
+    result = await guarded(context, () async {
+      final target = await ref.read(targetResolverProvider).resolveSftp(s, ref.read(settingsProvider));
+      return testConnection(ref, target, sftp: true, cancellation: cancel);
+    });
+  } finally {
+    _tests.remove(s.id);
+  }
   if (result == null || !context.mounted) return;
-  if (result.ok) {
+  if (result.error?.kind == FailureKind.cancelled) {
+    showInfo(context, 'Stopped testing ${s.name}');
+  } else if (result.ok) {
     showSuccess(context, '${s.name}: connected in ${formatLatency(result.latency!)}, SFTP available');
   } else {
     showError(context, result.error!, title: 'Could not connect to ${s.name}');
@@ -424,7 +455,7 @@ class _ServerRow extends ConsumerWidget {
                 onPressed: () => context.go('/sftp?server=${s.id}'),
                 child: Semantics(label: 'Open ${s.name}', excludeSemantics: true, child: const Text('Open')),
               ),
-              MenuIconButton(items: () => sftpServerMenu(context, ref, s)),
+              MenuIconButton(items: () => sftpServerMenu(context, ref, s), tooltip: 'More actions for ${s.name}'),
             ],
           ),
         ),

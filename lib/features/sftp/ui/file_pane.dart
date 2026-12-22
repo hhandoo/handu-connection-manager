@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:desktop_drop/desktop_drop.dart';
 import 'package:flutter/services.dart';
@@ -114,12 +115,26 @@ class FilePaneState extends ConsumerState<FilePane> {
   DirectorySizeResult? _size;
   SizeCancellation? _sizeCancel;
 
+  /// The delete running now: how many of [total] items are gone and which
+  /// one is being deleted. Null when no delete runs.
+  ({int done, int total, String name})? _deleting;
+
+  /// Set when the user asks a running delete to stop: it stops before the
+  /// next item, as one folder is deleted in a single call.
+  bool _stopDeleting = false;
+
   String? get currentDir => _dir;
 
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_focusChanged);
     _init();
+  }
+
+  /// Redraws the keyboard cursor when the list gains or loses focus.
+  void _focusChanged() {
+    if (mounted) setState(() {});
   }
 
   @override
@@ -241,6 +256,8 @@ class FilePaneState extends ConsumerState<FilePane> {
   /// With a finger there is no Ctrl or double-click: a tap opens a folder
   /// and adds a file to the selection or takes it out again.
   void _touchTap(FileEntry e) {
+    // The list takes the keyboard, so a connected keyboard acts on it.
+    _focus.requestFocus();
     if (e.isDirectory && _selected.isEmpty) return _open(e);
     _toggle(e);
   }
@@ -350,7 +367,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     if (src == null || _dir == null) return;
     final target = await promptText(
       context,
-      title: 'Move ${entries.length} item(s) to',
+      title: 'Move ${_count(entries.length, 'item')} to',
       label: 'Destination folder',
       initial: _dir!,
       confirmLabel: 'Move',
@@ -369,6 +386,7 @@ class FilePaneState extends ConsumerState<FilePane> {
   Future<void> _delete(List<FileEntry> entries) async {
     final src = widget.source;
     if (src == null || entries.isEmpty) return;
+    if (_deleting != null) return showInfo(context, 'Wait for the current delete to finish, or stop it.');
     final folders = entries.where((e) => e.isDirectory && !e.isSymlink).length;
     final ok = await confirmDialog(
       context,
@@ -380,14 +398,113 @@ class FilePaneState extends ConsumerState<FilePane> {
       destructive: true,
     );
     if (!ok || !mounted) return;
-    for (final e in entries) {
-      final done = await guarded(context, () async {
-        await src.delete(e);
-        return true;
-      });
-      if (done == null) break;
+    _stopDeleting = false;
+    var done = 0;
+    var failed = false;
+    try {
+      for (final e in entries) {
+        if (_stopDeleting) break;
+        if (mounted) setState(() => _deleting = (done: done, total: entries.length, name: e.name));
+        final deleted = await guarded(context, () async {
+          await src.delete(e);
+          return true;
+        });
+        if (deleted == null) {
+          failed = true;
+          break;
+        }
+        done++;
+      }
+    } finally {
+      if (mounted) setState(() => _deleting = null);
+    }
+    // Say what is gone and what is left when a delete of several items
+    // stopped part way; the error, if any, is shown already.
+    if (mounted && entries.length > 1 && done < entries.length) {
+      showInfo(
+        context,
+        '${failed ? '' : 'Stopped. '}Deleted $done of ${_count(entries.length, 'item')}; '
+        'the rest ${entries.length - done == 1 ? 'is' : 'are'} still there.',
+      );
     }
     refresh();
+  }
+
+  /// The delete under way, how far it has got, and a way to stop it.
+  Widget _deleteBar(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final d = _deleting!;
+    final many = d.total > 1;
+    // A bar that moves on its own only when motion is welcome.
+    final still = MediaQuery.disableAnimationsOf(context);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(Space.md, Space.xs, Space.xs, Space.xs),
+      decoration: BoxDecoration(
+        color: cs.card,
+        border: Border(top: BorderSide(color: cs.border)),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LinearProgressIndicator(value: many || still ? d.done / d.total : null, minHeight: 2),
+          const SizedBox(height: Space.xs),
+          Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    _stopDeleting
+                        ? 'Stopping after ${d.name}…'
+                        : many
+                        ? 'Deleting ${d.done + 1} of ${d.total}: ${d.name}'
+                        : 'Deleting ${d.name}…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: _figures,
+                  ).xSmall(),
+                ),
+              ),
+              if (many)
+                IconAction(
+                  icon: LucideIcons.x,
+                  tooltip: 'Stop deleting after this item',
+                  size: 14,
+                  onPressed: _stopDeleting ? null : () => setState(() => _stopDeleting = true),
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _copyPath(FileEntry e) async {
+    await Clipboard.setData(ClipboardData(text: e.path));
+    if (mounted) showSuccess(context, 'Path copied');
+  }
+
+  /// What a screen reader says for a row: its kind, name and, for a file,
+  /// its size.
+  static String _rowLabel(FileEntry e) {
+    final kind = e.isDirectory ? 'Folder' : (e.isSymlink ? 'Link' : 'File');
+    final size = !e.isDirectory && e.size != null ? ', ${formatBytes(e.size!)}' : '';
+    return '$kind ${e.name}$size';
+  }
+
+  /// A selected row: a stronger tint plus a bar in the accent along its
+  /// leading edge, so the selection does not rest on colour alone.
+  static BoxDecoration _rowDecoration(BuildContext context, {required bool selected, Color? rest}) {
+    final cs = Theme.of(context).colorScheme;
+    return selected
+        ? BoxDecoration(
+            color: cs.primary.withValues(alpha: 0.24),
+            border: Border(
+              left: BorderSide(color: AppTheme.accentText(context), width: _selectedEdge),
+            ),
+          )
+        : BoxDecoration(color: rest);
   }
 
   Future<void> _chmod(FileEntry e) async {
@@ -523,14 +640,14 @@ class FilePaneState extends ConsumerState<FilePane> {
           ),
         MenuButton(
           leading: const Icon(LucideIcons.clipboard, size: 14),
-          onPressed: (_) => Clipboard.setData(ClipboardData(text: e.path)),
+          onPressed: (_) => _copyPath(e),
           child: const Text('Copy path'),
         ),
         const MenuDivider(),
         MenuButton(
           leading: const Icon(LucideIcons.trash2, size: 14),
           onPressed: (_) => _delete(targets),
-          child: const Text('Delete'),
+          child: const Text('Delete…'),
         ),
         const MenuDivider(),
       ],
@@ -555,48 +672,63 @@ class FilePaneState extends ConsumerState<FilePane> {
       onTap: () => _touchTap(e),
       onLongPress: () => _toggle(e),
       child: Container(
-        padding: const EdgeInsets.only(left: Space.lg),
-        color: selected ? cs.primary.withValues(alpha: 0.18) : null,
+        padding: EdgeInsets.only(left: selected ? Space.lg - _selectedEdge : Space.lg),
+        decoration: _rowDecoration(context, selected: selected),
         child: Row(
           children: [
-            Icon(
-              selected
-                  ? LucideIcons.circleCheck
-                  : (e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file)),
-              size: 20,
-              color: selected ? AppTheme.accentText(context) : _iconColor(cs, e),
-            ),
-            const SizedBox(width: Space.md),
             Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    e.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: e.isHidden ? cs.mutedForeground : null),
-                  ),
-                  Row(
-                    children: [
-                      if (e.size != null) Text(formatBytes(e.size!), style: _figures).xSmall().muted(),
-                      if (e.size != null && e.modified != null) const SizedBox(width: Space.md),
-                      if (e.modified != null)
-                        Flexible(
-                          child: Text(
-                            formatDateTime(e.modified!),
+              child: Semantics(
+                container: true,
+                button: true,
+                selected: selected,
+                label: _rowLabel(e),
+                onTap: () => _touchTap(e),
+                onLongPress: () => _toggle(e),
+                excludeSemantics: true,
+                child: Row(
+                  children: [
+                    Icon(
+                      selected
+                          ? LucideIcons.circleCheck
+                          : (e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file)),
+                      size: 20,
+                      color: selected ? AppTheme.accentText(context) : _iconColor(cs, e),
+                    ),
+                    const SizedBox(width: Space.md),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            e.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: _figures,
-                          ).xSmall().muted(),
-                        ),
-                    ],
-                  ),
-                ],
+                            style: TextStyle(fontSize: 14, color: e.isHidden ? cs.mutedForeground : null),
+                          ),
+                          Row(
+                            children: [
+                              if (e.size != null) Text(formatBytes(e.size!), style: _figures).xSmall().muted(),
+                              if (e.size != null && e.modified != null) const SizedBox(width: Space.md),
+                              if (e.modified != null)
+                                Flexible(
+                                  child: Text(
+                                    formatDateTime(e.modified!),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: _figures,
+                                  ).xSmall().muted(),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
-            MenuIconButton(items: () => _menu(e)),
+            MenuIconButton(items: () => _menu(e), tooltip: 'More actions for ${e.name}'),
           ],
         ),
       ),
@@ -618,7 +750,7 @@ class FilePaneState extends ConsumerState<FilePane> {
           Expanded(child: Text('${sel.length} selected').small()),
           if (widget.source?.root != null && sel.every((e) => !e.isDirectory))
             IconAction(icon: LucideIcons.fileDown, tooltip: 'Save to phone…', onPressed: () => _saveToPhone(sel)),
-          IconAction(icon: LucideIcons.trash2, tooltip: 'Delete', onPressed: () => _delete(sel)),
+          IconAction(icon: LucideIcons.trash2, tooltip: 'Delete…', onPressed: () => _delete(sel)),
           const SizedBox(width: Space.xs),
           PrimaryButton(
             leading: Icon(widget.source?.isRemote == true ? LucideIcons.download : LucideIcons.upload, size: 14),
@@ -635,6 +767,9 @@ class FilePaneState extends ConsumerState<FilePane> {
 
   KeyEventResult _onKey(FocusNode node, KeyEvent event) {
     if (event is! KeyDownEvent) return KeyEventResult.ignored;
+    // Only while the list itself has focus: in the path field, Backspace,
+    // Delete, Enter, the arrows and select-all edit the text.
+    if (FocusManager.instance.primaryFocus != _focus) return KeyEventResult.ignored;
     final visible = _visible;
     final key = event.logicalKey;
     if (key == LogicalKeyboardKey.delete) {
@@ -718,8 +853,12 @@ class FilePaneState extends ConsumerState<FilePane> {
     final phone = Layout.isPhone(context);
     // Watched so a measured folder shows its cached size in the list.
     final cache = ref.watch(directorySizeCacheProvider);
+    // Heights grow with the text size, so large text is not cut off; at the
+    // usual size they stay as designed.
+    final scaler = MediaQuery.textScalerOf(context);
+    final pathHeight = math.max(touch ? 36.0 : 28.0, scaler.scale(12) * 1.5 + 10);
     final toolbar = Container(
-      height: touch ? 48 : 38,
+      height: math.max(touch ? 48.0 : 38.0, pathHeight + 10),
       padding: const EdgeInsets.symmetric(horizontal: Space.xs),
       decoration: BoxDecoration(
         border: Border(bottom: BorderSide(color: cs.border)),
@@ -759,12 +898,16 @@ class FilePaneState extends ConsumerState<FilePane> {
           IconAction(icon: LucideIcons.house, tooltip: 'Home folder', onPressed: src == null ? null : _goHome),
           Expanded(
             child: SizedBox(
-              height: touch ? 36 : 28,
-              child: TextField(
-                controller: _pathField,
-                enabled: src != null && src.root == null,
-                style: const TextStyle(fontFamily: monoFont, fontSize: 12),
-                onSubmitted: (v) => _load(v.trim()),
+              height: pathHeight,
+              child: Semantics(
+                label: 'Folder path',
+                child: TextField(
+                  controller: _pathField,
+                  enabled: src != null && src.root == null,
+                  placeholder: const Text('Folder path'),
+                  style: const TextStyle(fontFamily: monoFont, fontSize: 12),
+                  onSubmitted: (v) => _load(v.trim()),
+                ),
               ),
             ),
           ),
@@ -814,7 +957,7 @@ class FilePaneState extends ConsumerState<FilePane> {
     );
 
     final header = Container(
-      height: 26,
+      height: math.max(26, scaler.scale(12) * 1.4 + 8),
       padding: const EdgeInsets.symmetric(horizontal: Space.md),
       decoration: BoxDecoration(
         color: cs.card,
@@ -874,69 +1017,84 @@ class FilePaneState extends ConsumerState<FilePane> {
       );
     } else if (touch) {
       body = ListView.builder(
-        itemExtent: 56,
+        itemExtent: math.max(56, scaler.scale(14) * 1.3 + scaler.scale(12) * 1.3 + 12),
         itemCount: visible.length,
         itemBuilder: (context, i) => _touchRow(context, visible[i]),
       );
     } else {
+      final focusedRow = _focus.hasPrimaryFocus ? _anchor : null;
       body = ListView.builder(
-        itemExtent: 26,
+        itemExtent: math.max(26, scaler.scale(13) + 10),
         itemCount: visible.length,
         itemBuilder: (context, i) {
           final e = visible[i];
           final sel = _selected.contains(e.path);
-          final row = GestureDetector(
+          final row = Semantics(
+            container: true,
+            button: true,
+            selected: sel,
+            label: _rowLabel(e),
             onTap: () => _tap(i, e),
-            onDoubleTap: () => e.isDirectory ? _open(e) : widget.onTransfer([e]),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.md),
-              color: sel ? cs.primary.withValues(alpha: 0.18) : (i.isOdd ? cs.muted.withValues(alpha: 0.18) : null),
-              child: Row(
-                children: [
-                  Icon(
-                    e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file),
-                    size: 14,
-                    color: _iconColor(cs, e),
-                  ),
-                  const SizedBox(width: Space.sm),
-                  Expanded(
-                    child: Text(
-                      e.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 13, color: e.isHidden ? cs.mutedForeground : null),
+            excludeSemantics: true,
+            child: GestureDetector(
+              onTap: () => _tap(i, e),
+              onDoubleTap: () => e.isDirectory ? _open(e) : widget.onTransfer([e]),
+              child: Container(
+                padding: EdgeInsets.only(left: sel ? Space.md - _selectedEdge : Space.md, right: Space.md),
+                decoration: _rowDecoration(
+                  context,
+                  selected: sel,
+                  rest: i.isOdd ? cs.muted.withValues(alpha: 0.18) : null,
+                ),
+                // The keyboard cursor, while the list has focus.
+                foregroundDecoration: focusedRow == i ? BoxDecoration(border: Border.all(color: cs.ring)) : null,
+                child: Row(
+                  children: [
+                    Icon(
+                      e.isDirectory ? LucideIcons.folder : (e.isSymlink ? LucideIcons.link : LucideIcons.file),
+                      size: 14,
+                      color: _iconColor(cs, e),
                     ),
-                  ),
-                  SizedBox(width: 80, child: _sizeCell(e, cache)),
-                  const SizedBox(width: Space.md),
-                  SizedBox(
-                    width: 120,
-                    child: Text(
-                      e.modified == null ? '' : formatDateTime(e.modified!),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _figures,
-                    ).xSmall().muted(),
-                  ),
-                  SizedBox(
-                    width: 82,
-                    child: Text(
-                      e.mode == null ? '' : '${e.isDirectory ? 'd' : '-'}${formatPermissions(e.mode)}',
-                      maxLines: 1,
-                      style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
-                    ),
-                  ),
-                  if (remote)
-                    SizedBox(
-                      width: 90,
+                    const SizedBox(width: Space.sm),
+                    Expanded(
                       child: Text(
-                        [e.owner, e.group].whereType<String>().join(':'),
+                        e.name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
+                        style: TextStyle(fontSize: 13, color: e.isHidden ? cs.mutedForeground : null),
+                      ),
+                    ),
+                    SizedBox(width: 80, child: _sizeCell(e, cache)),
+                    const SizedBox(width: Space.md),
+                    SizedBox(
+                      width: 120,
+                      child: Text(
+                        e.modified == null ? '' : formatDateTime(e.modified!),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: _figures,
+                      ).xSmall().muted(),
+                    ),
+                    SizedBox(
+                      width: 82,
+                      child: Text(
+                        e.mode == null ? '' : '${e.isDirectory ? 'd' : '-'}${formatPermissions(e.mode)}',
+                        maxLines: 1,
                         style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
                       ),
                     ),
-                ],
+                    if (remote)
+                      SizedBox(
+                        width: 90,
+                        child: Text(
+                          [e.owner, e.group].whereType<String>().join(':'),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           );
@@ -1005,6 +1163,7 @@ class FilePaneState extends ConsumerState<FilePane> {
           if (_loading && _entries.isNotEmpty) const LinearProgressIndicator(minHeight: 1),
           Expanded(child: pane),
           if (touch && _selected.isNotEmpty) _selectionBar(context),
+          if (_deleting != null) _deleteBar(context),
           if (_size != null)
             DirectorySizePanel(
               result: _size!,
@@ -1013,7 +1172,7 @@ class FilePaneState extends ConsumerState<FilePane> {
               onDismiss: () => setState(() => _cancelSize(dismiss: true)),
             ),
           Container(
-            height: 22,
+            height: math.max(22, scaler.scale(12) * 1.4 + 4),
             padding: const EdgeInsets.symmetric(horizontal: Space.md),
             decoration: BoxDecoration(
               border: Border(top: BorderSide(color: cs.border)),
@@ -1050,6 +1209,12 @@ class FilePaneState extends ConsumerState<FilePane> {
 
 /// Numbers that keep their width, so sizes and dates line up in a column.
 const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
+
+/// The width of the accent bar on a selected row.
+const _selectedEdge = 2.0;
+
+/// "1 item", "3 items".
+String _count(int n, String noun) => '$n $noun${n == 1 ? '' : 's'}';
 
 /// Folders and files told apart by their icon, in quiet colours: the
 /// accent stays for the selection.
