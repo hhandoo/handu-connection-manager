@@ -129,7 +129,7 @@ void main() {
 
     await tester.binding.handlePopRoute();
     await settle(tester);
-    expect(find.text('Active sessions'), findsOneWidget, reason: 'back goes to the home page');
+    expect(find.textContaining('active session'), findsOneWidget, reason: 'back goes to the home page');
     await finish(tester, env);
   });
 
@@ -154,7 +154,7 @@ void main() {
       await settle(tester);
       expect(exits, 0, reason: '${d.path}: back goes to the home page');
       // The phone bar also says 'Overview', so look for the page itself.
-      expect(find.text('Active sessions'), findsOneWidget, reason: d.path);
+      expect(find.textContaining('active session'), findsOneWidget, reason: d.path);
     }
     await tester.binding.handlePopRoute();
     await settle(tester);

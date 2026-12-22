@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:shadcn_flutter/shadcn_flutter.dart';
@@ -10,7 +11,6 @@ import '../../domain/entities/entities.dart';
 import '../../shared/shell/app_shortcuts.dart';
 import '../../shared/layout.dart';
 import '../../shared/widgets/common.dart';
-import '../../shared/viz/stat_tile.dart';
 import '../../shared/widgets/responsive.dart';
 import '../connections/ui/connection_actions.dart';
 import '../connections/ui/connection_editor.dart';
@@ -50,8 +50,6 @@ class DashboardPage extends ConsumerWidget {
         .length;
 
     final phone = Layout.isPhone(context);
-    // On a phone the grid gives each tile its width.
-    final tileWidth = phone ? double.infinity : 168.0;
 
     final recentSftp = sftpServers.where((s) => s.lastConnectedAt != null || s.favorite).toList()
       ..sort((a, b) {
@@ -70,6 +68,104 @@ class DashboardPage extends ConsumerWidget {
       return _Onboarding(paletteHint: keymap.labelFor(AppCommand.commandPalette));
     }
 
+    Widget viewAll(String route) => GhostButton(
+      size: ButtonSize.small,
+      density: ButtonDensity.dense,
+      onPressed: () => context.go(route),
+      child: const Text('View all'),
+    );
+
+    final main = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Section(
+          title: 'Recent connections',
+          trailing: viewAll('/connections/recent'),
+          child: recent.isEmpty
+              ? const _EmptyLine('Connections you open appear here.')
+              : Column(
+                  children: [
+                    for (final p in recent.take(6)) ConnectionRow(profile: p, showGroup: tree.path(p.groupId)),
+                  ],
+                ),
+        ),
+        const SizedBox(height: Space.xl),
+        _Section(
+          title: 'Favorites',
+          trailing: favorites.isEmpty ? null : viewAll('/connections/favorites'),
+          child: favorites.isEmpty
+              ? const _EmptyLine('Star a connection to keep it here.')
+              : Column(
+                  children: [
+                    for (final p in favorites.take(8)) ConnectionRow(profile: p, showGroup: tree.path(p.groupId)),
+                  ],
+                ),
+        ),
+      ],
+    );
+    final secondary = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _Section(
+          title: 'SFTP connections',
+          trailing: sftpServers.isEmpty ? null : viewAll('/sftp/servers'),
+          child: sftpServers.isEmpty
+              ? Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Save a file server to browse and transfer files.').small().muted(),
+                      const SizedBox(height: Space.sm),
+                      OutlineButton(
+                        size: ButtonSize.small,
+                        onPressed: () => showSftpEditor(context, ref),
+                        child: const Text('New SFTP connection'),
+                      ),
+                    ],
+                  ),
+                )
+              : Column(
+                  children: [for (final s in sftpList.take(5)) _SftpLine(server: s, open: openSftp == s.id)],
+                ),
+        ),
+        const SizedBox(height: Space.xl),
+        _Section(
+          title: 'Groups',
+          child: groups.isEmpty
+              ? const _EmptyLine('Put connections into groups to keep them in order.')
+              : Column(
+                  children: [
+                    for (final g in groups.where((g) => g.parentId == null))
+                      _GroupLine(
+                        group: g,
+                        count: connections
+                            .where(
+                              (c) =>
+                                  c.groupId == g.id ||
+                                  (c.groupId != null && tree.ancestors(c.groupId!).any((a) => a.id == g.id)),
+                            )
+                            .length,
+                      ),
+                  ],
+                ),
+        ),
+        const SizedBox(height: Space.xl),
+        _Section(
+          title: 'Recent activity',
+          trailing: viewAll('/activity'),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: Space.md),
+            child: activity.isEmpty
+                ? (history.isEmpty
+                      ? const _EmptyLine('Connections and transfers you make show up here.', padded: false)
+                      : Column(children: [for (final h in history.take(8)) _HistoryLine(entry: h)]))
+                : Column(children: [for (final e in activity.take(8)) _ActivityLine(event: e)]),
+          ),
+        ),
+      ],
+    );
+
     return ListView(
       padding: EdgeInsets.all(phone ? Space.lg : Space.xl),
       children: [
@@ -79,16 +175,14 @@ class DashboardPage extends ConsumerWidget {
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.download, size: 14),
               onPressed: () => showSshConfigImport(context, ref),
-              child: Text(
-                phone ? 'Import config' : (PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config'),
-              ),
+              child: Text(phone || PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config'),
             ),
             const SizedBox(width: Space.sm),
             OutlineButton(
               size: ButtonSize.small,
               leading: const Icon(LucideIcons.hardDrive, size: 14),
               onPressed: () => showSftpEditor(context, ref),
-              child: Text(phone ? 'New SFTP' : 'New SFTP connection'),
+              child: const Text('New SFTP connection'),
             ),
             const SizedBox(width: Space.sm),
             PrimaryButton(
@@ -98,196 +192,278 @@ class DashboardPage extends ConsumerWidget {
               child: const Text('New SSH connection'),
             ),
           ],
-          child: const Text('Overview').large().semiBold(),
+          child: Semantics(header: true, child: const Text('Overview').large().semiBold()),
         ),
-        const SizedBox(height: Space.lg),
-        _TileGrid(
-          phone: phone,
-          tiles: [
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.server,
-              label: 'SSH connections',
-              value: '${connections.length}',
-              onTap: () => context.go('/connections'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.hardDrive,
-              label: 'SFTP connections',
-              value: '${sftpServers.length}',
-              onTap: () => context.go('/sftp/servers'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.activity,
-              label: 'Active sessions',
-              value: '${active.length}',
-              accent: active.isEmpty ? null : StatusColors.online,
-              onTap: () => context.go('/terminal'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.arrowUpDown,
-              label: 'Transfers running',
-              value: '$activeTransfers',
-              accent: activeTransfers == 0 ? null : StatusColors.online,
-              onTap: () => context.go('/sftp'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.star,
-              label: 'Favorites',
-              value: '${favorites.length}',
-              onTap: () => context.go('/connections/favorites'),
-            ),
-            StatTile(
-              width: tileWidth,
-              icon: LucideIcons.circleAlert,
-              label: 'Failures (24 h)',
-              value: '$failures24h',
-              accent: failures24h == 0 ? null : StatusColors.error,
-            ),
-          ],
+        const SizedBox(height: Space.sm),
+        _Counts(
+          ssh: connections.length,
+          sftp: sftpServers.length,
+          active: active.length,
+          transfers: activeTransfers,
+          favorites: favorites.length,
+          failures: failures24h,
         ),
-        const SizedBox(height: Space.lg),
+        const SizedBox(height: Space.xl),
         SectionCard(
           title: 'Quick connect',
           trailing: KeyHint(keymap.labelFor(AppCommand.quickConnect)),
           child: const QuickConnectForm(compact: true),
         ),
-        const SizedBox(height: Space.lg),
+        const SizedBox(height: Space.xl),
         LayoutBuilder(
           builder: (context, c) {
-            final wide = c.maxWidth > 900;
-            final left = Column(
-              children: [
-                SectionCard(
-                  title: 'Recent',
-                  trailing: GhostButton(
-                    size: ButtonSize.small,
-                    onPressed: () => context.go('/connections/recent'),
-                    child: const Text('View all'),
-                  ),
-                  padding: const EdgeInsets.all(Space.xs),
-                  child: recent.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(Space.lg),
-                          child: Text('Connections you open appear here.'),
-                        )
-                      : Column(
-                          children: [
-                            for (final p in recent.take(6)) ConnectionRow(profile: p, showGroup: tree.path(p.groupId)),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: Space.lg),
-                SectionCard(
-                  title: 'SFTP connections',
-                  trailing: GhostButton(
-                    size: ButtonSize.small,
-                    onPressed: () => context.go('/sftp/servers'),
-                    child: const Text('View all'),
-                  ),
-                  padding: const EdgeInsets.all(Space.xs),
-                  child: sftpServers.isEmpty
-                      ? Padding(
-                          padding: const EdgeInsets.all(Space.lg),
-                          child: Row(
-                            children: [
-                              const Expanded(child: Text('Save a file server to browse and transfer files.')),
-                              OutlineButton(
-                                size: ButtonSize.small,
-                                onPressed: () => showSftpEditor(context, ref),
-                                child: const Text('New SFTP connection'),
-                              ),
-                            ],
-                          ),
-                        )
-                      : Column(
-                          children: [for (final s in sftpList.take(5)) _SftpLine(server: s, open: openSftp == s.id)],
-                        ),
-                ),
-                const SizedBox(height: Space.lg),
-                SectionCard(
-                  title: 'Favorites',
-                  padding: const EdgeInsets.all(Space.xs),
-                  child: favorites.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(Space.lg),
-                          child: Text('Star a connection to pin it here.'),
-                        )
-                      : Column(
-                          children: [
-                            for (final p in favorites.take(8))
-                              ConnectionRow(profile: p, showGroup: tree.path(p.groupId)),
-                          ],
-                        ),
-                ),
-              ],
-            );
-            final right = Column(
-              children: [
-                SectionCard(
-                  title: 'Groups',
-                  padding: const EdgeInsets.all(Space.xs),
-                  child: groups.isEmpty
-                      ? const Padding(
-                          padding: EdgeInsets.all(Space.lg),
-                          child: Text('Organise connections into nested groups.'),
-                        )
-                      : Column(
-                          children: [
-                            for (final g in groups.where((g) => g.parentId == null))
-                              _GroupLine(
-                                group: g,
-                                count: connections
-                                    .where(
-                                      (c) =>
-                                          c.groupId == g.id ||
-                                          (c.groupId != null && tree.ancestors(c.groupId!).any((a) => a.id == g.id)),
-                                    )
-                                    .length,
-                              ),
-                          ],
-                        ),
-                ),
-                const SizedBox(height: Space.lg),
-                SectionCard(
-                  title: 'Recent activity',
-                  trailing: GhostButton(
-                    size: ButtonSize.small,
-                    onPressed: () => context.go('/activity'),
-                    child: const Text('View all'),
-                  ),
-                  child: activity.isEmpty
-                      ? (history.isEmpty
-                            ? const Text('Nothing has happened yet.').small().muted()
-                            : Column(children: [for (final h in history.take(8)) _HistoryLine(entry: h)]))
-                      : Column(children: [for (final e in activity.take(8)) _ActivityLine(event: e)]),
-                ),
-              ],
-            );
-            if (!wide) {
+            if (c.maxWidth <= 900) {
               return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  left,
-                  const SizedBox(height: Space.lg),
-                  right,
+                  main,
+                  const SizedBox(height: Space.xl),
+                  secondary,
                 ],
               );
             }
             return Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 3, child: left),
-                const SizedBox(width: Space.lg),
-                Expanded(flex: 2, child: right),
+                Expanded(flex: 3, child: main),
+                const SizedBox(width: Space.xl),
+                Expanded(flex: 2, child: secondary),
               ],
             );
           },
         ),
       ],
+    );
+  }
+}
+
+String _plural(int n, String one, String many) => '$n ${n == 1 ? one : many}';
+
+/// The figures as one quiet line under the title; each opens its page.
+/// Failures show only when there are some, and then say so in words.
+class _Counts extends StatelessWidget {
+  const _Counts({
+    required this.ssh,
+    required this.sftp,
+    required this.active,
+    required this.transfers,
+    required this.favorites,
+    required this.failures,
+  });
+  final int ssh;
+  final int sftp;
+  final int active;
+  final int transfers;
+  final int favorites;
+  final int failures;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final error = StatusColors.text(StatusColors.error, theme.brightness);
+    return Wrap(
+      spacing: Space.lg,
+      runSpacing: Space.xs,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        _CountLink(count: ssh, one: 'SSH connection', many: 'SSH connections', route: '/connections'),
+        _CountLink(count: sftp, one: 'SFTP connection', many: 'SFTP connections', route: '/sftp/servers'),
+        _CountLink(count: active, one: 'active session', many: 'active sessions', route: '/terminal'),
+        _CountLink(count: transfers, one: 'transfer running', many: 'transfers running', route: '/sftp'),
+        _CountLink(count: favorites, one: 'favorite', many: 'favorites', route: '/connections/favorites'),
+        if (failures > 0)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(LucideIcons.circleAlert, size: 14, color: error),
+              const SizedBox(width: Space.xs),
+              Text(
+                '${_plural(failures, 'failed connection', 'failed connections')} in the last 24 hours',
+                style: TextStyle(fontSize: 14, color: error, fontWeight: FontWeight.w500),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _CountLink extends StatefulWidget {
+  const _CountLink({required this.count, required this.one, required this.many, required this.route});
+  final int count;
+  final String one;
+  final String many;
+  final String route;
+
+  @override
+  State<_CountLink> createState() => _CountLinkState();
+}
+
+class _CountLinkState extends State<_CountLink> {
+  bool _hover = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final label = widget.count == 1 ? widget.one : widget.many;
+    final decoration = _hover ? TextDecoration.underline : TextDecoration.none;
+    return Semantics(
+      link: true,
+      label: '${widget.count} $label',
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              context.go(widget.route);
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => context.go(widget.route),
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: Space.xxs, vertical: Space.xxs),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(theme.radiusSm),
+              border: Border.all(color: _focused ? cs.ring : const Color(0x00000000), width: 1.5),
+            ),
+            child: ExcludeSemantics(
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: '${widget.count}',
+                      style: TextStyle(fontWeight: FontWeight.w600, color: cs.foreground, decoration: decoration),
+                    ),
+                    TextSpan(
+                      text: ' $label',
+                      style: TextStyle(color: cs.mutedForeground, decoration: decoration),
+                    ),
+                  ],
+                ),
+                style: const TextStyle(fontSize: 14),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A part of the page: a quiet label over a line, then its rows.
+class _Section extends StatelessWidget {
+  const _Section({required this.title, required this.child, this.trailing});
+  final String title;
+  final Widget? trailing;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          height: 28,
+          child: SectionLabel(
+            title,
+            trailing: trailing,
+            padding: const EdgeInsets.only(left: Space.md),
+          ),
+        ),
+        const SizedBox(height: Space.xs),
+        Container(height: 1, color: cs.border),
+        const SizedBox(height: Space.xs),
+        child,
+      ],
+    );
+  }
+}
+
+class _EmptyLine extends StatelessWidget {
+  const _EmptyLine(this.text, {this.padded = true});
+  final String text;
+  final bool padded;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: padded
+        ? const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm)
+        : const EdgeInsets.symmetric(vertical: Space.sm),
+    child: Text(text).small().muted(),
+  );
+}
+
+/// A row that can be clicked or reached and opened with the keyboard,
+/// lit on hover and ringed on focus like a connection row.
+class _RowButton extends StatefulWidget {
+  const _RowButton({required this.label, required this.onTap, required this.child, this.onSecondaryTapUp});
+  final String label;
+  final VoidCallback onTap;
+  final GestureTapUpCallback? onSecondaryTapUp;
+  final Widget child;
+
+  @override
+  State<_RowButton> createState() => _RowButtonState();
+}
+
+class _RowButtonState extends State<_RowButton> {
+  bool _hover = false;
+  bool _focused = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    return Semantics(
+      container: true,
+      button: true,
+      label: widget.label,
+      child: FocusableActionDetector(
+        mouseCursor: SystemMouseCursors.click,
+        onShowHoverHighlight: (v) => setState(() => _hover = v),
+        onShowFocusHighlight: (v) => setState(() => _focused = v),
+        shortcuts: const {
+          SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.numpadEnter): ActivateIntent(),
+          SingleActivator(LogicalKeyboardKey.space): ActivateIntent(),
+        },
+        actions: {
+          ActivateIntent: CallbackAction<ActivateIntent>(
+            onInvoke: (_) {
+              widget.onTap();
+              return null;
+            },
+          ),
+        },
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: widget.onTap,
+          onSecondaryTapUp: widget.onSecondaryTapUp,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
+            decoration: BoxDecoration(
+              color: _hover || _focused ? cs.muted.withValues(alpha: 0.45) : null,
+              borderRadius: BorderRadius.circular(theme.radiusMd),
+              border: Border.all(color: _focused ? cs.ring : const Color(0x00000000), width: 1.5),
+            ),
+            child: ExcludeSemantics(child: widget.child),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -306,37 +482,42 @@ class _SftpLine extends ConsumerWidget {
   final bool open;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) => GestureDetector(
-    onTap: () => context.go('/sftp?server=${server.id}'),
-    onSecondaryTapUp: (d) => showDropdown<void>(
-      context: context,
-      position: d.globalPosition,
-      builder: (_) => DropdownMenu(children: sftpServerMenu(context, ref, server)),
-    ),
-    child: MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-        child: Row(
-          children: [
-            StatusDot(color: open ? StatusColors.online : StatusColors.offline, size: 7),
-            const SizedBox(width: Space.sm),
-            if (server.favorite) ...[
-              const Icon(LucideIcons.star, size: 12, color: StatusColors.warning),
-              const SizedBox(width: Space.xs),
-            ],
-            Expanded(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium()),
-            const SizedBox(width: Space.sm),
-            Flexible(child: Text(server.address, maxLines: 1, overflow: TextOverflow.ellipsis).xSmall().muted()),
-            if (server.lastConnectedAt != null) ...[
-              const SizedBox(width: Space.md),
-              Text(formatRelative(server.lastConnectedAt!)).xSmall().muted(),
-            ],
-          ],
-        ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final cs = Theme.of(context).colorScheme;
+    return _RowButton(
+      label: '${server.name}, ${open ? 'Open' : 'Not open'}${server.favorite ? ', Favorite' : ''}, ${server.address}',
+      onTap: () => context.go('/sftp?server=${server.id}'),
+      onSecondaryTapUp: (d) => showDropdown<void>(
+        context: context,
+        position: d.globalPosition,
+        builder: (_) => DropdownMenu(children: sftpServerMenu(context, ref, server)),
       ),
-    ),
-  );
+      child: Row(
+        children: [
+          StatusDot(color: open ? StatusColors.online : StatusColors.offline, size: 7),
+          const SizedBox(width: Space.md),
+          Flexible(child: Text(server.name, maxLines: 1, overflow: TextOverflow.ellipsis).small().medium()),
+          if (server.favorite) ...[
+            const SizedBox(width: Space.xs),
+            const Icon(LucideIcons.star, size: 11, color: StatusColors.staging),
+          ],
+          const SizedBox(width: Space.sm),
+          Expanded(
+            child: Text(
+              server.address,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontFamily: monoFont, fontSize: 12, color: cs.mutedForeground),
+            ),
+          ),
+          if (server.lastConnectedAt != null) ...[
+            const SizedBox(width: Space.sm),
+            Text(formatRelative(server.lastConnectedAt!)).xSmall().muted(),
+          ],
+        ],
+      ),
+    );
+  }
 }
 
 class _ActivityLine extends StatelessWidget {
@@ -352,13 +533,17 @@ class _ActivityLine extends StatelessWidget {
       ActivityOutcome.info => StatusColors.offline,
     };
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 2),
-            child: Icon(activityIcon(event.category), size: 12, color: color),
+            child: Icon(
+              activityIcon(event.category),
+              size: 12,
+              color: StatusColors.text(color, Theme.of(context).brightness),
+            ),
           ),
           const SizedBox(width: Space.sm),
           Expanded(child: Text(event.summary, maxLines: 2, overflow: TextOverflow.ellipsis).xSmall()),
@@ -376,23 +561,22 @@ class _GroupLine extends StatelessWidget {
   final int count;
 
   @override
-  Widget build(BuildContext context) => GestureDetector(
-    onTap: () => context.go('/connections/groups?group=${group.id}'),
-    child: MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: Space.md, vertical: Space.sm),
-        child: Row(
-          children: [
-            Icon(LucideIcons.folder, size: 14, color: group.color == null ? null : Color(group.color!)),
-            const SizedBox(width: Space.sm),
-            Expanded(child: Text(group.name).small()),
-            Text('$count').xSmall().muted(),
-          ],
-        ),
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return _RowButton(
+      label: '${group.name}, ${_plural(count, 'connection', 'connections')}',
+      onTap: () => context.go('/connections/groups?group=${group.id}'),
+      child: Row(
+        children: [
+          Icon(LucideIcons.folder, size: 14, color: group.color == null ? cs.mutedForeground : Color(group.color!)),
+          const SizedBox(width: Space.sm),
+          Expanded(child: Text(group.name, maxLines: 1, overflow: TextOverflow.ellipsis).small()),
+          const SizedBox(width: Space.sm),
+          Text('$count').xSmall().muted(),
+        ],
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _HistoryLine extends StatelessWidget {
@@ -406,21 +590,35 @@ class _HistoryLine extends StatelessWidget {
       SessionOutcome.failed => StatusColors.error,
       _ => StatusColors.offline,
     };
+    final cs = Theme.of(context).colorScheme;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 5),
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Padding(
             padding: const EdgeInsets.only(top: 5),
-            child: StatusDot(color: color, size: 6),
+            child: StatusDot(
+              color: color,
+              size: 6,
+              semanticLabel: entry.outcome == SessionOutcome.failed ? 'Failed' : null,
+            ),
           ),
           const SizedBox(width: Space.sm),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text('${entry.username}@${entry.host}', overflow: TextOverflow.ellipsis).xSmall().medium(),
+                Text(
+                  '${entry.username}@${entry.host}',
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontFamily: monoFont,
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                    color: cs.foreground,
+                  ),
+                ),
                 if (entry.errorMessage != null)
                   Text(entry.errorMessage!, maxLines: 2, overflow: TextOverflow.ellipsis).xSmall().muted(),
                 if (entry.endedAt != null && entry.outcome != SessionOutcome.failed)
@@ -441,52 +639,51 @@ class _Onboarding extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final android = PlatformInfo.isAndroid;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(Space.xl),
+        padding: EdgeInsets.all(Layout.isPhone(context) ? Space.lg : Space.xl),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 620),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Welcome to handuLINK').large().semiBold(),
+              Semantics(header: true, child: const Text('Welcome to handuLINK').large().semiBold()),
               const SizedBox(height: Space.xs),
-              const Text('Connect to a server, or bring in the hosts you already use.').small().muted(),
+              const Text('Type an address below to connect now, or save the servers you use.').small().muted(),
               const SizedBox(height: Space.xl),
               const SectionCard(title: 'Quick connect', child: QuickConnectForm(compact: true)),
-              const SizedBox(height: Space.lg),
-              FieldRow(
-                children: [
-                  _ActionCard(
-                    icon: LucideIcons.plus,
-                    title: 'New SSH connection',
-                    body: 'Save a server with its authentication, jump host and terminal settings.',
-                    onTap: () => showConnectionEditor(context, ref),
-                  ),
-                  _ActionCard(
-                    icon: LucideIcons.hardDrive,
-                    title: 'New SFTP connection',
-                    body: 'Save a file server of its own, with start folders and transfer preferences.',
-                    onTap: () => showSftpEditor(context, ref),
-                  ),
-                ],
-              ),
-              if (!Layout.isPhone(context)) const SizedBox(height: Space.md),
-              FieldRow(
-                children: [
-                  _ActionCard(
-                    icon: LucideIcons.fileCode,
-                    title: PlatformInfo.isAndroid ? 'Import SSH config' : 'Import ~/.ssh/config',
-                    body: 'Create connections from your OpenSSH config, with a preview of anything unsupported.',
-                    onTap: () => showSshConfigImport(context, ref),
-                  ),
-                  _ActionCard(
-                    icon: LucideIcons.key,
-                    title: 'Add an SSH key',
-                    body: 'Import an existing private key or generate a new Ed25519 key.',
-                    onTap: () => context.go('/keys'),
-                  ),
-                ],
+              const SizedBox(height: Space.xl),
+              _Section(
+                title: 'Save your servers',
+                child: Column(
+                  children: [
+                    _StartLine(
+                      icon: LucideIcons.plus,
+                      title: 'New SSH connection',
+                      body: 'Save a server with its sign-in, jump host and terminal settings.',
+                      onTap: () => showConnectionEditor(context, ref),
+                    ),
+                    _StartLine(
+                      icon: LucideIcons.hardDrive,
+                      title: 'New SFTP connection',
+                      body: 'Save a file server with its start folders and transfer preferences.',
+                      onTap: () => showSftpEditor(context, ref),
+                    ),
+                    _StartLine(
+                      icon: LucideIcons.fileCode,
+                      title: android ? 'Import SSH config' : 'Import ~/.ssh/config',
+                      body: 'Create connections from your OpenSSH config. You see what will be imported first.',
+                      onTap: () => showSshConfigImport(context, ref),
+                    ),
+                    _StartLine(
+                      icon: LucideIcons.key,
+                      title: 'Add an SSH key',
+                      body: 'Import a private key you have, or generate a new Ed25519 key.',
+                      onTap: () => context.go('/keys'),
+                    ),
+                  ],
+                ),
               ),
               const SizedBox(height: Space.xl),
               if (!Layout.isTouch(context))
@@ -506,8 +703,9 @@ class _Onboarding extends ConsumerWidget {
   }
 }
 
-class _ActionCard extends StatelessWidget {
-  const _ActionCard({required this.icon, required this.title, required this.body, required this.onTap});
+/// One way to start, as a row: what it does, in a line, and where it leads.
+class _StartLine extends StatelessWidget {
+  const _StartLine({required this.icon, required this.title, required this.body, required this.onTap});
   final IconData icon;
   final String title;
   final String body;
@@ -515,62 +713,28 @@ class _ActionCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return GestureDetector(
+    final cs = Theme.of(context).colorScheme;
+    return _RowButton(
+      label: '$title. $body',
       onTap: onTap,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: Container(
-          height: Layout.isPhone(context) ? null : 150,
-          margin: Layout.isPhone(context) ? const EdgeInsets.only(bottom: Space.md) : null,
-          padding: const EdgeInsets.all(Space.lg),
-          decoration: BoxDecoration(
-            color: theme.colorScheme.card,
-            border: Border.all(color: theme.colorScheme.border),
-            borderRadius: BorderRadius.circular(theme.radiusLg),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Icon(icon, size: 18, color: theme.colorScheme.primary),
-              const SizedBox(height: Space.md),
-              Text(title).small().semiBold(),
-              const SizedBox(height: Space.xs),
-              Text(body).xSmall().muted(),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Figures in a wrapping row on a desktop; on a phone two a row, each pair
-/// the same height so the grid lines up.
-class _TileGrid extends StatelessWidget {
-  const _TileGrid({required this.phone, required this.tiles});
-  final bool phone;
-  final List<Widget> tiles;
-
-  @override
-  Widget build(BuildContext context) {
-    if (!phone) return Wrap(spacing: Space.md, runSpacing: Space.md, children: tiles);
-    return Column(
-      children: [
-        for (var i = 0; i < tiles.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: Space.md),
-          IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+      child: Row(
+        children: [
+          Icon(icon, size: 16, color: AppTheme.accentText(context)),
+          const SizedBox(width: Space.md),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(child: tiles[i]),
-                const SizedBox(width: Space.md),
-                Expanded(child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox()),
+                Text(title).small().medium(),
+                const SizedBox(height: Space.xxs),
+                Text(body).xSmall().muted(),
               ],
             ),
           ),
+          const SizedBox(width: Space.sm),
+          Icon(LucideIcons.chevronRight, size: 14, color: cs.mutedForeground),
         ],
-      ],
+      ),
     );
   }
 }
