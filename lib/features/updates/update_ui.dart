@@ -38,7 +38,7 @@ Future<void> runUpdate(BuildContext context, WidgetRef ref) async {
       await Future<void>.delayed(const Duration(seconds: 2));
       await controller.closeForUpdate();
     case InstallOutcome.needsPermission:
-      showInfo(context, 'Allow this app to install apps, then come back and press Update again.');
+      showInfo(context, 'Allow this app to install apps, then come back and press Install update again.');
     case InstallOutcome.handedOver:
       showInfo(context, 'Confirm the update in the Android installer.');
     case null:
@@ -102,19 +102,24 @@ class UpdateBanner extends ConsumerWidget {
               children: [
                 const Icon(LucideIcons.download, size: 16, color: StatusColors.info),
                 const SizedBox(width: Space.sm),
-                Text(switch (s.phase) {
-                  UpdatePhase.downloading =>
-                    'Downloading version ${release.version}… ${formatPercent(s.progress * 100)}',
-                  UpdatePhase.installing => 'Installing version ${release.version}…',
-                  _ => 'Version ${release.version} is available.',
-                }).small().semiBold(),
+                Text.rich(
+                  _withVersion(switch (s.phase) {
+                    UpdatePhase.downloading => (
+                      'Downloading version ',
+                      release.version,
+                      '… ${formatPercent(s.progress * 100)}',
+                    ),
+                    UpdatePhase.installing => ('Installing version ', release.version, '…'),
+                    _ => ('Version ', release.version, ' is available.'),
+                  }),
+                ).small().semiBold(),
               ],
             ),
             if (!busy) ...[
               PrimaryButton(
                 size: ButtonSize.small,
                 onPressed: canInstall ? () => runUpdate(context, ref) : () => openReleasePage(context, release),
-                child: Text(canInstall ? 'Update now' : 'Download'),
+                child: Text(_updateLabel(canInstall: canInstall)),
               ),
               GhostButton(
                 size: ButtonSize.small,
@@ -173,7 +178,7 @@ class _FailedInstall extends ConsumerWidget {
             PrimaryButton(
               size: ButtonSize.small,
               onPressed: () => openReleasePage(context, null),
-              child: const Text('Download'),
+              child: const Text('Download update'),
             ),
             GhostButton(
               size: ButtonSize.small,
@@ -203,7 +208,7 @@ class UpdateSection extends ConsumerWidget {
       UpdatePhase.available => 'Version ${release?.version} is available.',
       UpdatePhase.downloading => 'Downloading… ${formatPercent(s.progress * 100)}',
       UpdatePhase.installing => 'Installing…',
-      UpdatePhase.failed => s.error?.message ?? 'The check failed.',
+      UpdatePhase.failed => s.error?.message ?? 'The check failed. Check the network and try again.',
       UpdatePhase.idle =>
         settings.lastUpdateCheckMs == 0
             ? 'Not checked yet.'
@@ -217,15 +222,15 @@ class UpdateSection extends ConsumerWidget {
           SettingRow(
             title: 'Check for new versions',
             description:
-                'About once a day, asks GitHub for the latest release of this app. '
-                'Nothing is downloaded or installed until you choose to update.',
+                'About once a day, asks GitHub for the latest release. '
+                'Nothing is downloaded or installed until you choose to.',
             control: Switch(
               value: settings.checkForUpdates,
               onChanged: (v) => ref.read(settingsProvider.notifier).update((x) => x.copyWith(checkForUpdates: v)),
             ),
           ),
-          const SizedBox(height: Space.sm),
-          Text(status).small().muted(),
+          const SizedBox(height: Space.xs),
+          Semantics(liveRegion: true, child: Text(status).small().muted()),
           const SizedBox(height: Space.sm),
           Wrap(
             spacing: Space.sm,
@@ -243,15 +248,15 @@ class UpdateSection extends ConsumerWidget {
                   onPressed: controller.installKind.canInstall
                       ? () => runUpdate(context, ref)
                       : () => openReleasePage(context, release),
-                  child: Text(controller.installKind.canInstall ? 'Update now' : 'Download'),
+                  child: Text(_updateLabel(canInstall: controller.installKind.canInstall)),
                 ),
             ],
           ),
           if (!controller.installKind.canInstall) ...[
             const SizedBox(height: Space.sm),
             const Text(
-              'This copy was not installed from a release package, so it cannot replace itself: '
-              'new versions are downloaded from the release page.',
+              'This copy was not installed from a release package, so it cannot replace itself. '
+              'Download new versions from the release page.',
             ).xSmall().muted(),
           ],
         ],
@@ -259,6 +264,23 @@ class UpdateSection extends ConsumerWidget {
     );
   }
 }
+
+/// What the primary update button does: put the new version in place and
+/// restart, or, for a copy that cannot replace itself, fetch it from the
+/// release page.
+String _updateLabel({required bool canInstall}) => canInstall ? 'Install update' : 'Download update';
+
+/// [parts] as text with the version number in mono.
+TextSpan _withVersion((String, Object, String) parts) => TextSpan(
+  children: [
+    TextSpan(text: parts.$1),
+    TextSpan(
+      text: '${parts.$2}',
+      style: const TextStyle(fontFamily: monoFont),
+    ),
+    TextSpan(text: parts.$3),
+  ],
+);
 
 /// The newest releases from GitHub, read when the About page opens. Only
 /// the request itself is sent, as for the update check.
@@ -287,7 +309,9 @@ class _ReleaseNotesSectionState extends ConsumerState<ReleaseNotesSection> {
         title: "What's new",
         child: Row(
           children: [
-            const Expanded(child: Text('Update checks are off, so nothing is read from GitHub by itself.')),
+            Expanded(
+              child: const Text('Update checks are off, so nothing is read from GitHub by itself.').small().muted(),
+            ),
             const SizedBox(width: Space.sm),
             OutlineButton(
               size: ButtonSize.small,
@@ -321,9 +345,11 @@ class _ReleaseNotesSectionState extends ConsumerState<ReleaseNotesSection> {
         AsyncError(:final error) => Row(
           children: [
             Expanded(
-              child: Text('The release notes could not be read. ${error is AppException ? error.message : ''}'.trim())
-                  .small()
-                  .muted(),
+              child: Text(
+                'The release notes could not be read. ${error is AppException ? '${error.message} ' : ''}'
+                        'Check the network and try again.'
+                    .trim(),
+              ).small().muted(),
             ),
             const SizedBox(width: Space.sm),
             OutlineButton(
@@ -362,7 +388,7 @@ class _ReleaseNotes extends StatelessWidget {
           spacing: Space.sm,
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
-            Text('v${release.version}').semiBold(),
+            Text('v${release.version}', style: const TextStyle(fontFamily: monoFont)).semiBold(),
             if (date != null) Text(formatDateTime(date).split(' ').first).xSmall().muted(),
             if (installed) const SecondaryBadge(child: Text('Installed')),
           ],
