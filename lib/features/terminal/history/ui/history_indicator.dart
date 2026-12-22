@@ -93,26 +93,24 @@ class HistoryIndicator extends ConsumerWidget {
         ],
       ),
     );
+    // A quiet labelled button: the word says the state, the colour only
+    // repeats it. Recording and paused are tinted; off stays muted.
+    final textColor = state == HistoryState.off ? color : StatusColors.text(color, theme.brightness);
     return Tooltip(
       tooltip: (_) => TooltipContainer(child: Text(tip)),
       child: Semantics(
         button: true,
         label: 'Command history: $label',
-        child: GestureDetector(
-          onTap: showMenu,
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: Space.xs),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(LucideIcons.history, size: 13, color: color),
-                  const SizedBox(width: 4),
-                  Text(label, style: TextStyle(fontSize: 11, color: color)),
-                ],
-              ),
-            ),
+        onTap: showMenu,
+        excludeSemantics: true,
+        child: GhostButton(
+          size: ButtonSize.small,
+          density: ButtonDensity.compact,
+          onPressed: showMenu,
+          leading: Icon(LucideIcons.history, size: 13, color: color),
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: textColor),
           ),
         ),
       ),

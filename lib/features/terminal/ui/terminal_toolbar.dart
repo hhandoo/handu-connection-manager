@@ -8,11 +8,11 @@ import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../core/platform/platform_info.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
-import '../../../shared/shell/app_shell.dart' show sessionColor;
 import '../../../shared/shell/app_shortcuts.dart';
 import '../../../shared/widgets/common.dart';
 import '../../snippets/multi_run/multi_run_dialog.dart';
 import '../history/ui/history_indicator.dart';
+import '../session_origin.dart';
 import '../terminal_clipboard.dart';
 import '../terminal_session.dart';
 import '../workspace_controller.dart';
@@ -58,13 +58,17 @@ class TerminalToolbar extends ConsumerWidget {
     final live = s.status == TerminalStatus.connected;
     final hasSelection = s.controller.selection != null;
     final serial = s.serialControls;
+    final profileId = switch (s.origin) {
+      SshOrigin(:final target) => target.profileId,
+      _ => null,
+    };
 
     Widget action(IconData icon, String tooltip, VoidCallback? onPressed) =>
         IconAction(icon: icon, tooltip: tooltip, size: 14, onPressed: onPressed);
     Widget divider() => Container(
       width: 1,
       height: 16,
-      margin: const EdgeInsets.symmetric(horizontal: Space.xs),
+      margin: const EdgeInsets.symmetric(horizontal: Space.sm),
       color: theme.colorScheme.border,
     );
 
@@ -77,20 +81,8 @@ class TerminalToolbar extends ConsumerWidget {
       ),
       child: Row(
         children: [
-          StatusDot(color: sessionColor(s.status), size: 7),
-          const SizedBox(width: Space.sm),
           Flexible(
-            child: Text(
-              '${s.displayTitle}  ·  ${switch (s.status) {
-                TerminalStatus.connected => 'Connected',
-                TerminalStatus.connecting => 'Connecting',
-                TerminalStatus.exited => s.statusMessage ?? 'Ended',
-                TerminalStatus.disconnected => s.isReconnecting ? 'Reconnecting' : 'Disconnected',
-                TerminalStatus.failed => 'Failed',
-              }}',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ).xSmall().muted(),
+            child: TerminalSessionTitle(session: s, environment: ref.watch(connectionEnvironmentProvider(profileId))),
           ),
           const Spacer(),
           HistoryIndicator(session: s),

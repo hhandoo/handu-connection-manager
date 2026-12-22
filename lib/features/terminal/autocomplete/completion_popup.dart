@@ -10,6 +10,7 @@ import 'package:xterm2/xterm.dart' show TerminalViewState;
 import '../../../app/providers.dart';
 import '../../../app/theme/app_theme.dart';
 import '../../../domain/entities/app_settings.dart';
+import '../../../shared/widgets/common.dart';
 import '../../settings/app_lock.dart';
 import '../../snippets/snippet_runner.dart' show renderSnippet;
 import '../history/history_providers.dart';
@@ -260,7 +261,6 @@ class _CompletionPopupState extends State<CompletionPopup> {
                                     overflow: TextOverflow.ellipsis,
                                     style: TextStyle(
                                       fontFamily: c.kind == CompletionKind.history ? monoFont : null,
-
                                       fontSize: 12,
                                     ),
                                   ),
@@ -286,21 +286,48 @@ class _CompletionPopupState extends State<CompletionPopup> {
               ),
             ),
             Container(
-              padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: 4),
+              padding: const EdgeInsets.symmetric(horizontal: Space.sm, vertical: Space.xs + 2),
               decoration: BoxDecoration(
                 border: Border(top: BorderSide(color: cs.border)),
               ),
-              child: Text(
-                controller.active
-                    ? '↑↓ choose · Enter or Tab insert (does not run) · Esc close'
-                    : '→ insert the rest · Ctrl+Space choose · Esc close',
-              ).xSmall().muted(),
+              child: Wrap(
+                spacing: Space.md,
+                runSpacing: Space.xs,
+                children: controller.active
+                    ? const [
+                        _KeyTip(['↑', '↓'], 'choose'),
+                        _KeyTip(['Enter', 'Tab'], 'insert, without running'),
+                        _KeyTip(['Esc'], 'close'),
+                      ]
+                    : const [
+                        _KeyTip(['→'], 'insert the rest'),
+                        _KeyTip(['Ctrl+Space'], 'choose'),
+                        _KeyTip(['Esc'], 'close'),
+                      ],
+              ),
             ),
           ],
         ),
       ),
     );
   }
+}
+
+/// Keys and what they do, for the list's footer: "[Esc] close".
+class _KeyTip extends StatelessWidget {
+  const _KeyTip(this.keys, this.action);
+  final List<String> keys;
+  final String action;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final k in keys) ...[KeyHint(k), const SizedBox(width: Space.xxs)],
+      const SizedBox(width: Space.xxs),
+      Text(action).xSmall().muted(),
+    ],
+  );
 }
 
 /// On a touch screen: the suggestions as chips above the key bar, and a
@@ -337,7 +364,7 @@ class CompletionChipRow extends ConsumerWidget {
                     size: ButtonSize.small,
                     leading: const Icon(LucideIcons.sparkles, size: 14),
                     onPressed: () => unawaited(c.open()),
-                    child: const Text('Suggest'),
+                    child: const Text('Suggest commands'),
                   )
                 else
                   for (final item in items)

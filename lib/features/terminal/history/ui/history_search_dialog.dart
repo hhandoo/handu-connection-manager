@@ -87,7 +87,7 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
       message:
           'Every command remembered for ${widget.session.origin.label} is deleted from the database. '
           'Other servers keep theirs. This cannot be undone.',
-      confirmLabel: 'Clear',
+      confirmLabel: 'Clear history',
       destructive: true,
     );
     if (!ok || !mounted) return;
@@ -102,15 +102,15 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
     final state = ref.watch(historyStateProvider(id));
     final results = _results;
     final live = widget.session.status == TerminalStatus.connected;
+    final label = widget.session.origin.label;
     return AppDialog(
       title: 'Command history',
-      subtitle:
-          '${widget.session.origin.label} · ${switch (state) {
-            HistoryState.recording => 'remembering new commands',
-            HistoryState.paused => 'paused: turned off in Settings',
-            HistoryState.off => 'not remembering new commands',
-            HistoryState.unavailable => 'not saved',
-          }}',
+      subtitle: switch (state) {
+        HistoryState.recording => 'Remembering new commands on $label',
+        HistoryState.paused => 'Paused on $label: command history is off in Settings',
+        HistoryState.off => 'Not remembering new commands on $label',
+        HistoryState.unavailable => '$label is not a saved connection',
+      },
       icon: LucideIcons.history,
       width: 640,
       actions: [
@@ -119,7 +119,7 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
             onPressed: () => unawaited(toggleServerHistory(context, ref, id, widget.session.origin.label)),
             child: Text(state == HistoryState.off ? 'Remember commands on this server' : 'Stop remembering here'),
           ),
-        if (_all.isNotEmpty) DestructiveButton(onPressed: _clear, child: const Text('Clear')),
+        if (_all.isNotEmpty) DestructiveButton(onPressed: _clear, child: const Text('Clear history')),
         const Spacer(),
         OutlineButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
         PrimaryButton(onPressed: results.isEmpty || !live ? null : _submit, child: const Text('Insert')),
@@ -164,7 +164,7 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
           else if (results.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: Space.lg),
-              child: const Text('No command matches.').small().muted(),
+              child: const Text('No remembered command matches. Try a shorter search.').small().muted(),
             )
           else
             for (final (i, e) in results.take(200).indexed)
@@ -187,8 +187,17 @@ class _HistorySearchDialogState extends ConsumerState<HistorySearchDialog> {
                           style: const TextStyle(fontFamily: monoFont, fontSize: 12),
                         ),
                       ),
-                      const SizedBox(width: Space.sm),
-                      Text('${e.useCount}× · ${formatRelative(e.lastUsedAt)}').xSmall().muted(),
+                      const SizedBox(width: Space.md),
+                      Semantics(
+                        label: e.useCount == 1 ? 'used once' : 'used ${e.useCount} times',
+                        excludeSemantics: true,
+                        child: Text('${e.useCount}×').xSmall().muted(),
+                      ),
+                      const SizedBox(width: Space.md),
+                      SizedBox(
+                        width: 88,
+                        child: Text(formatRelative(e.lastUsedAt), textAlign: TextAlign.end).xSmall().muted(),
+                      ),
                     ],
                   ),
                 ),
