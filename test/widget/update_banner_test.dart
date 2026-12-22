@@ -78,7 +78,7 @@ Future<(TestEnv, _Newer)> _installable(WidgetTester tester, {bool tunnel = false
     await c.read(updateProvider.notifier).check(manual: false);
   });
   await settle(tester);
-  expect(find.text('Update now'), findsOneWidget);
+  expect(find.text('Install update'), findsOneWidget);
   return (env, source);
 }
 
@@ -102,7 +102,7 @@ void main() {
     await settle(tester);
     expect(source.checks, 1);
     expect(find.text('Version 9.0.0 is available.'), findsOneWidget);
-    expect(find.text('Download'), findsOneWidget, reason: 'a copy run from source cannot replace itself');
+    expect(find.text('Download update'), findsOneWidget, reason: 'a copy run from source cannot replace itself');
 
     await tester.tap(find.text('Later'));
     await settle(tester);
@@ -110,9 +110,9 @@ void main() {
     await finish(tester, env);
   });
 
-  testWidgets('Update now asks first while connections, transfers or tunnels are open', (tester) async {
+  testWidgets('Install update asks first while connections, transfers or tunnels are open', (tester) async {
     final (env, source) = await _installable(tester, tunnel: true);
-    await tester.tap(find.text('Update now'));
+    await tester.tap(find.text('Install update'));
     await settle(tester);
     expect(find.text('Close handuLINK to update?'), findsOneWidget);
     expect(find.textContaining('1 tunnel will end'), findsOneWidget);
@@ -125,9 +125,9 @@ void main() {
     await finish(tester, env);
   });
 
-  testWidgets('with nothing open, Update now starts at once', (tester) async {
+  testWidgets('with nothing open, Install update starts at once', (tester) async {
     final (env, source) = await _installable(tester);
-    await tester.tap(find.text('Update now'));
+    await tester.tap(find.text('Install update'));
     await settle(tester);
     expect(find.text('Close handuLINK to update?'), findsNothing);
     expect(source.fetched, 1);

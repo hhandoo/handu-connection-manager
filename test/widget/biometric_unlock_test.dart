@@ -338,7 +338,7 @@ void main() {
         before: turnedOnEarlier,
       );
       expect(tester.widget<Switch>(switchFor('Unlock with Touch ID')).value, isTrue);
-      await tester.tap(find.text('Change…'));
+      await tester.tap(find.text('Change passphrase…'));
       await settle(tester);
       await answerPrompt(tester, passphrase);
       expect(find.textContaining('Biometric unlock turns off'), findsOneWidget);

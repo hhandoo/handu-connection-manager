@@ -553,14 +553,50 @@ class _LockScreenState extends ConsumerState<_LockScreen> {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(LucideIcons.lock, size: 28, color: theme.colorScheme.primary),
+                  // The crest, with a small lock: what this screen is, calmly.
+                  SizedBox(
+                    width: 64,
+                    height: 64,
+                    child: Stack(
+                      clipBehavior: Clip.none,
+                      children: [
+                        Image.asset(
+                          'assets/branding/logo.png',
+                          width: 64,
+                          height: 64,
+                          filterQuality: FilterQuality.medium,
+                          excludeFromSemantics: true,
+                        ),
+                        Positioned(
+                          right: -4,
+                          bottom: -4,
+                          child: Container(
+                            padding: const EdgeInsets.all(Space.xs),
+                            decoration: BoxDecoration(
+                              color: theme.colorScheme.card,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: theme.colorScheme.border),
+                            ),
+                            child: Icon(LucideIcons.lock, size: 12, color: AppTheme.accentText(context)),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
                   const SizedBox(height: Space.lg),
-                  const Text('${AppIdentity.name} is locked').semiBold(),
+                  Semantics(header: true, child: const Text('${AppIdentity.name} is locked').large().semiBold()),
                   const SizedBox(height: Space.xs),
                   ...missing ? _missingPassphrase() : _passphraseForm(),
                   if (_error != null) ...[
                     const SizedBox(height: Space.sm),
-                    Text(_error!, style: TextStyle(color: theme.colorScheme.destructive, fontSize: 12)),
+                    Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        _error!,
+                        textAlign: TextAlign.center,
+                        style: TextStyle(color: StatusColors.text(StatusColors.error, theme.brightness)),
+                      ).small(),
+                    ),
                   ],
                 ],
               ),

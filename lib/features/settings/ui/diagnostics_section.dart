@@ -18,6 +18,7 @@ import '../../../core/utilities/format.dart';
 import '../../../shared/dialogs/app_dialogs.dart';
 import '../../../shared/files/user_files.dart';
 import '../../../shared/widgets/common.dart';
+import 'settings_heading.dart';
 
 /// Settings → Diagnostics: health checks, the log of this session and of
 /// earlier ones, and a report the user can copy or save. Nothing here sends
@@ -181,18 +182,11 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.only(bottom: Space.lg),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const Text('Diagnostics').large().semiBold(),
-              const Text(
-                'Logs pass through a redaction filter and stay on this computer. '
-                'A report leaves it only when you copy or save one.',
-              ).small().muted(),
-            ],
-          ),
+        const SettingsHeading(
+          'Diagnostics',
+          description:
+              'Logs pass through a redaction filter and stay on this computer. '
+              'A report leaves it only when you copy or save one.',
         ),
         SectionCard(
           title: 'Health checks',
@@ -202,10 +196,10 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
             child: Text(_checking ? 'Checking…' : 'Run checks'),
           ),
           child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text('Database integrity: ${_integrity ?? '—'}').small(),
-              Text('Credential store round-trip: ${_storage ?? '—'}').small(),
+              _CheckRow(label: 'Database integrity', result: _integrity),
+              _CheckRow(label: 'Credential store round trip', result: _storage),
             ],
           ),
         ),
@@ -323,6 +317,51 @@ class _DiagnosticsSectionState extends ConsumerState<DiagnosticsSection> {
   }
 }
 
+/// One health check: its name, and its result in words beside a mark.
+class _CheckRow extends StatelessWidget {
+  const _CheckRow({required this.label, required this.result});
+  final String label;
+
+  /// 'ok', a problem in words, or null before the checks have run.
+  final String? result;
+
+  @override
+  Widget build(BuildContext context) {
+    final brightness = Theme.of(context).brightness;
+    final (text, color, icon) = switch (result) {
+      null => ('Not checked', null, null),
+      'ok' => ('Passed', StatusColors.text(StatusColors.success, brightness), LucideIcons.circleCheck),
+      final problem => (problem, StatusColors.text(StatusColors.danger, brightness), LucideIcons.circleAlert),
+    };
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: Space.xs),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(child: Text(label).small()),
+          const SizedBox(width: Space.md),
+          if (icon != null) ...[
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(icon, size: 14, color: color),
+            ),
+            const SizedBox(width: Space.xs),
+          ],
+          Flexible(
+            child: color == null
+                ? Text(text, textAlign: TextAlign.end).small().muted()
+                : Text(
+                    text,
+                    textAlign: TextAlign.end,
+                    style: TextStyle(color: color),
+                  ).small(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 /// Log records in a small monospaced list, newest first.
 class _LogList extends StatelessWidget {
   const _LogList({required this.entries, required this.height, required this.emptyLabel, this.redactAgain = false});
@@ -352,9 +391,12 @@ class _LogList extends StatelessWidget {
                   style: TextStyle(
                     fontFamily: monoFont,
                     fontSize: 11,
+                    // Shades that stay legible as small text in both themes.
                     color: e.level >= Level.SEVERE
-                        ? theme.colorScheme.destructive
-                        : (e.level >= Level.WARNING ? StatusColors.staging : theme.colorScheme.mutedForeground),
+                        ? StatusColors.text(StatusColors.danger, theme.brightness)
+                        : (e.level >= Level.WARNING
+                              ? StatusColors.text(StatusColors.staging, theme.brightness)
+                              : theme.colorScheme.mutedForeground),
                   ),
                 );
               },
