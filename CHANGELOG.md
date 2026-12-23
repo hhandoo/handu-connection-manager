@@ -7,6 +7,17 @@ and the app shows them in Settings → About → What's new.
 Add a `## <next version>` section before merging to `main`; leave out
 screenshots, the app does not show them.
 
+## 0.4.4
+
+### A better app icon on Android and Windows
+
+- On Android the crest now sits on a light tile, where its navy shield and
+  gold eagle stand out, instead of disappearing into a black one.
+- Launchers with themed icons (Android 13 and later) now tint handuLINK
+  like your other apps: a shield with the eagle cut out of it.
+- On Windows, installing an update now tells Explorer to refresh its icons,
+  so shortcuts from an earlier version show the new logo.
+
 ## 0.4.3
 
 ### Easier to use with a keyboard, a screen reader or large text

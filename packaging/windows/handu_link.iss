@@ -28,6 +28,9 @@ SourceDir=..\..
 OutputDir=dist
 OutputBaseFilename=handu-link-{#AppVersion}-windows-x64-setup
 SetupIconFile=windows\runner\resources\app_icon.ico
+; Tells Explorer to refresh its icons when Setup ends, so shortcuts of an
+; earlier version show the current icon instead of the cached old one.
+ChangesAssociations=yes
 UninstallDisplayIcon={app}\{#AppExe}
 Compression=lzma2
 SolidCompression=yes

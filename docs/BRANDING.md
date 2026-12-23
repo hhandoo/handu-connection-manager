@@ -23,14 +23,17 @@ the package's own small favicons because they stay sharper.
 | Windows (`app_icon.ico`, 16 to 256 px) | favicons at 16 and 32 px; `logo.png` scaled for 24, 48, 64, 128, 256 |
 | macOS (`AppIcon.appiconset`, 16 to 1024 px) | `logo.png` with an 8% margin; 1024 px is scaled up from 512 |
 | Linux (`packaging/linux/icon-*.png`, 64 to 512 px) | `logo.png` |
-| Android launcher and splash | `logo.png`; the adaptive foreground keeps a 20% margin so the shield stays inside the launcher's 66 dp safe circle, on `icon_background` (#0C0C0E) |
+| Android launcher and splash | `logo.png`; the adaptive foreground keeps a 20% margin so the shield stays inside the launcher's 66 dp safe circle, on a light `icon_background` (#F5F2EC) so the navy shield and gold eagle stand out. The themed-icon layer (`ic_launcher_monochrome`) is made from `logo.png` too, see below |
 | In the app | `app_mark.png` beside the name in the title bar; `logo.png` on the splash, lock screen and About |
 
 The package has no vector (SVG) master, no image above 512 px, and no
 single-colour variant. So the 1024 px macOS icon is scaled up, Linux ships
-no scalable icon, and Android 13's themed (monochrome) icons fall back to
-the full-colour icon. A designer's SVG or 1024 px master would fill all
-three.
+no scalable icon, and Android 13's themed icons use a layer derived from
+the logo: `tool/generate_icons.dart` takes the shield's outline and cuts
+out the eagle (the crest's gold and white areas, away from the gold rim,
+lightly smoothed, largest area only), so a launcher with themed icons can
+tint it like its other apps. A designer's SVG or 1024 px master, and a
+drawn single-colour mark, would replace all three.
 
 **Provenance (to be completed by the owner).** The repository does not record
 who made the crest, with what tool, or on what terms, so it is covered by
