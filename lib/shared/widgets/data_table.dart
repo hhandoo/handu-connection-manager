@@ -97,6 +97,9 @@ class DataTableView<T> extends StatefulWidget {
   final String emptyLabel;
   final String? semanticLabel;
 
+  /// Width of the accent bar at the leading edge of the selected row.
+  static const selectedMarkerWidth = 3.0;
+
   @override
   State<DataTableView<T>> createState() => _DataTableViewState<T>();
 }
@@ -112,6 +115,7 @@ class _DataTableViewState<T> extends State<DataTableView<T>> {
   int? _sort;
   bool _ascending = true;
   String? _selected;
+  bool _focused = false;
 
   List<T>? _sortedFor;
   int? _sortedBy;
@@ -121,6 +125,7 @@ class _DataTableViewState<T> extends State<DataTableView<T>> {
   @override
   void initState() {
     super.initState();
+    _focus.addListener(_focusChanged);
     final sort = widget.sortColumn;
     if (sort != null && sort >= 0 && sort < widget.columns.length && widget.columns[sort].sortBy != null) {
       _sort = sort;
@@ -128,8 +133,15 @@ class _DataTableViewState<T> extends State<DataTableView<T>> {
     }
   }
 
+  // The ring shows while the table itself has focus, not a sort heading in
+  // it, which draws its own.
+  void _focusChanged() {
+    if (_focused != _focus.hasPrimaryFocus) setState(() => _focused = _focus.hasPrimaryFocus);
+  }
+
   @override
   void dispose() {
+    _focus.removeListener(_focusChanged);
     _focus.dispose();
     _scroll.dispose();
     _sideways.dispose();
@@ -289,10 +301,23 @@ class _DataTableViewState<T> extends State<DataTableView<T>> {
         if (width > available) {
           table = SingleChildScrollView(scrollDirection: Axis.horizontal, controller: _sideways, child: table);
         }
+        // A ring round the whole table while it has keyboard focus, drawn
+        // over it so that nothing moves.
+        final cs = Theme.of(context).colorScheme;
         return Focus(
           focusNode: _focus,
           onKeyEvent: _onKey,
-          child: Semantics(container: true, label: widget.semanticLabel, child: table),
+          child: Semantics(
+            container: true,
+            label: widget.semanticLabel,
+            child: DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: BoxDecoration(
+                border: _focused ? Border.all(color: cs.ring, width: Targets.focusRingWidth) : null,
+              ),
+              child: table,
+            ),
+          ),
         );
       },
     );
@@ -489,6 +514,16 @@ class _TableRowState extends State<_TableRow> {
             color: widget.selected ? cs.muted : (_hover ? cs.muted.withValues(alpha: 0.5) : null),
             border: Border(bottom: BorderSide(color: cs.border.withValues(alpha: 0.6))),
           ),
+          // The selected row is also marked by a bar in the accent at its
+          // leading edge, since its tint alone is barely visible; drawn over
+          // the row so the cells do not move.
+          foregroundDecoration: widget.selected
+              ? BoxDecoration(
+                  border: BorderDirectional(
+                    start: BorderSide(color: AppTheme.accentText(context), width: DataTableView.selectedMarkerWidth),
+                  ),
+                )
+              : null,
           child: widget.child,
         ),
       ),

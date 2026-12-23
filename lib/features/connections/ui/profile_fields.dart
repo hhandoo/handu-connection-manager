@@ -183,7 +183,8 @@ class ProfileCheckbox extends StatelessWidget {
     child: Checkbox(
       state: value ? CheckboxState.checked : CheckboxState.unchecked,
       onChanged: (s) => onChanged(s == CheckboxState.checked),
-      trailing: Text(label).small(),
+      // Flexible, so a long label wraps instead of running past the edge.
+      trailing: Flexible(child: Text(label).small()),
     ),
   );
 }

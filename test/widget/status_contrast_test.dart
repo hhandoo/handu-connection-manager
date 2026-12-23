@@ -16,6 +16,7 @@ void main() {
     'connecting': StatusColors.connecting,
     'offline': StatusColors.offline,
     'error': StatusColors.error,
+    'staging': StatusColors.staging,
     'development': StatusColors.development,
     'testing': StatusColors.testing,
   };
@@ -31,16 +32,35 @@ void main() {
       final scheme = AppTheme.build(const AppSettings(), brightness).colorScheme;
       for (final MapEntry(:key, :value) in colours.entries) {
         final text = StatusColors.text(value, brightness);
-        for (final (name, background) in [
+        // Bare, and under a Pill's fill (the colour at 12%), on every surface
+        // a pill sits on: a selected row is muted, a hovered one the accent.
+        for (final (name, surface) in [
+          ('page', scheme.background),
           ('card', scheme.card),
+          ('popover', scheme.popover),
           ('muted', scheme.muted),
-          // A Pill's fill: the colour at 12% over the card.
-          ('pill', Color.alphaBlend(value.withValues(alpha: 0.12), scheme.card)),
+          ('hover', scheme.accent),
         ]) {
-          expect(contrast(text, background), greaterThanOrEqualTo(4.5), reason: '$key on $name');
+          expect(contrast(text, surface), greaterThanOrEqualTo(4.5), reason: '$key on $name');
+          final pill = Color.alphaBlend(value.withValues(alpha: 0.12), surface);
+          expect(contrast(text, pill), greaterThanOrEqualTo(4.5), reason: '$key pill on $name');
         }
       }
     });
+
+    if (brightness == Brightness.light) {
+      test('staging and online pills reach 4.5:1 on a selected or hovered row', () {
+        final scheme = AppTheme.build(const AppSettings(), brightness).colorScheme;
+        double worst(Color c) => [scheme.background, scheme.muted, scheme.accent]
+            .map((s) => contrast(StatusColors.text(c, brightness), Color.alphaBlend(c.withValues(alpha: 0.12), s)))
+            .reduce((a, b) => a < b ? a : b);
+        // Were 4.09 (staging, #B54708) and 4.04 (online, #18794E).
+        expect(StatusColors.text(StatusColors.staging, brightness), const Color(0xFF9C3D06));
+        expect(StatusColors.text(StatusColors.online, brightness), const Color(0xFF146C44));
+        expect(worst(StatusColors.staging), closeTo(5.13, 0.02));
+        expect(worst(StatusColors.online), closeTo(4.81, 0.02));
+      });
+    }
 
     testWidgets('a pill draws its text in the readable shade (${brightness.name})', (tester) async {
       await tester.pumpWidget(

@@ -549,34 +549,33 @@ class _SideSwitch extends StatelessWidget {
       final selected = remote == value;
       final color = selected ? cs.foreground : cs.mutedForeground;
       return Expanded(
-        child: Semantics(
-          button: true,
+        // Reached with Tab and chosen with Enter or Space, with a focus ring.
+        child: PressableRow(
+          label: label,
           selected: selected,
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: () => onChanged(value),
-            child: Container(
-              height: 42,
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: selected ? cs.primary : cs.border, width: selected ? 2 : 1),
-                ),
+          borderRadius: BorderRadius.zero,
+          onPressed: () => onChanged(value),
+          builder: (context, _) => Container(
+            height: 42,
+            decoration: BoxDecoration(
+              border: Border(
+                bottom: BorderSide(color: selected ? cs.primary : cs.border, width: selected ? 2 : 1),
               ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, size: 15, color: color),
-                  const SizedBox(width: Space.sm),
-                  Text(
-                    label,
-                    style: TextStyle(
-                      fontSize: TypeScale.body,
-                      color: color,
-                      fontWeight: selected ? FontWeight.w600 : null,
-                    ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 15, color: color),
+                const SizedBox(width: Space.sm),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: TypeScale.body,
+                    color: color,
+                    fontWeight: selected ? FontWeight.w600 : null,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -902,5 +901,3 @@ class _TransferRow extends StatelessWidget {
 
 /// Numbers that keep their width as they change: sizes, rates, percentages.
 const _figures = TextStyle(fontFeatures: [FontFeature.tabularFigures()]);
-
-/// "1 file", "3 files".

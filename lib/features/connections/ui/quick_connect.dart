@@ -240,22 +240,29 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
   @override
   Widget build(BuildContext context) {
     final keys = ref.watch(sshKeysProvider).value ?? const [];
-    final address = TextField(
-      controller: _address,
-      autofocus: !widget.compact,
-      autocorrect: false,
-      enableSuggestions: false,
-      keyboardType: TextInputType.emailAddress,
-      placeholder: const Text('user@host:port'),
-      style: const TextStyle(fontFamily: monoFont, fontSize: 14),
-      features: const [InputFeature.leading(Icon(LucideIcons.terminal, size: 14))],
-      onSubmitted: (_) => _connect(),
+    // The placeholders are examples only; these labels stay once text is typed.
+    final address = Semantics(
+      label: 'Address',
+      child: TextField(
+        controller: _address,
+        autofocus: !widget.compact,
+        autocorrect: false,
+        enableSuggestions: false,
+        keyboardType: TextInputType.emailAddress,
+        placeholder: const Text('user@host:port'),
+        style: const TextStyle(fontFamily: monoFont, fontSize: 14),
+        features: const [InputFeature.leading(Icon(LucideIcons.terminal, size: 14))],
+        onSubmitted: (_) => _connect(),
+      ),
     );
-    final method = AppSelect<AuthMethod>(
-      value: _auth,
-      options: AuthMethod.available(includeAgent: PlatformInfo.hasSshAgent),
-      label: (a) => a.label,
-      onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
+    final method = Semantics(
+      label: 'Sign-in method',
+      child: AppSelect<AuthMethod>(
+        value: _auth,
+        options: AuthMethod.available(includeAgent: PlatformInfo.hasSshAgent),
+        label: (a) => a.label,
+        onChanged: (v) => setState(() => _auth = v ?? AuthMethod.password),
+      ),
     );
     final checkbox = ToggleSemantics(
       child: Checkbox(
@@ -278,7 +285,10 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
         ),
       ),
     );
-    final name = TextField(controller: _name, placeholder: const Text('Name (optional)'));
+    final name = Semantics(
+      label: 'Connection name',
+      child: TextField(controller: _name, placeholder: const Text('Name (optional)')),
+    );
     final connect = PrimaryButton(
       onPressed: _busy ? null : _connect,
       leading: _busy ? const CircularProgressIndicator(size: 14) : const Icon(LucideIcons.plug, size: 14),
@@ -303,12 +313,15 @@ class _QuickConnectFormState extends ConsumerState<QuickConnectForm> {
           ),
         if (_auth == AuthMethod.publicKey) ...[
           const SizedBox(height: Space.sm),
-          AppSelect<String>(
-            value: keys.any((k) => k.id == _keyId) ? _keyId : null,
-            options: keys.map((k) => k.id).toList(),
-            placeholder: keys.isEmpty ? 'No keys yet. Import one under SSH keys.' : 'Select a key',
-            label: (id) => keys.firstWhere((k) => k.id == id).label,
-            onChanged: (v) => setState(() => _keyId = v),
+          Semantics(
+            label: 'Key',
+            child: AppSelect<String>(
+              value: keys.any((k) => k.id == _keyId) ? _keyId : null,
+              options: keys.map((k) => k.id).toList(),
+              placeholder: keys.isEmpty ? 'No keys yet. Import one under SSH keys.' : 'Select a key',
+              label: (id) => keys.firstWhere((k) => k.id == id).label,
+              onChanged: (v) => setState(() => _keyId = v),
+            ),
           ),
         ],
         const SizedBox(height: Space.sm),

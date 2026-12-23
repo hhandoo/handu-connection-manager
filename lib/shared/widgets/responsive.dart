@@ -31,11 +31,17 @@ class FieldRow extends StatelessWidget {
 }
 
 /// A list entry with buttons: at the right on a desktop, in a row of their
-/// own below the text on a phone.
+/// own below the text on a phone, and on a desktop with large text where
+/// they do not fit.
 class ActionRow extends StatelessWidget {
   const ActionRow({super.key, required this.child, required this.actions});
   final Widget child;
   final List<Widget> actions;
+
+  /// Below this window width, with large text, a desktop row stacks its
+  /// buttons: at the minimum window (960 px) a list's rows are about 680 px
+  /// wide, too narrow for three buttons at twice the text size.
+  static const _stackBelowWindowWidth = 1100.0;
 
   @override
   Widget build(BuildContext context) {
@@ -90,6 +96,30 @@ class ActionRow extends StatelessWidget {
           child,
           const SizedBox(height: Space.md),
           for (var i = 0; i < rows.length; i++) ...[if (i > 0) const SizedBox(height: Space.sm), rows[i]],
+        ],
+      );
+    }
+    // With large text in a window too narrow for the buttons beside the
+    // text, they go below it, right-aligned, wrapping as they need. Decided
+    // by the window rather than a LayoutBuilder, because some lists measure
+    // their rows' intrinsic height, which a LayoutBuilder cannot report.
+    if (largeText(context) && MediaQuery.sizeOf(context).width < _stackBelowWindowWidth) {
+      final buttons = actions.where((a) => a is! SizedBox && a is! Gap).toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          child,
+          if (buttons.isNotEmpty) ...[
+            const SizedBox(height: Space.sm),
+            Wrap(
+              alignment: WrapAlignment.end,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: Space.sm,
+              runSpacing: Space.sm,
+              children: buttons,
+            ),
+          ],
         ],
       );
     }

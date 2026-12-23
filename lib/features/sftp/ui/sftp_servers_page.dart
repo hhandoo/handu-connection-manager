@@ -133,6 +133,10 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
     final visible = _visible(all);
     final phone = Layout.isPhone(context);
 
+    final filters = [
+      for (final f in SftpServerFilter.values)
+        Toggle(value: _filter == f, onChanged: (_) => setState(() => _filter = f), child: Text(f.label).small()),
+    ];
     final toolbar = Padding(
       padding: EdgeInsets.fromLTRB(phone ? Space.lg : Space.xl, 0, phone ? Space.lg : Space.xl, Space.md),
       child: Wrap(
@@ -149,16 +153,12 @@ class _SftpServersPageState extends ConsumerState<SftpServersPage> {
               onChanged: (_) => setState(() {}),
             ),
           ),
-          ButtonGroup(
-            children: [
-              for (final f in SftpServerFilter.values)
-                Toggle(
-                  value: _filter == f,
-                  onChanged: (_) => setState(() => _filter = f),
-                  child: Text(f.label).small(),
-                ),
-            ],
-          ),
+          // Joined while they fit; on a phone with large text the joined
+          // group is wider than the screen, so the filters wrap apart.
+          if (phone && MediaQuery.textScalerOf(context).scale(1) > 1.5)
+            Wrap(spacing: Space.xs, runSpacing: Space.xs, children: filters)
+          else
+            ButtonGroup(children: filters),
           if (usedGroups.isNotEmpty)
             SizedBox(
               width: 200,
@@ -391,18 +391,21 @@ class _ServerRow extends ConsumerWidget {
       child: GestureDetector(
         onDoubleTap: () => context.go('/sftp?server=${s.id}'),
         child: Container(
-          height: phone ? 60 : 48,
-          padding: const EdgeInsets.symmetric(horizontal: Space.xs),
+          // A minimum, not a fixed height: large text sizes grow the row.
+          constraints: BoxConstraints(minHeight: phone ? 60 : 48),
+          padding: const EdgeInsets.symmetric(horizontal: Space.xs, vertical: Space.xs),
           decoration: BoxDecoration(
             border: Border(bottom: BorderSide(color: cs.border)),
           ),
           child: Row(
             children: [
               IconAction(
-                icon: LucideIcons.star,
-                // Quiet either way: the gold is for the selection, and
-                // amber would read as it.
-                color: s.favorite ? cs.foreground : cs.mutedForeground.withValues(alpha: 0.5),
+                // A filled star for a favorite, an outline otherwise, so the
+                // state does not rest on lightness. Quiet either way: the gold
+                // is for the selection, and amber would read as it. The
+                // outline is full-strength muted text, at least 3:1.
+                icon: s.favorite ? RadixIcons.starFilled : LucideIcons.star,
+                color: s.favorite ? cs.foreground : cs.mutedForeground,
                 tooltip: s.favorite ? 'Remove from favorites' : 'Add to favorites',
                 size: 14,
                 onPressed: () => _setFavorite(context, ref, s),
