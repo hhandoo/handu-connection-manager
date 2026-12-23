@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <color name="app_background">#0C0C0E</color>
-    <color name="icon_background">#0C0C0E</color>
+    <!-- Light, so the crest's navy shield and gold eagle stand out. -->
+    <color name="icon_background">#F5F2EC</color>
 </resources>
